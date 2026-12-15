@@ -1,0 +1,1153 @@
+import crypto from 'crypto';
+import type { Express, Request, Response } from 'express';
+import { AttestationRepository } from './attestationDb.ts';
+import {
+  AuthenticatedRequest,
+  clearSessionCookie,
+  hashPassword,
+  requireAdmin,
+  requireAuth,
+  requireStudent,
+  setSessionCookie,
+  signSessionToken,
+  verifyPassword
+} from './attestationAuth.ts';
+import { generateAttestationPdfBuffer } from './pdfGenerator.ts';
+import {
+  AttestationApplicationRecord,
+  RelationshipType,
+  ValidationCheckItem,
+  ValidationReport
+} from '../src/types/attestation.ts';
+
+function sanitizeText(val: unknown, maxLen = 250): string {
+  if (typeof val !== 'string') return '';
+  return val.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLen);
+}
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function isValidPhone(phone: string): boolean {
+  const digits = phone.replace(/[^0-9]/g, '');
+  return digits.length >= 10 && digits.length <= 15;
+}
+
+function isSafeProfilePhoto(url: string): boolean {
+  if (!url) return true;
+  if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(url)) {
+    return url.length <= 2_500_000;
+  }
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function stripSensitiveUser(user: any) {
+  const { passwordHash: _pw, emailVerificationToken: _tok, ...safe } = user;
+  return safe;
+}
+
+export function validateAttestationSubmission(
+  app: {
+    institutionName: string;
+    recipientDesignation: string;
+    institutionAddress: string;
+    institutionCity: string;
+    institutionState: string;
+    studentFullName: string;
+    registrationNumber: string;
+    parentFullName: string;
+    relationshipType: string;
+    parentPhone: string;
+    parentAddress: string;
+    declarationConfirmed: boolean;
+  },
+  paymentVerified: boolean
+): ValidationReport {
+  const checks: ValidationCheckItem[] = [];
+
+  checks.push({
+    field: 'payment',
+    label: 'Server-side payment verification',
+    passed: paymentVerified,
+    message: paymentVerified
+      ? 'Payment confirmed and verified against gateway records.'
+      : 'Payment has not been verified on the server.'
+  });
+
+  const requiredFields: { key: keyof typeof app; label: string }[] = [
+    { key: 'institutionName', label: 'Institution name' },
+    { key: 'recipientDesignation', label: 'Recipient designation' },
+    { key: 'institutionAddress', label: 'Institution address' },
+    { key: 'institutionCity', label: 'Institution city' },
+    { key: 'institutionState', label: 'Institution state' },
+    { key: 'studentFullName', label: 'Student full name' },
+    { key: 'registrationNumber', label: 'Registration number' },
+    { key: 'parentFullName', label: 'Parent/Guardian full name' },
+    { key: 'parentPhone', label: 'Parent/Guardian phone number' },
+    { key: 'parentAddress', label: 'Parent/Guardian residential address' }
+  ];
+
+  const missing = requiredFields.filter(f => !String(app[f.key] || '').trim());
+  checks.push({
+    field: 'requiredFields',
+    label: 'Required application fields',
+    passed: missing.length === 0,
+    message:
+      missing.length === 0
+        ? 'All required institution, student, and parent/guardian fields are complete.'
+        : `Missing required fields: ${missing.map(m => m.label).join(', ')}.`
+  });
+
+  const validPhone = isValidPhone(app.parentPhone);
+  checks.push({
+    field: 'parentPhone',
+    label: 'Parent/Guardian phone number format',
+    passed: validPhone,
+    message: validPhone
+      ? 'Phone number format verified (10–15 digits).'
+      : 'Enter a valid phone number containing 10 to 15 digits.'
+  });
+
+  const regValid = /^[A-Za-z0-9/\-]{4,35}$/.test(app.registrationNumber.trim());
+  checks.push({
+    field: 'registrationNumber',
+    label: 'Registration number consistency',
+    passed: regValid,
+    message: regValid
+      ? 'Registration number structure is valid.'
+      : 'Registration number must be 4–35 alphanumeric characters.'
+  });
+
+  const validRel = ['Biological Father', 'Biological Mother', 'Guardian'].includes(app.relationshipType);
+  checks.push({
+    field: 'relationshipType',
+    label: 'Relationship wording validation',
+    passed: validRel,
+    message: validRel
+      ? `Relationship confirmed as "${app.relationshipType}".`
+      : 'Select Biological Father, Biological Mother, or Guardian.'
+  });
+
+  const namesDistinctCheck = app.parentFullName.trim().length >= 3 && app.studentFullName.trim().length >= 3;
+  checks.push({
+    field: 'consistency',
+    label: 'Name & declaration consistency',
+    passed: namesDistinctCheck && Boolean(app.declarationConfirmed),
+    message:
+      namesDistinctCheck && app.declarationConfirmed
+        ? 'Student and parent/guardian names and attestation declaration confirmed.'
+        : 'Confirm accuracy and ensure both student and parent/guardian full names are complete.'
+  });
+
+  const isValid = checks.every(c => c.passed);
+  return {
+    isValid,
+    checkedAt: new Date().toISOString(),
+    checks,
+    summary: isValid
+      ? 'Automatic validation passed. Application queued for administrator verification (~5 minutes estimated).'
+      : 'Automatic validation found items requiring attention before review.'
+  };
+}
+
+function getBaseUrl(req: Request): string {
+  if (process.env.APP_URL && /^https?:\/\//.test(process.env.APP_URL)) {
+    return process.env.APP_URL.replace(/\/$/, '');
+  }
+  const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'https';
+  const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.headers.host || 'localhost:3000';
+  return `${proto}://${host}`;
+}
+
+export function registerAttestationRoutes(
+  app: Express,
+  repo: AttestationRepository,
+  notifyAdminHook?: (subject: string, fullName: string, phone: string, email: string, message: string) => Promise<void>
+) {
+  // ==================== PUBLIC SERVICE CONFIG ====================
+
+  app.get('/api/attestation/service', async (_req, res) => {
+    try {
+      const service = await repo.getAttestationService();
+      const paystackConfigured = Boolean(
+        process.env.PAYSTACK_SECRET_KEY && process.env.PAYSTACK_SECRET_KEY.trim().length > 8
+      );
+      res.json({
+        success: true,
+        service,
+        gateway: {
+          provider: 'paystack',
+          name: 'Paystack (Nigeria)',
+          configured: paystackConfigured,
+          publicKey: process.env.PAYSTACK_PUBLIC_KEY || ''
+        }
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Unable to load service configuration.' });
+    }
+  });
+
+  // ==================== STUDENT AUTH & PROFILE ====================
+
+  app.post('/api/student/register', async (req: Request, res: Response) => {
+    try {
+      const fullName = sanitizeText(req.body?.fullName, 120);
+      const email = sanitizeText(req.body?.email, 160).toLowerCase();
+      const phoneNumber = sanitizeText(req.body?.phoneNumber, 30);
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+      const passwordConfirmation = typeof req.body?.passwordConfirmation === 'string' ? req.body.passwordConfirmation : '';
+
+      if (!fullName || fullName.length < 3) {
+        return res.status(400).json({ success: false, message: 'Please provide your full name.' });
+      }
+      if (!isValidEmail(email)) {
+        return res.status(400).json({ success: false, message: 'Please provide a valid email address.' });
+      }
+      if (!isValidPhone(phoneNumber)) {
+        return res.status(400).json({ success: false, message: 'Please provide a valid phone number (10–15 digits).' });
+      }
+      if (password.length < 6) {
+        return res.status(400).json({ success: false, message: 'Password must be at least 6 characters.' });
+      }
+      if (password !== passwordConfirmation) {
+        return res.status(400).json({ success: false, message: 'Password and password confirmation do not match.' });
+      }
+
+      const existing = await repo.findUserByEmail(email);
+      if (existing) {
+        return res.status(409).json({ success: false, message: 'An account with this email address already exists.' });
+      }
+
+      const now = new Date().toISOString();
+      const verifyToken = crypto.randomBytes(24).toString('hex');
+      const userId = `usr-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+
+      const created = await repo.createUser({
+        id: userId,
+        fullName,
+        email,
+        phoneNumber,
+        passwordHash: hashPassword(password),
+        emailVerified: false,
+        emailVerificationToken: verifyToken,
+        profilePhotoUrl: '',
+        role: 'student',
+        createdAt: now,
+        updatedAt: now
+      });
+
+      await repo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: created.id,
+        actorRole: 'student',
+        action: 'student_registered',
+        details: { email: created.email },
+        createdAt: now
+      });
+
+      const token = signSessionToken({
+        userId: created.id,
+        role: 'student',
+        name: created.fullName,
+        email: created.email
+      });
+      setSessionCookie(res, token);
+
+      res.status(201).json({
+        success: true,
+        message: 'Student account created successfully.',
+        token,
+        verificationRequired: true,
+        verificationToken: verifyToken,
+        user: stripSensitiveUser(created)
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Registration failed.' });
+    }
+  });
+
+  app.post('/api/student/login', async (req: Request, res: Response) => {
+    try {
+      const email = sanitizeText(req.body?.email, 160).toLowerCase();
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+      if (!email || !password) {
+        return res.status(400).json({ success: false, message: 'Email and password are required.' });
+      }
+
+      const user = await repo.findUserByEmail(email);
+      if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
+        return res.status(401).json({ success: false, message: 'Invalid email address or password.' });
+      }
+
+      const token = signSessionToken({
+        userId: user.id,
+        role: user.role,
+        name: user.fullName,
+        email: user.email
+      });
+      setSessionCookie(res, token);
+
+      res.json({
+        success: true,
+        token,
+        user: stripSensitiveUser(user)
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Sign in failed.' });
+    }
+  });
+
+  app.post('/api/student/logout', (_req: Request, res: Response) => {
+    clearSessionCookie(res);
+    res.json({ success: true, message: 'Signed out.' });
+  });
+
+  app.post('/api/student/verify-email', async (req: Request, res: Response) => {
+    try {
+      const token = sanitizeText(req.body?.token, 128);
+      if (!token) {
+        return res.status(400).json({ success: false, message: 'Verification token is required.' });
+      }
+      const user = await repo.findUserByVerificationToken(token);
+      if (!user) {
+        return res.status(404).json({ success: false, message: 'Verification token is invalid or expired.' });
+      }
+      const updated = await repo.updateUserProfile(user.id, {
+        emailVerified: true,
+        emailVerificationToken: null
+      });
+      res.json({
+        success: true,
+        message: 'Email address verified.',
+        user: updated ? stripSensitiveUser(updated) : null
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Verification failed.' });
+    }
+  });
+
+  app.get('/api/student/me', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      if (req.auth?.role === 'admin' && req.auth.userId === 'admin') {
+        return res.json({
+          success: true,
+          user: {
+            id: 'admin',
+            fullName: req.auth.name,
+            email: req.auth.email,
+            phoneNumber: '07053157243',
+            emailVerified: true,
+            role: 'admin'
+          }
+        });
+      }
+      const user = await repo.findUserById(req.auth!.userId);
+      if (!user) {
+        return res.status(404).json({ success: false, message: 'Profile not found.' });
+      }
+      res.json({ success: true, user: stripSensitiveUser(user) });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Unable to load profile.' });
+    }
+  });
+
+  app.put('/api/student/profile', requireStudent, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const fullName = sanitizeText(req.body?.fullName, 120);
+      const phoneNumber = sanitizeText(req.body?.phoneNumber, 30);
+      const profilePhotoUrl = typeof req.body?.profilePhotoUrl === 'string' ? req.body.profilePhotoUrl.trim() : undefined;
+
+      if (fullName && fullName.length < 3) {
+        return res.status(400).json({ success: false, message: 'Full name must be at least 3 characters.' });
+      }
+      if (phoneNumber && !isValidPhone(phoneNumber)) {
+        return res.status(400).json({ success: false, message: 'Phone number must be 10–15 digits.' });
+      }
+      if (profilePhotoUrl !== undefined && !isSafeProfilePhoto(profilePhotoUrl)) {
+        return res.status(400).json({ success: false, message: 'Invalid or oversized profile photo format.' });
+      }
+
+      const updated = await repo.updateUserProfile(req.auth!.userId, {
+        ...(fullName ? { fullName } : {}),
+        ...(phoneNumber ? { phoneNumber } : {}),
+        ...(profilePhotoUrl !== undefined ? { profilePhotoUrl } : {})
+      });
+      if (!updated) {
+        return res.status(404).json({ success: false, message: 'User profile not found.' });
+      }
+
+      res.json({
+        success: true,
+        message: 'Profile updated successfully.',
+        user: stripSensitiveUser(updated)
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to update profile.' });
+    }
+  });
+
+  // ==================== PAYSTACK PAYMENTS ====================
+
+  app.post('/api/attestation/payments/initialize', requireStudent, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const secretKey = process.env.PAYSTACK_SECRET_KEY?.trim();
+      if (!secretKey) {
+        return res.status(503).json({
+          success: false,
+          code: 'GATEWAY_NOT_CONFIGURED',
+          message:
+            'Paystack payment gateway keys (PAYSTACK_SECRET_KEY and PAYSTACK_PUBLIC_KEY) are not configured on the server yet. Please configure them in Render Environment Variables.'
+        });
+      }
+
+      const user = await repo.findUserById(req.auth!.userId);
+      if (!user) {
+        return res.status(404).json({ success: false, message: 'Student profile not found.' });
+      }
+
+      const service = await repo.getAttestationService();
+      if (!service.isActive) {
+        return res.status(400).json({ success: false, message: 'Attestation service is currently paused by administrator.' });
+      }
+
+      const amountNgn = Math.max(100, Number(service.feeNgn || 5000));
+      const amountKobo = amountNgn * 100;
+      const reference = `PAY-ATT-${new Date().getFullYear()}-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+      const paymentId = `pay-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+      const now = new Date().toISOString();
+
+      await repo.createPayment({
+        id: paymentId,
+        userId: user.id,
+        serviceId: service.id,
+        reference,
+        gateway: 'paystack',
+        amountKobo,
+        amountNgn,
+        currency: 'NGN',
+        status: 'pending',
+        gatewayResponse: null,
+        verifiedAt: null,
+        createdAt: now
+      });
+
+      const callbackUrl = `${getBaseUrl(req)}/?attestation_payment_ref=${encodeURIComponent(reference)}`;
+
+      const paystackRes = await fetch('https://api.paystack.co/transaction/initialize', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${secretKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          email: user.email,
+          amount: amountKobo,
+          currency: 'NGN',
+          reference,
+          callback_url: callbackUrl,
+          metadata: {
+            userId: user.id,
+            serviceId: service.id,
+            serviceTitle: service.title,
+            studentName: user.fullName
+          }
+        })
+      });
+
+      const paystackJson = (await paystackRes.json()) as any;
+      if (!paystackRes.ok || !paystackJson?.status || !paystackJson?.data?.authorization_url) {
+        await repo.updatePaymentStatus(paymentId, 'failed', paystackJson || { error: 'Initialize failed' });
+        return res.status(502).json({
+          success: false,
+          message: paystackJson?.message || 'Unable to initialize Paystack transaction.'
+        });
+      }
+
+      await repo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: user.id,
+        actorRole: 'student',
+        action: 'payment_initialized',
+        details: { reference, amountNgn, gateway: 'paystack' },
+        createdAt: now
+      });
+
+      res.json({
+        success: true,
+        reference,
+        amountNgn,
+        amountKobo,
+        authorizationUrl: paystackJson.data.authorization_url,
+        accessCode: paystackJson.data.access_code,
+        publicKey: process.env.PAYSTACK_PUBLIC_KEY || ''
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Payment initialization failed.' });
+    }
+  });
+
+  app.post('/api/attestation/payments/verify', requireStudent, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const secretKey = process.env.PAYSTACK_SECRET_KEY?.trim();
+      if (!secretKey) {
+        return res.status(503).json({
+          success: false,
+          message: 'Paystack verification secret key is not configured on the server.'
+        });
+      }
+
+      const reference = sanitizeText(req.body?.reference, 100);
+      if (!reference) {
+        return res.status(400).json({ success: false, message: 'Payment reference is required.' });
+      }
+
+      const payment = await repo.findPaymentByReference(reference);
+      if (!payment) {
+        return res.status(404).json({ success: false, message: 'Payment reference not found in our records.' });
+      }
+      if (payment.userId !== req.auth!.userId && req.auth!.role !== 'admin') {
+        return res.status(403).json({ success: false, message: 'You are not authorized to verify this payment.' });
+      }
+
+      // Idempotent guard: if already verified, return the existing unlocked application (never create duplicates)
+      if (payment.status === 'verified') {
+        const existingApp = await repo.findApplicationByPaymentId(payment.id);
+        return res.json({
+          success: true,
+          message: 'Payment already verified.',
+          payment,
+          application: existingApp
+        });
+      }
+
+      const verifyRes = await fetch(
+        `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${secretKey}`
+          }
+        }
+      );
+
+      const verifyJson = (await verifyRes.json()) as any;
+      const txData = verifyJson?.data;
+      const isPaid =
+        verifyRes.ok &&
+        verifyJson?.status === true &&
+        txData?.status === 'success' &&
+        txData?.reference === payment.reference &&
+        txData?.currency === 'NGN' &&
+        Number(txData?.amount || 0) >= payment.amountKobo;
+
+      if (!isPaid) {
+        await repo.updatePaymentStatus(payment.id, 'failed', verifyJson);
+        return res.status(400).json({
+          success: false,
+          message: txData?.gateway_response || verifyJson?.message || 'Payment verification failed on Paystack.'
+        });
+      }
+
+      const updatedPayment = await repo.updatePaymentStatus(payment.id, 'verified', {
+        paystackId: txData.id,
+        channel: txData.channel,
+        paidAt: txData.paid_at,
+        gatewayResponse: txData.gateway_response
+      });
+
+      const unlockedApp = await ensureApplicationCreatedForPayment(repo, payment.id, payment.userId, payment.serviceId);
+
+      res.json({
+        success: true,
+        message: 'Payment verified successfully. Attestation application form unlocked.',
+        payment: updatedPayment,
+        application: unlockedApp
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Server-side payment verification error.' });
+    }
+  });
+
+  app.post('/api/webhooks/paystack', async (req: Request, res: Response) => {
+    try {
+      const secretKey = process.env.PAYSTACK_SECRET_KEY?.trim();
+      if (!secretKey) return res.status(503).send('Gateway unconfigured');
+
+      const signature = req.headers['x-paystack-signature'] as string | undefined;
+      const rawBody = (req as any).rawBody || JSON.stringify(req.body);
+      const expected = crypto.createHmac('sha512', secretKey).update(rawBody).digest('hex');
+
+      if (!signature || signature.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
+        return res.status(401).send('Invalid signature');
+      }
+
+      const event = req.body;
+      if (event?.event === 'charge.success' && event?.data?.reference) {
+        const payment = await repo.findPaymentByReference(String(event.data.reference));
+        if (payment && payment.status !== 'verified' && Number(event.data.amount || 0) >= payment.amountKobo) {
+          await repo.updatePaymentStatus(payment.id, 'verified', event.data);
+          await ensureApplicationCreatedForPayment(repo, payment.id, payment.userId, payment.serviceId);
+        }
+      }
+      res.status(200).json({ received: true });
+    } catch (err) {
+      console.error('[PAYSTACK WEBHOOK] Error:', err);
+      res.status(500).send('Webhook error');
+    }
+  });
+
+  app.get('/api/student/payments', requireStudent, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const payments = await repo.listPaymentsByUser(req.auth!.userId);
+      res.json({ success: true, payments });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to fetch payments.' });
+    }
+  });
+
+  // ==================== STUDENT APPLICATIONS & PDF DOWNLOAD ====================
+
+  app.get('/api/student/applications', requireStudent, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const applications = await repo.listApplicationsByUser(req.auth!.userId);
+      res.json({ success: true, applications });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to fetch applications.' });
+    }
+  });
+
+  app.get('/api/student/applications/:id', requireStudent, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const appRecord = await repo.findApplicationById(req.params.id);
+      if (!appRecord) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      if (appRecord.userId !== req.auth!.userId && req.auth!.role !== 'admin') {
+        return res.status(403).json({ success: false, message: 'Access denied.' });
+      }
+      const reviews = await repo.listReviewsByApplication(appRecord.id);
+      const documents = await repo.listDocumentVersions(appRecord.id);
+      res.json({ success: true, application: appRecord, reviews, documents });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to load application.' });
+    }
+  });
+
+  app.put('/api/student/applications/:id', requireStudent, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const existing = await repo.findApplicationById(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      if (existing.userId !== req.auth!.userId) {
+        return res.status(403).json({ success: false, message: 'You can only edit your own applications.' });
+      }
+
+      const payment = await repo.findPaymentById(existing.paymentId);
+      if (!payment || payment.status !== 'verified') {
+        return res.status(403).json({
+          success: false,
+          message: 'Application form unlocks only after server-side payment verification.'
+        });
+      }
+
+      const editableStatuses = ['Payment Confirmed', 'Form Incomplete', 'Correction Required'];
+      if (!editableStatuses.includes(existing.status)) {
+        return res.status(400).json({
+          success: false,
+          message: `Application cannot be modified while status is "${existing.status}".`
+        });
+      }
+
+      const action: 'save_draft' | 'submit' = req.body?.action === 'submit' ? 'submit' : 'save_draft';
+      const relRaw = sanitizeText(req.body?.relationshipType, 40);
+      const relationshipType: RelationshipType =
+        relRaw === 'Biological Father' || relRaw === 'Biological Mother' || relRaw === 'Guardian'
+          ? relRaw
+          : existing.relationshipType;
+
+      const updatedFields = {
+        institutionName: sanitizeText(req.body?.institutionName, 180),
+        recipientDesignation: sanitizeText(req.body?.recipientDesignation, 120) || 'The Registrar',
+        institutionAddress: sanitizeText(req.body?.institutionAddress, 240),
+        institutionCity: sanitizeText(req.body?.institutionCity, 100),
+        institutionState: sanitizeText(req.body?.institutionState, 100),
+        studentFullName: sanitizeText(req.body?.studentFullName, 140),
+        registrationNumber: sanitizeText(req.body?.registrationNumber, 40).toUpperCase(),
+        parentFullName: sanitizeText(req.body?.parentFullName, 140),
+        relationshipType,
+        parentPhone: sanitizeText(req.body?.parentPhone, 30),
+        parentAddress: sanitizeText(req.body?.parentAddress, 240),
+        declarationConfirmed: Boolean(req.body?.declarationConfirmed)
+      };
+
+      if (action === 'save_draft') {
+        const nextStatus = existing.status === 'Correction Required' ? 'Correction Required' : 'Form Incomplete';
+        const updated = await repo.updateApplication(existing.id, {
+          ...updatedFields,
+          status: nextStatus
+        });
+        return res.json({
+          success: true,
+          message: 'Application draft saved.',
+          application: updated
+        });
+      }
+
+      // Action = submit -> Run automatic validation
+      const validationReport = validateAttestationSubmission(updatedFields, payment.status === 'verified');
+      if (!validationReport.isValid) {
+        const saved = await repo.updateApplication(existing.id, {
+          ...updatedFields,
+          status: existing.status === 'Correction Required' ? 'Correction Required' : 'Form Incomplete',
+          validationReport
+        });
+        return res.status(400).json({
+          success: false,
+          message: 'Automatic validation failed. Please review the highlighted checks.',
+          validationReport,
+          application: saved
+        });
+      }
+
+      const now = new Date().toISOString();
+      // Workflow: Submitted -> Processing -> Under Review (human admin must approve)
+      await repo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: existing.id,
+        userId: req.auth!.userId,
+        actorRole: 'student',
+        action: 'application_submitted',
+        details: { referenceNumber: existing.referenceNumber },
+        createdAt: now
+      });
+
+      await repo.addAuditLog({
+        id: `log-${Date.now() + 1}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: existing.id,
+        userId: req.auth!.userId,
+        actorRole: 'system',
+        action: 'automatic_validation_passed',
+        details: { summary: validationReport.summary },
+        createdAt: now
+      });
+
+      const finalSubmitted = await repo.updateApplication(existing.id, {
+        ...updatedFields,
+        validationReport,
+        correctionNote: null,
+        status: 'Under Review',
+        submittedAt: now
+      });
+
+      if (notifyAdminHook) {
+        notifyAdminHook(
+          `Attestation Submitted (${existing.referenceNumber})`,
+          updatedFields.studentFullName,
+          updatedFields.parentPhone,
+          existing.studentEmail || '',
+          `Parent/Guardian Attestation for ${updatedFields.studentFullName} (${updatedFields.institutionName}) passed automatic validation and is awaiting Administrator Approval.`
+        ).catch(err => console.error('[ATTESTATION NOTIFY]', err));
+      }
+
+      res.json({
+        success: true,
+        message:
+          'Application submitted and passed automatic validation! Estimated review time is approximately 5 minutes. An administrator will review and approve your document shortly.',
+        validationReport,
+        application: finalSubmitted
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to submit application.' });
+    }
+  });
+
+  // Protected Official Document Download (Student Owner or Admin, Approved/Document Ready only)
+  app.get('/api/attestation/applications/:id/document', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const appRecord = await repo.findApplicationById(req.params.id);
+      if (!appRecord) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      if (req.auth!.role !== 'admin' && appRecord.userId !== req.auth!.userId) {
+        return res.status(403).json({ success: false, message: 'You are not authorized to download this document.' });
+      }
+      if (appRecord.status !== 'Approved' && appRecord.status !== 'Document Ready') {
+        return res.status(403).json({
+          success: false,
+          message: 'Official PDF is only available after administrator approval.'
+        });
+      }
+
+      let docRecord = await repo.getLatestDocumentWithData(appRecord.id);
+      if (!docRecord) {
+        // Fallback regenerate if needed cleanly
+        const version = await repo.getNextDocumentVersion(appRecord.id);
+        const docRef = `DOC-${appRecord.referenceNumber}-V${version}`;
+        const { buffer, sha256Checksum } = await generateAttestationPdfBuffer(appRecord, {
+          documentReference: docRef,
+          version
+        });
+        await repo.saveGeneratedDocument({
+          id: `doc-${Date.now()}`,
+          applicationId: appRecord.id,
+          documentReference: docRef,
+          version,
+          fileName: `${appRecord.referenceNumber}-Attestation-v${version}.pdf`,
+          mimeType: 'application/pdf',
+          pdfBase64: buffer.toString('base64'),
+          sha256Checksum,
+          generatedBy: 'system',
+          createdAt: new Date().toISOString()
+        });
+        docRecord = await repo.getLatestDocumentWithData(appRecord.id);
+      }
+
+      if (!docRecord) {
+        return res.status(404).json({ success: false, message: 'Generated PDF not found.' });
+      }
+
+      const pdfBuffer = Buffer.from(docRecord.pdfBase64, 'base64');
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${docRecord.fileName}"`);
+      res.setHeader('Content-Length', pdfBuffer.length);
+      res.send(pdfBuffer);
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Unable to serve PDF document.' });
+    }
+  });
+
+  // ==================== ADMINISTRATOR ATTESTATION ENDPOINTS ====================
+
+  app.get('/api/admin/attestation/applications', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const search = sanitizeText(req.query.search, 100);
+      const status = sanitizeText(req.query.status, 40);
+      const applications = await repo.listAllApplications({ search, status });
+      res.json({ success: true, applications });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to load applications.' });
+    }
+  });
+
+  app.get('/api/admin/attestation/applications/:id', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const application = await repo.findApplicationById(req.params.id);
+      if (!application) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      const reviews = await repo.listReviewsByApplication(application.id);
+      const documents = await repo.listDocumentVersions(application.id);
+      const auditLogs = await repo.listAuditLogsByApplication(application.id);
+      res.json({ success: true, application, reviews, documents, auditLogs });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to inspect application.' });
+    }
+  });
+
+  app.get('/api/admin/attestation/applications/:id/preview-pdf', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const appRecord = await repo.findApplicationById(req.params.id);
+      if (!appRecord) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      const { buffer } = await generateAttestationPdfBuffer(appRecord, {
+        documentReference: `PREVIEW-${appRecord.referenceNumber}`,
+        version: 0
+      });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `inline; filename="${appRecord.referenceNumber}-PREVIEW.pdf"`);
+      res.send(buffer);
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to render PDF preview.' });
+    }
+  });
+
+  app.post('/api/admin/attestation/applications/:id/approve', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const appRecord = await repo.findApplicationById(req.params.id);
+      if (!appRecord) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      const notes = sanitizeText(req.body?.notes, 500);
+      const now = new Date().toISOString();
+
+      const approvedApp = await repo.updateApplication(appRecord.id, {
+        status: 'Approved',
+        reviewedAt: now,
+        approvedAt: now,
+        correctionNote: null,
+        rejectionReason: null
+      });
+
+      const version = await repo.getNextDocumentVersion(appRecord.id);
+      const docReference = `DOC-${appRecord.referenceNumber}-V${version}`;
+      const { buffer, sha256Checksum } = await generateAttestationPdfBuffer(approvedApp || appRecord, {
+        documentReference: docReference,
+        version,
+        generatedAt: new Date(now)
+      });
+
+      const docSummary = await repo.saveGeneratedDocument({
+        id: `doc-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: appRecord.id,
+        documentReference: docReference,
+        version,
+        fileName: `${appRecord.referenceNumber}-Attestation-v${version}.pdf`,
+        mimeType: 'application/pdf',
+        pdfBase64: buffer.toString('base64'),
+        sha256Checksum,
+        generatedBy: req.auth!.name || 'Administrator',
+        createdAt: now
+      });
+
+      const finalApp = await repo.updateApplication(appRecord.id, {
+        status: 'Document Ready'
+      });
+
+      await repo.addReview({
+        id: `rev-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: appRecord.id,
+        reviewerId: req.auth!.userId,
+        reviewerName: req.auth!.name || 'Administrator',
+        action: 'approved',
+        reason: 'Approved for official document generation',
+        notes: notes || 'Verified and approved.',
+        createdAt: now
+      });
+
+      await repo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: appRecord.id,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'application_approved_pdf_generated',
+        details: { documentReference: docReference, version, sha256Checksum },
+        createdAt: now
+      });
+
+      res.json({
+        success: true,
+        message: `Application ${appRecord.referenceNumber} approved and official PDF (v${version}) generated.`,
+        application: finalApp,
+        document: docSummary
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Approval and PDF generation failed.' });
+    }
+  });
+
+  app.post('/api/admin/attestation/applications/:id/request-correction', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const appRecord = await repo.findApplicationById(req.params.id);
+      if (!appRecord) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      const reason = sanitizeText(req.body?.reason, 500);
+      if (!reason) {
+        return res.status(400).json({ success: false, message: 'Please provide correction instructions for the student.' });
+      }
+
+      const now = new Date().toISOString();
+      const updated = await repo.updateApplication(appRecord.id, {
+        status: 'Correction Required',
+        correctionNote: reason,
+        reviewedAt: now
+      });
+
+      await repo.addReview({
+        id: `rev-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: appRecord.id,
+        reviewerId: req.auth!.userId,
+        reviewerName: req.auth!.name || 'Administrator',
+        action: 'correction_requested',
+        reason,
+        notes: reason,
+        createdAt: now
+      });
+
+      await repo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: appRecord.id,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'correction_requested',
+        details: { reason },
+        createdAt: now
+      });
+
+      res.json({
+        success: true,
+        message: 'Correction request sent to student.',
+        application: updated
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to request correction.' });
+    }
+  });
+
+  app.post('/api/admin/attestation/applications/:id/reject', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const appRecord = await repo.findApplicationById(req.params.id);
+      if (!appRecord) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      const reason = sanitizeText(req.body?.reason, 500);
+      if (!reason) {
+        return res.status(400).json({ success: false, message: 'Please provide a rejection reason.' });
+      }
+
+      const now = new Date().toISOString();
+      const updated = await repo.updateApplication(appRecord.id, {
+        status: 'Rejected',
+        rejectionReason: reason,
+        reviewedAt: now
+      });
+
+      await repo.addReview({
+        id: `rev-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: appRecord.id,
+        reviewerId: req.auth!.userId,
+        reviewerName: req.auth!.name || 'Administrator',
+        action: 'rejected',
+        reason,
+        notes: reason,
+        createdAt: now
+      });
+
+      await repo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: appRecord.id,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'application_rejected',
+        details: { reason },
+        createdAt: now
+      });
+
+      res.json({
+        success: true,
+        message: 'Application rejected with reason recorded.',
+        application: updated
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to reject application.' });
+    }
+  });
+
+  app.put('/api/admin/attestation/service', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const feeRaw = Number(req.body?.feeNgn);
+      const estimatedRaw = req.body?.estimatedMinutes !== undefined ? Number(req.body.estimatedMinutes) : undefined;
+      if (isNaN(feeRaw) || feeRaw < 0) {
+        return res.status(400).json({ success: false, message: 'Service fee must be a valid non-negative NGN amount.' });
+      }
+
+      const updated = await repo.updateAttestationService({
+        feeNgn: Math.round(feeRaw),
+        ...(req.body?.description ? { description: sanitizeText(req.body.description, 1000) } : {}),
+        ...(req.body?.processingInfo ? { processingInfo: sanitizeText(req.body.processingInfo, 1000) } : {}),
+        ...(estimatedRaw !== undefined && !isNaN(estimatedRaw) && estimatedRaw >= 1
+          ? { estimatedMinutes: Math.round(estimatedRaw) }
+          : {}),
+        ...(typeof req.body?.isActive === 'boolean' ? { isActive: req.body.isActive } : {})
+      });
+
+      await repo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'service_fee_updated',
+        details: { feeNgn: updated.feeNgn, isActive: updated.isActive },
+        createdAt: new Date().toISOString()
+      });
+
+      res.json({ success: true, service: updated, message: 'Service fee & configuration updated.' });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to update service settings.' });
+    }
+  });
+
+  app.get('/api/admin/attestation/payments', requireAdmin, async (_req, res) => {
+    try {
+      const payments = await repo.listAllPayments();
+      res.json({ success: true, payments });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to load payment records.' });
+    }
+  });
+
+  app.get('/api/admin/attestation/users', requireAdmin, async (_req, res) => {
+    try {
+      const users = await repo.listUsers();
+      res.json({ success: true, users: users.map(stripSensitiveUser) });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to load registered users.' });
+    }
+  });
+}
+
+async function ensureApplicationCreatedForPayment(
+  repo: AttestationRepository,
+  paymentId: string,
+  userId: string,
+  serviceId: string
+): Promise<AttestationApplicationRecord> {
+  const existing = await repo.findApplicationByPaymentId(paymentId);
+  if (existing) return existing;
+
+  const user = await repo.findUserById(userId);
+  const ref = await repo.generateNextApplicationReference();
+  const now = new Date().toISOString();
+
+  const created = await repo.createApplication({
+    id: `att-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+    referenceNumber: ref,
+    userId,
+    serviceId,
+    paymentId,
+    status: 'Payment Confirmed',
+    institutionName: '',
+    recipientDesignation: 'The Registrar',
+    institutionAddress: '',
+    institutionCity: '',
+    institutionState: '',
+    studentFullName: user?.fullName || '',
+    registrationNumber: '',
+    parentFullName: '',
+    relationshipType: 'Biological Father',
+    parentPhone: '',
+    parentAddress: '',
+    declarationConfirmed: false,
+    validationReport: null,
+    correctionNote: null,
+    rejectionReason: null,
+    submittedAt: null,
+    reviewedAt: null,
+    approvedAt: null,
+    createdAt: now,
+    updatedAt: now
+  });
+
+  await repo.addAuditLog({
+    id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+    applicationId: created.id,
+    userId,
+    actorRole: 'system',
+    action: 'payment_verified_application_unlocked',
+    details: { referenceNumber: created.referenceNumber, paymentId },
+    createdAt: now
+  });
+
+  return created;
+}

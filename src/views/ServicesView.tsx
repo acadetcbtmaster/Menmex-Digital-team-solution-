@@ -57,6 +57,44 @@ export const ServicesView: React.FC = () => {
         </div>
       </section>
 
+      {/* Featured Online Service: Parent/Guardian Attestation Letter */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="bg-white rounded-xl border-2 border-[#0B1B3D]/20 p-6 sm:p-8 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="space-y-2 max-w-2xl">
+            <span className="text-xs font-bold text-[#0B1B3D] uppercase tracking-wider block">
+              Online Automated Document Service
+            </span>
+            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+              PARENT/GUARDIAN ATTESTATION LETTER
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Apply online, complete Paystack verification, submit your institution and parent/guardian details, and download your official A4 PDF attestation letter once approved by an administrator.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <button
+              onClick={() => {
+                setActiveTab('attestation');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="px-5 py-2.5 bg-[#0B1B3D] hover:bg-slate-800 text-white font-semibold text-xs rounded-md transition-colors flex items-center gap-2 cursor-pointer"
+            >
+              <span>View Requirements & Apply</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => {
+                setActiveTab('student-portal');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-900 font-semibold text-xs rounded-md transition-colors cursor-pointer"
+            >
+              Student Portal
+            </button>
+          </div>
+        </div>
+      </section>
+
       {/* Services List Grid */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="space-y-8">

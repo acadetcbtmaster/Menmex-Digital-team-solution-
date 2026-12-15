@@ -1,0 +1,1110 @@
+import fs from 'fs';
+import path from 'path';
+import type pg from 'pg';
+import {
+  AttestationApplicationRecord,
+  AttestationServiceConfig,
+  AttestationTemplateRecord,
+  ApplicationAuditLogRecord,
+  ApplicationReviewRecord,
+  GeneratedDocumentRecord,
+  GeneratedDocumentSummary,
+  ServicePaymentRecord,
+  UserProfileRecord
+} from '../src/types/attestation.ts';
+
+interface LocalAttestationStore {
+  userProfiles: UserProfileRecord[];
+  services: AttestationServiceConfig[];
+  servicePayments: ServicePaymentRecord[];
+  applications: AttestationApplicationRecord[];
+  templates: AttestationTemplateRecord[];
+  reviews: ApplicationReviewRecord[];
+  generatedDocuments: GeneratedDocumentRecord[];
+  auditLogs: ApplicationAuditLogRecord[];
+}
+
+const DEFAULT_SERVICE: AttestationServiceConfig = {
+  id: 'svc-attestation-01',
+  slug: 'parent-guardian-attestation',
+  title: 'PARENT/GUARDIAN ATTESTATION LETTER',
+  description:
+    'Official, professionally formatted Parent/Guardian Attestation Letter for university, polytechnic, college of education, scholarship, and institutional documentation across Nigeria and abroad.',
+  requirements: [
+    'Registered student account with verified email and active phone number',
+    'Complete institutional recipient details (Institution Name, Recipient Designation such as The Registrar, Address, City, State)',
+    'Student full name and official Registration / Matriculation / UTME number',
+    'Parent or Guardian full name, relationship (Biological Father, Biological Mother, or Guardian), phone number, and residential address',
+    'Successful online processing fee confirmation before unlocking the form'
+  ],
+  processingInfo:
+    'Estimated processing time is approximately 5 minutes after submission. Every submitted application undergoes automatic validation followed by mandatory human administrator verification before the official A4 PDF is unlocked for download.',
+  estimatedMinutes: 5,
+  feeNgn: 5000,
+  currency: 'NGN',
+  isActive: true,
+  updatedAt: new Date().toISOString()
+};
+
+const DEFAULT_TEMPLATE: AttestationTemplateRecord = {
+  id: 'tpl-attestation-v1',
+  templateKey: 'parent-guardian-v1',
+  title: 'Official Parent/Guardian Attestation Letter',
+  bannerTopText: 'PARENT/GUARDIAN ATTESTATION LETTER',
+  bannerSecondText: 'LETTER OF PARENT/GUARDIAN ATTESTATION',
+  paragraphOne:
+    'I, [PARENT/GUARDIAN FULL NAME], being the [RELATIONSHIP] of [STUDENT FULL NAME], with Registration Number [REGISTRATION NUMBER], hereby solemnly attest that the information and personal particulars provided by my child/ward to the institution are true, accurate and correct to the best of my knowledge and belief.',
+  paragraphTwo:
+    'I further affirm that I acknowledge and accept responsibility for the authenticity of the information supplied and undertake to provide any necessary clarification or supporting documentation if required by the institution.',
+  paragraphThree:
+    'I make this attestation voluntarily and in good faith for official documentation and administrative purposes.',
+  closingText: 'Thank you for your consideration.',
+  updatedAt: new Date().toISOString()
+};
+
+const LOCAL_FILE = path.resolve(process.cwd(), 'data', 'attestation_db.json');
+
+function readLocalFile(): LocalAttestationStore {
+  try {
+    if (fs.existsSync(LOCAL_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(LOCAL_FILE, 'utf-8'));
+      return {
+        userProfiles: Array.isArray(parsed.userProfiles) ? parsed.userProfiles : [],
+        services:
+          Array.isArray(parsed.services) && parsed.services.length > 0
+            ? parsed.services
+            : [DEFAULT_SERVICE],
+        servicePayments: Array.isArray(parsed.servicePayments) ? parsed.servicePayments : [],
+        applications: Array.isArray(parsed.applications) ? parsed.applications : [],
+        templates:
+          Array.isArray(parsed.templates) && parsed.templates.length > 0
+            ? parsed.templates
+            : [DEFAULT_TEMPLATE],
+        reviews: Array.isArray(parsed.reviews) ? parsed.reviews : [],
+        generatedDocuments: Array.isArray(parsed.generatedDocuments) ? parsed.generatedDocuments : [],
+        auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : []
+      };
+    }
+  } catch (err) {
+    console.error('[ATTESTATION DB] Error reading local fallback file:', err);
+  }
+  return {
+    userProfiles: [],
+    services: [DEFAULT_SERVICE],
+    servicePayments: [],
+    applications: [],
+    templates: [DEFAULT_TEMPLATE],
+    reviews: [],
+    generatedDocuments: [],
+    auditLogs: []
+  };
+}
+
+function writeLocalFile(store: LocalAttestationStore): void {
+  try {
+    const dir = path.dirname(LOCAL_FILE);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(LOCAL_FILE, JSON.stringify(store, null, 2), 'utf-8');
+  } catch (err) {
+    console.error('[ATTESTATION DB] Error saving local fallback file:', err);
+  }
+}
+
+export class AttestationRepository {
+  private pgPool: pg.Pool | null;
+  private localStore: LocalAttestationStore;
+
+  constructor(pgPool: pg.Pool | null) {
+    this.pgPool = pgPool;
+    this.localStore = readLocalFile();
+  }
+
+  public isPostgresActive(): boolean {
+    return Boolean(this.pgPool);
+  }
+
+  public async initialize(): Promise<void> {
+    if (!this.pgPool) {
+      writeLocalFile(this.localStore);
+      console.log('[ATTESTATION DB] Local JSON store ready at data/attestation_db.json');
+      return;
+    }
+
+    const migrationPath = path.resolve(process.cwd(), 'migrations', '001_attestation_module.sql');
+    const sql = fs.readFileSync(migrationPath, 'utf-8');
+    await this.pgPool.query(sql);
+
+    // Non-destructive seed for default service
+    await this.pgPool.query(
+      `INSERT INTO services (id, slug, title, description, requirements, processing_info, estimated_minutes, fee_ngn, currency, is_active, updated_at)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, CURRENT_TIMESTAMP)
+       ON CONFLICT (slug) DO NOTHING`,
+      [
+        DEFAULT_SERVICE.id,
+        DEFAULT_SERVICE.slug,
+        DEFAULT_SERVICE.title,
+        DEFAULT_SERVICE.description,
+        JSON.stringify(DEFAULT_SERVICE.requirements),
+        DEFAULT_SERVICE.processingInfo,
+        DEFAULT_SERVICE.estimatedMinutes,
+        DEFAULT_SERVICE.feeNgn,
+        DEFAULT_SERVICE.currency,
+        DEFAULT_SERVICE.isActive
+      ]
+    );
+
+    // Non-destructive seed for default template
+    await this.pgPool.query(
+      `INSERT INTO attestation_templates (id, template_key, title, banner_top_text, banner_second_text, paragraph_one, paragraph_two, paragraph_three, closing_text, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CURRENT_TIMESTAMP)
+       ON CONFLICT (template_key) DO NOTHING`,
+      [
+        DEFAULT_TEMPLATE.id,
+        DEFAULT_TEMPLATE.templateKey,
+        DEFAULT_TEMPLATE.title,
+        DEFAULT_TEMPLATE.bannerTopText,
+        DEFAULT_TEMPLATE.bannerSecondText,
+        DEFAULT_TEMPLATE.paragraphOne,
+        DEFAULT_TEMPLATE.paragraphTwo,
+        DEFAULT_TEMPLATE.paragraphThree,
+        DEFAULT_TEMPLATE.closingText
+      ]
+    );
+
+    console.log('[ATTESTATION DB] PostgreSQL relational schema & seeds verified.');
+  }
+
+  // ==================== USER PROFILES ====================
+
+  public async findUserByEmail(email: string): Promise<UserProfileRecord | null> {
+    const cleanEmail = email.trim().toLowerCase();
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        'SELECT * FROM user_profiles WHERE LOWER(email) = $1 LIMIT 1',
+        [cleanEmail]
+      );
+      return res.rows[0] ? this.mapUser(res.rows[0]) : null;
+    }
+    return this.localStore.userProfiles.find(u => u.email.toLowerCase() === cleanEmail) || null;
+  }
+
+  public async findUserById(id: string): Promise<UserProfileRecord | null> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query('SELECT * FROM user_profiles WHERE id = $1 LIMIT 1', [id]);
+      return res.rows[0] ? this.mapUser(res.rows[0]) : null;
+    }
+    return this.localStore.userProfiles.find(u => u.id === id) || null;
+  }
+
+  public async findUserByVerificationToken(token: string): Promise<UserProfileRecord | null> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        'SELECT * FROM user_profiles WHERE email_verification_token = $1 LIMIT 1',
+        [token]
+      );
+      return res.rows[0] ? this.mapUser(res.rows[0]) : null;
+    }
+    return this.localStore.userProfiles.find(u => u.emailVerificationToken === token) || null;
+  }
+
+  public async createUser(user: UserProfileRecord): Promise<UserProfileRecord> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `INSERT INTO user_profiles (
+          id, full_name, email, phone_number, password_hash, email_verified, email_verification_token, profile_photo_url, role, created_at, updated_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        RETURNING *`,
+        [
+          user.id,
+          user.fullName,
+          user.email.toLowerCase(),
+          user.phoneNumber,
+          user.passwordHash || '',
+          user.emailVerified,
+          user.emailVerificationToken || null,
+          user.profilePhotoUrl || '',
+          user.role,
+          user.createdAt,
+          user.updatedAt
+        ]
+      );
+      return this.mapUser(res.rows[0]);
+    }
+    this.localStore.userProfiles.unshift(user);
+    writeLocalFile(this.localStore);
+    return user;
+  }
+
+  public async updateUserProfile(
+    id: string,
+    updates: Partial<Pick<UserProfileRecord, 'fullName' | 'phoneNumber' | 'profilePhotoUrl' | 'emailVerified' | 'emailVerificationToken'>>
+  ): Promise<UserProfileRecord | null> {
+    const now = new Date().toISOString();
+    if (this.pgPool) {
+      const existing = await this.findUserById(id);
+      if (!existing) return null;
+      const res = await this.pgPool.query(
+        `UPDATE user_profiles SET
+          full_name = $2,
+          phone_number = $3,
+          profile_photo_url = $4,
+          email_verified = $5,
+          email_verification_token = $6,
+          updated_at = $7
+         WHERE id = $1
+         RETURNING *`,
+        [
+          id,
+          updates.fullName ?? existing.fullName,
+          updates.phoneNumber ?? existing.phoneNumber,
+          updates.profilePhotoUrl !== undefined ? updates.profilePhotoUrl : existing.profilePhotoUrl || '',
+          updates.emailVerified !== undefined ? updates.emailVerified : existing.emailVerified,
+          updates.emailVerificationToken !== undefined
+            ? updates.emailVerificationToken
+            : existing.emailVerificationToken || null,
+          now
+        ]
+      );
+      return res.rows[0] ? this.mapUser(res.rows[0]) : null;
+    }
+
+    const idx = this.localStore.userProfiles.findIndex(u => u.id === id);
+    if (idx === -1) return null;
+    this.localStore.userProfiles[idx] = {
+      ...this.localStore.userProfiles[idx],
+      ...updates,
+      updatedAt: now
+    };
+    writeLocalFile(this.localStore);
+    return this.localStore.userProfiles[idx];
+  }
+
+  public async listUsers(): Promise<UserProfileRecord[]> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        'SELECT * FROM user_profiles ORDER BY created_at DESC'
+      );
+      return res.rows.map(r => this.mapUser(r));
+    }
+    return [...this.localStore.userProfiles].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  // ==================== SERVICE CONFIG ====================
+
+  public async getAttestationService(): Promise<AttestationServiceConfig> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        'SELECT * FROM services WHERE slug = $1 LIMIT 1',
+        ['parent-guardian-attestation']
+      );
+      if (res.rows[0]) return this.mapService(res.rows[0]);
+      return DEFAULT_SERVICE;
+    }
+    return (
+      this.localStore.services.find(s => s.slug === 'parent-guardian-attestation') ||
+      DEFAULT_SERVICE
+    );
+  }
+
+  public async updateAttestationService(
+    updates: Partial<Pick<AttestationServiceConfig, 'feeNgn' | 'description' | 'processingInfo' | 'estimatedMinutes' | 'isActive' | 'requirements'>>
+  ): Promise<AttestationServiceConfig> {
+    const existing = await this.getAttestationService();
+    const now = new Date().toISOString();
+    const next: AttestationServiceConfig = {
+      ...existing,
+      ...updates,
+      updatedAt: now
+    };
+
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `UPDATE services SET
+          description = $2,
+          requirements = $3::jsonb,
+          processing_info = $4,
+          estimated_minutes = $5,
+          fee_ngn = $6,
+          is_active = $7,
+          updated_at = $8
+         WHERE slug = $1
+         RETURNING *`,
+        [
+          'parent-guardian-attestation',
+          next.description,
+          JSON.stringify(next.requirements),
+          next.processingInfo,
+          next.estimatedMinutes,
+          next.feeNgn,
+          next.isActive,
+          now
+        ]
+      );
+      return res.rows[0] ? this.mapService(res.rows[0]) : next;
+    }
+
+    const idx = this.localStore.services.findIndex(s => s.slug === 'parent-guardian-attestation');
+    if (idx === -1) {
+      this.localStore.services.push(next);
+    } else {
+      this.localStore.services[idx] = next;
+    }
+    writeLocalFile(this.localStore);
+    return next;
+  }
+
+  public async getDefaultTemplate(): Promise<AttestationTemplateRecord> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        'SELECT * FROM attestation_templates WHERE template_key = $1 LIMIT 1',
+        ['parent-guardian-v1']
+      );
+      if (res.rows[0]) return this.mapTemplate(res.rows[0]);
+    }
+    return this.localStore.templates[0] || DEFAULT_TEMPLATE;
+  }
+
+  // ==================== PAYMENTS ====================
+
+  public async createPayment(payment: ServicePaymentRecord): Promise<ServicePaymentRecord> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `INSERT INTO service_payments (
+          id, user_id, service_id, reference, gateway, amount_kobo, amount_ngn, currency, status, gateway_response, verified_at, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12)
+        RETURNING *`,
+        [
+          payment.id,
+          payment.userId,
+          payment.serviceId,
+          payment.reference,
+          payment.gateway,
+          payment.amountKobo,
+          payment.amountNgn,
+          payment.currency,
+          payment.status,
+          payment.gatewayResponse ? JSON.stringify(payment.gatewayResponse) : null,
+          payment.verifiedAt || null,
+          payment.createdAt
+        ]
+      );
+      return this.mapPayment(res.rows[0]);
+    }
+    this.localStore.servicePayments.unshift(payment);
+    writeLocalFile(this.localStore);
+    return payment;
+  }
+
+  public async findPaymentByReference(reference: string): Promise<ServicePaymentRecord | null> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        'SELECT * FROM service_payments WHERE reference = $1 LIMIT 1',
+        [reference]
+      );
+      return res.rows[0] ? this.mapPayment(res.rows[0]) : null;
+    }
+    return this.localStore.servicePayments.find(p => p.reference === reference) || null;
+  }
+
+  public async findPaymentById(id: string): Promise<ServicePaymentRecord | null> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        'SELECT * FROM service_payments WHERE id = $1 LIMIT 1',
+        [id]
+      );
+      return res.rows[0] ? this.mapPayment(res.rows[0]) : null;
+    }
+    return this.localStore.servicePayments.find(p => p.id === id) || null;
+  }
+
+  public async updatePaymentStatus(
+    id: string,
+    status: ServicePaymentRecord['status'],
+    gatewayResponse?: Record<string, unknown>
+  ): Promise<ServicePaymentRecord | null> {
+    const verifiedAt = status === 'verified' ? new Date().toISOString() : null;
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `UPDATE service_payments SET
+          status = $2,
+          gateway_response = COALESCE($3::jsonb, gateway_response),
+          verified_at = COALESCE($4, verified_at)
+         WHERE id = $1
+         RETURNING *`,
+        [id, status, gatewayResponse ? JSON.stringify(gatewayResponse) : null, verifiedAt]
+      );
+      return res.rows[0] ? this.mapPayment(res.rows[0]) : null;
+    }
+
+    const idx = this.localStore.servicePayments.findIndex(p => p.id === id);
+    if (idx === -1) return null;
+    this.localStore.servicePayments[idx] = {
+      ...this.localStore.servicePayments[idx],
+      status,
+      gatewayResponse: gatewayResponse || this.localStore.servicePayments[idx].gatewayResponse,
+      verifiedAt: verifiedAt || this.localStore.servicePayments[idx].verifiedAt
+    };
+    writeLocalFile(this.localStore);
+    return this.localStore.servicePayments[idx];
+  }
+
+  public async listPaymentsByUser(userId: string): Promise<ServicePaymentRecord[]> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        'SELECT * FROM service_payments WHERE user_id = $1 ORDER BY created_at DESC',
+        [userId]
+      );
+      return res.rows.map(r => this.mapPayment(r));
+    }
+    return this.localStore.servicePayments
+      .filter(p => p.userId === userId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  public async listAllPayments(): Promise<(ServicePaymentRecord & { userFullName?: string; userEmail?: string })[]> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `SELECT sp.*, up.full_name AS user_full_name, up.email AS user_email
+         FROM service_payments sp
+         LEFT JOIN user_profiles up ON sp.user_id = up.id
+         ORDER BY sp.created_at DESC`
+      );
+      return res.rows.map(r => ({
+        ...this.mapPayment(r),
+        userFullName: r.user_full_name || '',
+        userEmail: r.user_email || ''
+      }));
+    }
+    return [...this.localStore.servicePayments]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(p => {
+        const u = this.localStore.userProfiles.find(user => user.id === p.userId);
+        return {
+          ...p,
+          userFullName: u?.fullName || '',
+          userEmail: u?.email || ''
+        };
+      });
+  }
+
+  // ==================== APPLICATIONS ====================
+
+  public async generateNextApplicationReference(): Promise<string> {
+    const year = new Date().getFullYear();
+    const prefix = `ATT-${year}-`;
+    let count = 0;
+
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        'SELECT COUNT(*)::int AS cnt FROM attestation_applications WHERE reference_number LIKE $1',
+        [`${prefix}%`]
+      );
+      count = res.rows[0]?.cnt || 0;
+    } else {
+      count = this.localStore.applications.filter(a => a.referenceNumber.startsWith(prefix)).length;
+    }
+
+    let seq = count + 1;
+    let candidate = `${prefix}${String(seq).padStart(6, '0')}`;
+    while (await this.findApplicationByReference(candidate)) {
+      seq += 1;
+      candidate = `${prefix}${String(seq).padStart(6, '0')}`;
+    }
+    return candidate;
+  }
+
+  public async findApplicationByPaymentId(paymentId: string): Promise<AttestationApplicationRecord | null> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        'SELECT * FROM attestation_applications WHERE payment_id = $1 LIMIT 1',
+        [paymentId]
+      );
+      return res.rows[0] ? this.mapApplication(res.rows[0]) : null;
+    }
+    return this.localStore.applications.find(a => a.paymentId === paymentId) || null;
+  }
+
+  public async findApplicationByReference(referenceNumber: string): Promise<AttestationApplicationRecord | null> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        'SELECT * FROM attestation_applications WHERE reference_number = $1 LIMIT 1',
+        [referenceNumber]
+      );
+      return res.rows[0] ? this.mapApplication(res.rows[0]) : null;
+    }
+    return this.localStore.applications.find(a => a.referenceNumber === referenceNumber) || null;
+  }
+
+  public async findApplicationById(id: string): Promise<AttestationApplicationRecord | null> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `SELECT a.*, up.email AS student_email, up.phone_number AS student_phone,
+                sp.reference AS payment_reference, sp.status AS payment_status, sp.amount_ngn AS payment_amount_ngn
+         FROM attestation_applications a
+         LEFT JOIN user_profiles up ON a.user_id = up.id
+         LEFT JOIN service_payments sp ON a.payment_id = sp.id
+         WHERE a.id = $1 LIMIT 1`,
+        [id]
+      );
+      if (!res.rows[0]) return null;
+      const app = this.mapApplication(res.rows[0]);
+      app.latestDocument = await this.getLatestDocumentSummary(app.id);
+      return app;
+    }
+    const found = this.localStore.applications.find(a => a.id === id);
+    if (!found) return null;
+    return this.enrichLocalApplication(found);
+  }
+
+  public async createApplication(app: AttestationApplicationRecord): Promise<AttestationApplicationRecord> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `INSERT INTO attestation_applications (
+          id, reference_number, user_id, service_id, payment_id, status,
+          institution_name, recipient_designation, institution_address, institution_city, institution_state,
+          student_full_name, registration_number,
+          parent_full_name, relationship_type, parent_phone, parent_address,
+          declaration_confirmed, validation_report, correction_note, rejection_reason,
+          submitted_at, reviewed_at, approved_at, created_at, updated_at
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6,
+          $7, $8, $9, $10, $11,
+          $12, $13,
+          $14, $15, $16, $17,
+          $18, $19::jsonb, $20, $21,
+          $22, $23, $24, $25, $26
+        ) RETURNING *`,
+        [
+          app.id,
+          app.referenceNumber,
+          app.userId,
+          app.serviceId,
+          app.paymentId,
+          app.status,
+          app.institutionName,
+          app.recipientDesignation,
+          app.institutionAddress,
+          app.institutionCity,
+          app.institutionState,
+          app.studentFullName,
+          app.registrationNumber,
+          app.parentFullName,
+          app.relationshipType,
+          app.parentPhone,
+          app.parentAddress,
+          app.declarationConfirmed,
+          app.validationReport ? JSON.stringify(app.validationReport) : null,
+          app.correctionNote || null,
+          app.rejectionReason || null,
+          app.submittedAt || null,
+          app.reviewedAt || null,
+          app.approvedAt || null,
+          app.createdAt,
+          app.updatedAt
+        ]
+      );
+      return this.mapApplication(res.rows[0]);
+    }
+
+    this.localStore.applications.unshift(app);
+    writeLocalFile(this.localStore);
+    return this.enrichLocalApplication(app);
+  }
+
+  public async updateApplication(
+    id: string,
+    updates: Partial<AttestationApplicationRecord>
+  ): Promise<AttestationApplicationRecord | null> {
+    const existing = await this.findApplicationById(id);
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    const merged: AttestationApplicationRecord = {
+      ...existing,
+      ...updates,
+      id: existing.id,
+      referenceNumber: existing.referenceNumber,
+      userId: existing.userId,
+      paymentId: existing.paymentId,
+      updatedAt: now
+    };
+
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `UPDATE attestation_applications SET
+          status = $2,
+          institution_name = $3,
+          recipient_designation = $4,
+          institution_address = $5,
+          institution_city = $6,
+          institution_state = $7,
+          student_full_name = $8,
+          registration_number = $9,
+          parent_full_name = $10,
+          relationship_type = $11,
+          parent_phone = $12,
+          parent_address = $13,
+          declaration_confirmed = $14,
+          validation_report = $15::jsonb,
+          correction_note = $16,
+          rejection_reason = $17,
+          submitted_at = $18,
+          reviewed_at = $19,
+          approved_at = $20,
+          updated_at = $21
+         WHERE id = $1
+         RETURNING *`,
+        [
+          id,
+          merged.status,
+          merged.institutionName,
+          merged.recipientDesignation,
+          merged.institutionAddress,
+          merged.institutionCity,
+          merged.institutionState,
+          merged.studentFullName,
+          merged.registrationNumber,
+          merged.parentFullName,
+          merged.relationshipType,
+          merged.parentPhone,
+          merged.parentAddress,
+          merged.declarationConfirmed,
+          merged.validationReport ? JSON.stringify(merged.validationReport) : null,
+          merged.correctionNote ?? null,
+          merged.rejectionReason ?? null,
+          merged.submittedAt ?? null,
+          merged.reviewedAt ?? null,
+          merged.approvedAt ?? null,
+          now
+        ]
+      );
+      return res.rows[0] ? (await this.findApplicationById(id)) : null;
+    }
+
+    const idx = this.localStore.applications.findIndex(a => a.id === id);
+    if (idx === -1) return null;
+    this.localStore.applications[idx] = merged;
+    writeLocalFile(this.localStore);
+    return this.enrichLocalApplication(merged);
+  }
+
+  public async listApplicationsByUser(userId: string): Promise<AttestationApplicationRecord[]> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `SELECT a.*, up.email AS student_email, up.phone_number AS student_phone,
+                sp.reference AS payment_reference, sp.status AS payment_status, sp.amount_ngn AS payment_amount_ngn
+         FROM attestation_applications a
+         LEFT JOIN user_profiles up ON a.user_id = up.id
+         LEFT JOIN service_payments sp ON a.payment_id = sp.id
+         WHERE a.user_id = $1
+         ORDER BY a.updated_at DESC`,
+        [userId]
+      );
+      const apps = res.rows.map(r => this.mapApplication(r));
+      for (const app of apps) {
+        app.latestDocument = await this.getLatestDocumentSummary(app.id);
+      }
+      return apps;
+    }
+
+    return this.localStore.applications
+      .filter(a => a.userId === userId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .map(a => this.enrichLocalApplication(a));
+  }
+
+  public async listAllApplications(filters?: {
+    search?: string;
+    status?: string;
+  }): Promise<AttestationApplicationRecord[]> {
+    const search = (filters?.search || '').trim().toLowerCase();
+    const status = (filters?.status || '').trim();
+
+    if (this.pgPool) {
+      const conditions: string[] = [];
+      const params: unknown[] = [];
+      if (status && status !== 'All') {
+        params.push(status);
+        conditions.push(`a.status = $${params.length}`);
+      }
+      if (search) {
+        params.push(`%${search}%`);
+        const p = `$${params.length}`;
+        conditions.push(
+          `(LOWER(a.student_full_name) LIKE ${p} OR LOWER(a.reference_number) LIKE ${p} OR LOWER(up.full_name) LIKE ${p} OR LOWER(a.parent_full_name) LIKE ${p})`
+        );
+      }
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+      const res = await this.pgPool.query(
+        `SELECT a.*, up.email AS student_email, up.phone_number AS student_phone,
+                sp.reference AS payment_reference, sp.status AS payment_status, sp.amount_ngn AS payment_amount_ngn
+         FROM attestation_applications a
+         LEFT JOIN user_profiles up ON a.user_id = up.id
+         LEFT JOIN service_payments sp ON a.payment_id = sp.id
+         ${whereClause}
+         ORDER BY a.updated_at DESC`,
+        params
+      );
+      const apps = res.rows.map(r => this.mapApplication(r));
+      for (const app of apps) {
+        app.latestDocument = await this.getLatestDocumentSummary(app.id);
+      }
+      return apps;
+    }
+
+    return this.localStore.applications
+      .filter(a => {
+        if (status && status !== 'All' && a.status !== status) return false;
+        if (search) {
+          const u = this.localStore.userProfiles.find(usr => usr.id === a.userId);
+          const haystack = `${a.studentFullName} ${a.referenceNumber} ${a.parentFullName} ${u?.fullName || ''}`.toLowerCase();
+          if (!haystack.includes(search)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .map(a => this.enrichLocalApplication(a));
+  }
+
+  // ==================== REVIEWS, DOCUMENTS & AUDIT LOGS ====================
+
+  public async addReview(review: ApplicationReviewRecord): Promise<ApplicationReviewRecord> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `INSERT INTO application_reviews (
+          id, application_id, reviewer_id, reviewer_name, action, reason, notes, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        RETURNING *`,
+        [
+          review.id,
+          review.applicationId,
+          review.reviewerId,
+          review.reviewerName,
+          review.action,
+          review.reason || null,
+          review.notes || null,
+          review.createdAt
+        ]
+      );
+      return this.mapReview(res.rows[0]);
+    }
+    this.localStore.reviews.unshift(review);
+    writeLocalFile(this.localStore);
+    return review;
+  }
+
+  public async listReviewsByApplication(applicationId: string): Promise<ApplicationReviewRecord[]> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        'SELECT * FROM application_reviews WHERE application_id = $1 ORDER BY created_at DESC',
+        [applicationId]
+      );
+      return res.rows.map(r => this.mapReview(r));
+    }
+    return this.localStore.reviews
+      .filter(r => r.applicationId === applicationId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  public async getNextDocumentVersion(applicationId: string): Promise<number> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        'SELECT COALESCE(MAX(version), 0)::int AS max_ver FROM generated_documents WHERE application_id = $1',
+        [applicationId]
+      );
+      return (res.rows[0]?.max_ver || 0) + 1;
+    }
+    const max = this.localStore.generatedDocuments
+      .filter(d => d.applicationId === applicationId)
+      .reduce((acc, d) => Math.max(acc, d.version), 0);
+    return max + 1;
+  }
+
+  public async saveGeneratedDocument(doc: GeneratedDocumentRecord): Promise<GeneratedDocumentSummary> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `INSERT INTO generated_documents (
+          id, application_id, document_reference, version, file_name, mime_type, pdf_base64, sha256_checksum, generated_by, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        RETURNING id, application_id, document_reference, version, file_name, mime_type, sha256_checksum, generated_by, created_at`,
+        [
+          doc.id,
+          doc.applicationId,
+          doc.documentReference,
+          doc.version,
+          doc.fileName,
+          doc.mimeType,
+          doc.pdfBase64,
+          doc.sha256Checksum,
+          doc.generatedBy,
+          doc.createdAt
+        ]
+      );
+      return this.mapDocSummary(res.rows[0]);
+    }
+    this.localStore.generatedDocuments.unshift(doc);
+    writeLocalFile(this.localStore);
+    const { pdfBase64: _omit, ...summary } = doc;
+    return summary;
+  }
+
+  public async getLatestDocumentSummary(applicationId: string): Promise<GeneratedDocumentSummary | null> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `SELECT id, application_id, document_reference, version, file_name, mime_type, sha256_checksum, generated_by, created_at
+         FROM generated_documents
+         WHERE application_id = $1
+         ORDER BY version DESC LIMIT 1`,
+        [applicationId]
+      );
+      return res.rows[0] ? this.mapDocSummary(res.rows[0]) : null;
+    }
+    const docs = this.localStore.generatedDocuments
+      .filter(d => d.applicationId === applicationId)
+      .sort((a, b) => b.version - a.version);
+    if (!docs[0]) return null;
+    const { pdfBase64: _omit, ...summary } = docs[0];
+    return summary;
+  }
+
+  public async getLatestDocumentWithData(applicationId: string): Promise<GeneratedDocumentRecord | null> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `SELECT * FROM generated_documents
+         WHERE application_id = $1
+         ORDER BY version DESC LIMIT 1`,
+        [applicationId]
+      );
+      return res.rows[0] ? this.mapDocFull(res.rows[0]) : null;
+    }
+    const docs = this.localStore.generatedDocuments
+      .filter(d => d.applicationId === applicationId)
+      .sort((a, b) => b.version - a.version);
+    return docs[0] || null;
+  }
+
+  public async listDocumentVersions(applicationId: string): Promise<GeneratedDocumentSummary[]> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `SELECT id, application_id, document_reference, version, file_name, mime_type, sha256_checksum, generated_by, created_at
+         FROM generated_documents
+         WHERE application_id = $1
+         ORDER BY version DESC`,
+        [applicationId]
+      );
+      return res.rows.map(r => this.mapDocSummary(r));
+    }
+    return this.localStore.generatedDocuments
+      .filter(d => d.applicationId === applicationId)
+      .sort((a, b) => b.version - a.version)
+      .map(({ pdfBase64: _omit, ...summary }) => summary);
+  }
+
+  public async addAuditLog(entry: ApplicationAuditLogRecord): Promise<void> {
+    if (this.pgPool) {
+      await this.pgPool.query(
+        `INSERT INTO application_audit_logs (
+          id, application_id, user_id, actor_role, action, details, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
+        [
+          entry.id,
+          entry.applicationId || null,
+          entry.userId || null,
+          entry.actorRole,
+          entry.action,
+          JSON.stringify(entry.details || {}),
+          entry.createdAt
+        ]
+      );
+      return;
+    }
+    this.localStore.auditLogs.unshift(entry);
+    if (this.localStore.auditLogs.length > 500) {
+      this.localStore.auditLogs = this.localStore.auditLogs.slice(0, 500);
+    }
+    writeLocalFile(this.localStore);
+  }
+
+  public async listAuditLogsByApplication(applicationId: string): Promise<ApplicationAuditLogRecord[]> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        'SELECT * FROM application_audit_logs WHERE application_id = $1 ORDER BY created_at DESC LIMIT 100',
+        [applicationId]
+      );
+      return res.rows.map(r => this.mapAuditLog(r));
+    }
+    return this.localStore.auditLogs
+      .filter(l => l.applicationId === applicationId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  // ==================== ROW MAPPERS ====================
+
+  private enrichLocalApplication(app: AttestationApplicationRecord): AttestationApplicationRecord {
+    const u = this.localStore.userProfiles.find(user => user.id === app.userId);
+    const p = this.localStore.servicePayments.find(pay => pay.id === app.paymentId);
+    const docs = this.localStore.generatedDocuments
+      .filter(d => d.applicationId === app.id)
+      .sort((a, b) => b.version - a.version);
+    const latestDoc = docs[0]
+      ? (({ pdfBase64: _omit, ...s }) => s)(docs[0])
+      : null;
+
+    return {
+      ...app,
+      studentEmail: u?.email || app.studentEmail,
+      studentPhone: u?.phoneNumber || app.studentPhone,
+      paymentReference: p?.reference || app.paymentReference,
+      paymentStatus: p?.status || app.paymentStatus,
+      paymentAmountNgn: p?.amountNgn || app.paymentAmountNgn,
+      latestDocument: latestDoc
+    };
+  }
+
+  private mapUser(row: any): UserProfileRecord {
+    return {
+      id: row.id,
+      fullName: row.full_name,
+      email: row.email,
+      phoneNumber: row.phone_number,
+      passwordHash: row.password_hash,
+      emailVerified: Boolean(row.email_verified),
+      emailVerificationToken: row.email_verification_token,
+      profilePhotoUrl: row.profile_photo_url || '',
+      role: row.role,
+      createdAt: new Date(row.created_at).toISOString(),
+      updatedAt: new Date(row.updated_at).toISOString()
+    };
+  }
+
+  private mapService(row: any): AttestationServiceConfig {
+    return {
+      id: row.id,
+      slug: row.slug,
+      title: row.title,
+      description: row.description,
+      requirements: Array.isArray(row.requirements) ? row.requirements : [],
+      processingInfo: row.processing_info,
+      estimatedMinutes: Number(row.estimated_minutes || 5),
+      feeNgn: Number(row.fee_ngn || 5000),
+      currency: row.currency || 'NGN',
+      isActive: Boolean(row.is_active),
+      updatedAt: new Date(row.updated_at).toISOString()
+    };
+  }
+
+  private mapTemplate(row: any): AttestationTemplateRecord {
+    return {
+      id: row.id,
+      templateKey: row.template_key,
+      title: row.title,
+      bannerTopText: row.banner_top_text,
+      bannerSecondText: row.banner_second_text,
+      paragraphOne: row.paragraph_one,
+      paragraphTwo: row.paragraph_two,
+      paragraphThree: row.paragraph_three,
+      closingText: row.closing_text,
+      updatedAt: new Date(row.updated_at).toISOString()
+    };
+  }
+
+  private mapPayment(row: any): ServicePaymentRecord {
+    return {
+      id: row.id,
+      userId: row.user_id,
+      serviceId: row.service_id,
+      reference: row.reference,
+      gateway: row.gateway,
+      amountKobo: Number(row.amount_kobo),
+      amountNgn: Number(row.amount_ngn),
+      currency: row.currency || 'NGN',
+      status: row.status,
+      gatewayResponse: row.gateway_response || null,
+      verifiedAt: row.verified_at ? new Date(row.verified_at).toISOString() : null,
+      createdAt: new Date(row.created_at).toISOString()
+    };
+  }
+
+  private mapApplication(row: any): AttestationApplicationRecord {
+    return {
+      id: row.id,
+      referenceNumber: row.reference_number,
+      userId: row.user_id,
+      serviceId: row.service_id,
+      paymentId: row.payment_id,
+      status: row.status,
+      institutionName: row.institution_name || '',
+      recipientDesignation: row.recipient_designation || '',
+      institutionAddress: row.institution_address || '',
+      institutionCity: row.institution_city || '',
+      institutionState: row.institution_state || '',
+      studentFullName: row.student_full_name || '',
+      registrationNumber: row.registration_number || '',
+      parentFullName: row.parent_full_name || '',
+      relationshipType: row.relationship_type || 'Biological Father',
+      parentPhone: row.parent_phone || '',
+      parentAddress: row.parent_address || '',
+      declarationConfirmed: Boolean(row.declaration_confirmed),
+      validationReport: row.validation_report || null,
+      correctionNote: row.correction_note || null,
+      rejectionReason: row.rejection_reason || null,
+      submittedAt: row.submitted_at ? new Date(row.submitted_at).toISOString() : null,
+      reviewedAt: row.reviewed_at ? new Date(row.reviewed_at).toISOString() : null,
+      approvedAt: row.approved_at ? new Date(row.approved_at).toISOString() : null,
+      createdAt: new Date(row.created_at).toISOString(),
+      updatedAt: new Date(row.updated_at).toISOString(),
+      studentEmail: row.student_email || undefined,
+      studentPhone: row.student_phone || undefined,
+      paymentReference: row.payment_reference || undefined,
+      paymentStatus: row.payment_status || undefined,
+      paymentAmountNgn: row.payment_amount_ngn ? Number(row.payment_amount_ngn) : undefined
+    };
+  }
+
+  private mapReview(row: any): ApplicationReviewRecord {
+    return {
+      id: row.id,
+      applicationId: row.application_id,
+      reviewerId: row.reviewer_id,
+      reviewerName: row.reviewer_name,
+      action: row.action,
+      reason: row.reason || null,
+      notes: row.notes || null,
+      createdAt: new Date(row.created_at).toISOString()
+    };
+  }
+
+  private mapDocSummary(row: any): GeneratedDocumentSummary {
+    return {
+      id: row.id,
+      applicationId: row.application_id,
+      documentReference: row.document_reference,
+      version: Number(row.version),
+      fileName: row.file_name,
+      mimeType: row.mime_type,
+      sha256Checksum: row.sha256_checksum,
+      generatedBy: row.generated_by,
+      createdAt: new Date(row.created_at).toISOString()
+    };
+  }
+
+  private mapDocFull(row: any): GeneratedDocumentRecord {
+    return {
+      ...this.mapDocSummary(row),
+      pdfBase64: row.pdf_base64
+    };
+  }
+
+  private mapAuditLog(row: any): ApplicationAuditLogRecord {
+    return {
+      id: row.id,
+      applicationId: row.application_id || null,
+      userId: row.user_id || null,
+      actorRole: row.actor_role,
+      action: row.action,
+      details: row.details || {},
+      createdAt: new Date(row.created_at).toISOString()
+    };
+  }
+}

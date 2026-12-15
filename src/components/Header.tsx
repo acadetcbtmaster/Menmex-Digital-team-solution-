@@ -14,13 +14,14 @@ export const Header: React.FC = () => {
 
   const navLinks = [
     { id: 'home', label: 'Home' },
-    { id: 'about', label: 'About Us' },
-    { id: 'services', label: 'Our Services' },
-    { id: 'education', label: 'Educational Updates' },
-    { id: 'projects', label: 'Our Projects' },
-    { id: 'resources', label: 'Resources' },
+    { id: 'about', label: 'About' },
+    { id: 'services', label: 'Services' },
+    { id: 'attestation', label: 'Attestation' },
+    { id: 'student-portal', label: 'Student Portal' },
+    { id: 'education', label: 'Education' },
+    { id: 'projects', label: 'Projects' },
     { id: 'consultancy', label: 'Consultancy' },
-    { id: 'contact', label: 'Contact Us' }
+    { id: 'contact', label: 'Contact' }
   ];
 
   const handleNavClick = (id: string) => {
@@ -123,8 +124,8 @@ export const Header: React.FC = () => {
             </div>
           </div>
 
-          {/* Zone 2: 4-8 clean single-line text navigation links */}
-          <nav className="hidden lg:flex items-center gap-5 xl:gap-7 text-sm font-medium text-slate-300">
+          {/* Zone 2: clean single-line text navigation links */}
+          <nav className="hidden lg:flex items-center gap-4 xl:gap-5 text-xs xl:text-sm font-medium text-slate-300">
             {navLinks.map((item) => {
               const isActive = activeTab === item.id;
               return (

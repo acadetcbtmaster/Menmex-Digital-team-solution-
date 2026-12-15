@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext.tsx';
 import { EducationalArticle, ProjectItem, ServiceItem, EnquiryStatus, EnquiryRecord, AutomationSettings } from '../types/index.ts';
 import { ImageUploader } from '../components/ImageUploader.tsx';
 import { VerifiedBadge, GoogleVerifiedBusinessCard } from '../components/VerifiedBadge.tsx';
+import { AdminAttestationPanel } from '../components/AdminAttestationPanel.tsx';
 import { 
   ShieldCheck, 
   Lock, 
@@ -78,7 +79,7 @@ export const AdminDashboardView: React.FC = () => {
 
   // Active Admin Sub-Section
   const [activeAdminTab, setActiveAdminTab] = useState<
-    'enquiries' | 'articles' | 'projects' | 'services' | 'founder' | 'announcements' | 'contacts' | 'settings' | 'automation' | 'security'
+    'enquiries' | 'attestation' | 'articles' | 'projects' | 'services' | 'founder' | 'announcements' | 'contacts' | 'settings' | 'automation' | 'security'
   >('enquiries');
 
   // Enquiries Management State
@@ -563,6 +564,18 @@ export const AdminDashboardView: React.FC = () => {
           </button>
 
           <button
+            onClick={() => setActiveAdminTab('attestation')}
+            className={`py-3 px-3.5 font-medium border-b-2 whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer ${
+              activeAdminTab === 'attestation'
+                ? 'border-sky-400 text-sky-300 font-bold bg-slate-900/50'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
+            <span>Attestation Portal</span>
+          </button>
+
+          <button
             onClick={() => setActiveAdminTab('articles')}
             className={`py-3 px-3.5 font-medium border-b-2 whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer ${
               activeAdminTab === 'articles'
@@ -696,6 +709,9 @@ export const AdminDashboardView: React.FC = () => {
             </button>
           </div>
         )}
+
+        {/* ================= ATTESTATION MANAGEMENT MODULE ================= */}
+        {activeAdminTab === 'attestation' && <AdminAttestationPanel />}
 
         {/* ================= SECTION 1: CONSULTANCY ENQUIRIES ================= */}
         {activeAdminTab === 'enquiries' && (

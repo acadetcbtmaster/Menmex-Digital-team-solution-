@@ -129,6 +129,16 @@ export const Footer: React.FC = () => {
                 </button>
               </li>
               <li>
+                <button onClick={() => handleNav('attestation')} className="hover:text-sky-400 transition-colors cursor-pointer">
+                  Parent/Guardian Attestation Letter
+                </button>
+              </li>
+              <li>
+                <button onClick={() => handleNav('student-portal')} className="hover:text-sky-400 transition-colors cursor-pointer">
+                  Student Account Portal
+                </button>
+              </li>
+              <li>
                 <button onClick={() => handleNav('education')} className="hover:text-sky-400 transition-colors cursor-pointer">
                   Educational Information Centre
                 </button>

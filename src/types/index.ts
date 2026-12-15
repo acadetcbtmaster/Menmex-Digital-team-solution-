@@ -172,3 +172,6 @@ export interface AppDatabase {
   settings: SiteSettings;
   notificationLogs?: NotificationLogItem[];
 }
+
+export * from './attestation.ts';
+

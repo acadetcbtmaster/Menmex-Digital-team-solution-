@@ -1,0 +1,165 @@
+{
+  "userProfiles": [
+    {
+      "id": "usr-1797344921641-54dbe98b",
+      "fullName": "Ezeh Blessing Chioma",
+      "email": "verify_1797344921638@example.com",
+      "phoneNumber": "08012345679",
+      "passwordHash": "12555d2f2cd29474dcdf10f6fd98032b:94b02ff56124534efe8aa87b627f8788d4c9542f7cb336d266514976bb517cc2099c217f61875acfd5e9bc799ec28267c81c505e8d0dd38e64627a0b70f83deb",
+      "emailVerified": true,
+      "emailVerificationToken": null,
+      "profilePhotoUrl": "",
+      "role": "student",
+      "createdAt": "2026-12-15T14:28:41.641Z",
+      "updatedAt": "2026-12-15T14:28:41.718Z"
+    },
+    {
+      "id": "usr-1797344885857-afc870de",
+      "fullName": "Ezeh Blessing Chioma",
+      "email": "verify_1797344885853@example.com",
+      "phoneNumber": "08012345679",
+      "passwordHash": "0ddb5f15276efd342fac37a8fbbe74e8:83ced9246eaa22f9f5a65007772d28840410f8953f9ffe04c4cd7d043e0396d8ca4df6a71a8add574f61ed16748c8ccc7e5caa5dd84e1a818c381857791bf399",
+      "emailVerified": true,
+      "emailVerificationToken": null,
+      "profilePhotoUrl": "",
+      "role": "student",
+      "createdAt": "2026-12-15T14:28:05.857Z",
+      "updatedAt": "2026-12-15T14:28:05.935Z"
+    }
+  ],
+  "services": [
+    {
+      "id": "svc-attestation-01",
+      "slug": "parent-guardian-attestation",
+      "title": "PARENT/GUARDIAN ATTESTATION LETTER",
+      "description": "Official, professionally formatted Parent/Guardian Attestation Letter for university, polytechnic, college of education, scholarship, and institutional documentation across Nigeria and abroad.",
+      "requirements": [
+        "Registered student account with verified email and active phone number",
+        "Complete institutional recipient details (Institution Name, Recipient Designation such as The Registrar, Address, City, State)",
+        "Student full name and official Registration / Matriculation / UTME number",
+        "Parent or Guardian full name, relationship (Biological Father, Biological Mother, or Guardian), phone number, and residential address",
+        "Successful online processing fee confirmation before unlocking the form"
+      ],
+      "processingInfo": "Estimated processing time is approximately 5 minutes after submission. Every submitted application undergoes automatic validation followed by mandatory human administrator verification before the official A4 PDF is unlocked for download.",
+      "estimatedMinutes": 5,
+      "feeNgn": 5000,
+      "currency": "NGN",
+      "isActive": true,
+      "updatedAt": "2026-12-15T14:29:37.850Z"
+    }
+  ],
+  "servicePayments": [],
+  "applications": [],
+  "templates": [
+    {
+      "id": "tpl-attestation-v1",
+      "templateKey": "parent-guardian-v1",
+      "title": "Official Parent/Guardian Attestation Letter",
+      "bannerTopText": "PARENT/GUARDIAN ATTESTATION LETTER",
+      "bannerSecondText": "LETTER OF PARENT/GUARDIAN ATTESTATION",
+      "paragraphOne": "I, [PARENT/GUARDIAN FULL NAME], being the [RELATIONSHIP] of [STUDENT FULL NAME], with Registration Number [REGISTRATION NUMBER], hereby solemnly attest that the information and personal particulars provided by my child/ward to the institution are true, accurate and correct to the best of my knowledge and belief.",
+      "paragraphTwo": "I further affirm that I acknowledge and accept responsibility for the authenticity of the information supplied and undertake to provide any necessary clarification or supporting documentation if required by the institution.",
+      "paragraphThree": "I make this attestation voluntarily and in good faith for official documentation and administrative purposes.",
+      "closingText": "Thank you for your consideration.",
+      "updatedAt": "2026-12-15T14:27:52.194Z"
+    }
+  ],
+  "reviews": [],
+  "generatedDocuments": [],
+  "auditLogs": [
+    {
+      "id": "log-1797344977851-8867ef",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "service_fee_updated",
+      "details": {
+        "feeNgn": 5000,
+        "isActive": true
+      },
+      "createdAt": "2026-12-15T14:29:37.851Z"
+    },
+    {
+      "id": "log-1797344977847-ec11af",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "service_fee_updated",
+      "details": {
+        "feeNgn": 6500,
+        "isActive": true
+      },
+      "createdAt": "2026-12-15T14:29:37.847Z"
+    },
+    {
+      "id": "log-1797344921737-376edb",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "service_fee_updated",
+      "details": {
+        "feeNgn": 5000,
+        "isActive": true
+      },
+      "createdAt": "2026-12-15T14:28:41.738Z"
+    },
+    {
+      "id": "log-1797344921734-e7ed39",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "service_fee_updated",
+      "details": {
+        "feeNgn": 6500,
+        "isActive": true
+      },
+      "createdAt": "2026-12-15T14:28:41.734Z"
+    },
+    {
+      "id": "log-1797344921705-6299e9",
+      "applicationId": null,
+      "userId": "usr-1797344921641-54dbe98b",
+      "actorRole": "student",
+      "action": "student_registered",
+      "details": {
+        "email": "verify_1797344921638@example.com"
+      },
+      "createdAt": "2026-12-15T14:28:41.641Z"
+    },
+    {
+      "id": "log-1797344885958-01d39c",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "service_fee_updated",
+      "details": {
+        "feeNgn": 5000,
+        "isActive": true
+      },
+      "createdAt": "2026-12-15T14:28:05.959Z"
+    },
+    {
+      "id": "log-1797344885955-7f7daf",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "service_fee_updated",
+      "details": {
+        "feeNgn": 6500,
+        "isActive": true
+      },
+      "createdAt": "2026-12-15T14:28:05.955Z"
+    },
+    {
+      "id": "log-1797344885919-cd090b",
+      "applicationId": null,
+      "userId": "usr-1797344885857-afc870de",
+      "actorRole": "student",
+      "action": "student_registered",
+      "details": {
+        "email": "verify_1797344885853@example.com"
+      },
+      "createdAt": "2026-12-15T14:28:05.857Z"
+    }
+  ]
+}

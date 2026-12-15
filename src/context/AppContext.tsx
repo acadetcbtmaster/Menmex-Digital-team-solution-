@@ -10,7 +10,8 @@ import {
   SiteSettings,
   EnquiryStatus,
   NotificationLogItem,
-  AutomationSettings
+  AutomationSettings,
+  UserProfileRecord
 } from '../types/index.ts';
 import { initialData } from '../data/initialData.ts';
 
@@ -31,9 +32,25 @@ interface AppContextType {
   selectedServiceForEnquiry: string | null;
   setSelectedServiceForEnquiry: (service: string | null) => void;
   adminUser: AdminUser | null;
+  adminToken: string | null;
   adminLogin: (pass: string) => Promise<{ success: boolean; message?: string }>;
   changeAdminPassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; message?: string }>;
   adminLogout: () => void;
+  studentUser: UserProfileRecord | null;
+  studentToken: string | null;
+  pendingPaymentRef: string | null;
+  setPendingPaymentRef: (ref: string | null) => void;
+  studentLogin: (email: string, password: string) => Promise<{ success: boolean; message?: string }>;
+  studentRegister: (payload: {
+    fullName: string;
+    email: string;
+    phoneNumber: string;
+    password: string;
+    passwordConfirmation: string;
+  }) => Promise<{ success: boolean; message?: string; verificationToken?: string }>;
+  studentLogout: () => Promise<void>;
+  refreshStudentProfile: () => Promise<void>;
+  authFetch: (url: string, options?: RequestInit, roleHint?: 'student' | 'admin') => Promise<Response>;
   submitEnquiry: (enquiry: Omit<EnquiryRecord, 'id' | 'referenceNumber' | 'status' | 'submittedAt'>) => Promise<{ success: boolean; referenceNumber?: string; message?: string }>;
   updateEnquiryStatus: (id: string, status: EnquiryStatus, adminNotes?: string) => Promise<boolean>;
   submitContact: (contact: Omit<ContactSubmission, 'id' | 'createdAt' | 'isRead'>) => Promise<{ success: boolean; message?: string }>;
@@ -121,10 +138,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [selectedArticle, setSelectedArticle] = useState<EducationalArticle | null>(null);
   const [selectedServiceForEnquiry, setSelectedServiceForEnquiry] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [adminUser, setAdminUser] = useState<AdminUser | null>(() => {
-    const saved = localStorage.getItem('mnx_admin_user') || localStorage.getItem('menmex_admin_user');
-    return saved ? JSON.parse(saved) : null;
-  });
+  const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [studentUser, setStudentUser] = useState<UserProfileRecord | null>(null);
+  const [studentToken, setStudentToken] = useState<string | null>(null);
+  const [pendingPaymentRef, setPendingPaymentRef] = useState<string | null>(null);
+
+  const authFetch = async (
+    url: string,
+    options: RequestInit = {},
+    roleHint: 'student' | 'admin' = 'student'
+  ): Promise<Response> => {
+    const token = roleHint === 'admin' ? adminToken : studentToken || adminToken;
+    const headers = new Headers(options.headers || {});
+    headers.set('X-Requested-With', 'XMLHttpRequest');
+    if (token && !headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+    return fetch(url, {
+      ...options,
+      headers,
+      credentials: 'include'
+    });
+  };
+
+  const refreshStudentProfile = async () => {
+    try {
+      const res = await authFetch('/api/student/me');
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.user) {
+          if (json.user.role === 'admin') {
+            setAdminUser({
+              username: 'admin',
+              name: json.user.fullName || 'Isaiah (MNX)',
+              role: 'Super Administrator',
+              permissions: ['manage_content', 'manage_enquiries', 'manage_projects', 'site_settings', 'manage_automation', 'manage_attestations']
+            });
+          } else {
+            setStudentUser(json.user);
+          }
+        }
+      }
+    } catch {
+      // ignore unauthenticated boot check
+    }
+  };
 
   // Fetch full data from server API
   const refreshData = async () => {
@@ -180,50 +239,55 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   useEffect(() => {
+    localStorage.removeItem('mnx_admin_user');
+    localStorage.removeItem('menmex_admin_user');
+
+    const params = new URLSearchParams(window.location.search);
+    const payRef = params.get('attestation_payment_ref') || params.get('reference');
+    if (payRef) {
+      setPendingPaymentRef(payRef);
+      setActiveTab('student-portal');
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
     refreshData().then(() => {
       incrementWebsiteViews();
     });
+    refreshStudentProfile();
   }, []);
 
-  // Admin login (Password only)
+  // Admin login (Server-verified password only)
   const adminLogin = async (pass: string): Promise<{ success: boolean; message?: string }> => {
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        credentials: 'include',
         body: JSON.stringify({ password: pass.trim() })
       });
       const resJson = await res.json();
       if (resJson.success && resJson.user) {
         setAdminUser(resJson.user);
-        localStorage.setItem('mnx_admin_user', JSON.stringify(resJson.user));
+        setAdminToken(resJson.token || null);
         return { success: true };
       }
-      return { success: false, message: resJson.message || 'Incorrect password' };
+      return { success: false, message: resJson.message || 'Incorrect administrative password.' };
     } catch {
-      const activePass = data.settings?.adminPassword || 'mnx2026';
-      if (pass.trim() === activePass || pass.trim() === 'mnx2026' || pass.trim() === 'menmex2026') {
-        const fallbackUser: AdminUser = {
-          username: 'admin',
-          name: 'Isaiah (MNX DIGITAL TEAM SOLUTIONS)',
-          role: 'Super Administrator',
-          permissions: ['manage_content', 'manage_enquiries', 'manage_projects', 'site_settings', 'manage_automation']
-        };
-        setAdminUser(fallbackUser);
-        localStorage.setItem('mnx_admin_user', JSON.stringify(fallbackUser));
-        return { success: true };
-      }
-      return { success: false, message: 'Incorrect administrative password.' };
+      return { success: false, message: 'Unable to reach authentication server. Please try again.' };
     }
   };
 
   const changeAdminPassword = async (currentPassword: string, newPassword: string): Promise<{ success: boolean; message?: string }> => {
     try {
-      const res = await fetch('/api/admin/change-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ currentPassword: currentPassword.trim(), newPassword: newPassword.trim() })
-      });
+      const res = await authFetch(
+        '/api/admin/change-password',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ currentPassword: currentPassword.trim(), newPassword: newPassword.trim() })
+        },
+        'admin'
+      );
       const resJson = await res.json();
       if (resJson.success) {
         setData(prev => ({
@@ -233,18 +297,71 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { success: true, message: resJson.message };
       }
       return { success: false, message: resJson.message || 'Failed to update password' };
-    } catch (err: any) {
-      setData(prev => ({
-        ...prev,
-        settings: { ...prev.settings, adminPassword: newPassword.trim() }
-      }));
-      return { success: true, message: 'Password updated successfully in active session.' };
+    } catch {
+      return { success: false, message: 'Network error updating password.' };
     }
   };
 
   const adminLogout = () => {
     setAdminUser(null);
-    localStorage.removeItem('mnx_admin_user');
+    setAdminToken(null);
+    fetch('/api/student/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+  };
+
+  const studentLogin = async (email: string, password: string): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const res = await fetch('/api/student/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        credentials: 'include',
+        body: JSON.stringify({ email, password })
+      });
+      const json = await res.json();
+      if (json.success && json.user) {
+        setStudentUser(json.user);
+        setStudentToken(json.token || null);
+        return { success: true };
+      }
+      return { success: false, message: json.message || 'Invalid credentials.' };
+    } catch {
+      return { success: false, message: 'Network error signing in.' };
+    }
+  };
+
+  const studentRegister = async (payload: {
+    fullName: string;
+    email: string;
+    phoneNumber: string;
+    password: string;
+    passwordConfirmation: string;
+  }): Promise<{ success: boolean; message?: string; verificationToken?: string }> => {
+    try {
+      const res = await fetch('/api/student/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        credentials: 'include',
+        body: JSON.stringify(payload)
+      });
+      const json = await res.json();
+      if (json.success && json.user) {
+        setStudentUser(json.user);
+        setStudentToken(json.token || null);
+        return {
+          success: true,
+          message: json.message,
+          verificationToken: json.verificationToken
+        };
+      }
+      return { success: false, message: json.message || 'Registration failed.' };
+    } catch {
+      return { success: false, message: 'Network error creating account.' };
+    }
+  };
+
+  const studentLogout = async () => {
+    setStudentUser(null);
+    setStudentToken(null);
+    await fetch('/api/student/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
   };
 
   // Submit enquiry
@@ -630,8 +747,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         selectedServiceForEnquiry,
         setSelectedServiceForEnquiry,
         adminUser,
+        adminToken,
         adminLogin,
         adminLogout,
+        studentUser,
+        studentToken,
+        pendingPaymentRef,
+        setPendingPaymentRef,
+        studentLogin,
+        studentRegister,
+        studentLogout,
+        refreshStudentProfile,
+        authFetch,
         submitEnquiry,
         updateEnquiryStatus,
         submitContact,

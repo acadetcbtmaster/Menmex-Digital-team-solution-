@@ -146,10 +146,18 @@ export const HomeView: React.FC = () => {
               </p>
 
               {/* Clean, Bold Action Buttons */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 pt-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 pt-2 flex-wrap">
+                <button
+                  onClick={() => handleNavigate('attestation')}
+                  className="px-7 py-3.5 bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm rounded-lg transition-all shadow-lg hover:shadow-sky-500/25 flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <FileCheck className="w-4 h-4" />
+                  <span>Attestation Letter Portal</span>
+                </button>
+
                 <button
                   onClick={() => handleConsult()}
-                  className="px-7 py-3.5 bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm rounded-lg transition-all shadow-lg hover:shadow-sky-500/25 flex items-center justify-center gap-2 cursor-pointer"
+                  className="px-6 py-3.5 bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 hover:text-white border border-slate-700 font-bold text-sm rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>Request Consultation</span>
@@ -157,9 +165,9 @@ export const HomeView: React.FC = () => {
 
                 <button
                   onClick={() => handleNavigate('services')}
-                  className="px-6 py-3.5 bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 hover:text-white border border-slate-700 font-bold text-sm rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="px-6 py-3.5 bg-transparent hover:bg-slate-800/60 text-slate-300 hover:text-white border border-slate-700/80 font-bold text-sm rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <span>Explore {data?.services?.length || 8} Departments</span>
+                  <span>{data?.services?.length || 8} Departments</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>

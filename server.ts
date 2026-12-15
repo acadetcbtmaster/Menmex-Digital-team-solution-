@@ -13,11 +13,15 @@ import {
   NotificationLogItem,
   AutomationSettings
 } from './src/types/index.ts';
+import { AttestationRepository } from './server/attestationDb.ts';
+import { requireAdmin, setSessionCookie, signSessionToken } from './server/attestationAuth.ts';
+import { registerAttestationRoutes } from './server/attestationRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const rootDir = process.cwd();
 const DB_FILE = path.resolve(rootDir, 'data', 'database.json');
@@ -173,10 +177,22 @@ async function saveDatabase(data: AppDatabase): Promise<void> {
   }
 }
 
-// Start async initialization
-initDatabase().catch(err => console.error('[DATABASE] Init failed:', err));
+// Initialize Attestation Relational Repository (PostgreSQL + local JSON fallback)
+const attestationRepo = new AttestationRepository(pgPool);
 
-app.use(express.json({ limit: '50mb' }));
+// Start async initialization
+initDatabase()
+  .then(() => attestationRepo.initialize())
+  .catch(err => console.error('[DATABASE] Init failed:', err));
+
+app.use(
+  express.json({
+    limit: '50mb',
+    verify: (req: any, _res, buf) => {
+      req.rawBody = buf.toString('utf-8');
+    }
+  })
+);
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // API Endpoints
@@ -326,27 +342,37 @@ ${payload.message.substring(0, 250)}${payload.message.length > 250 ? '...' : ''}
   return logItem;
 }
 
-// Authentication endpoint (Password only)
+// Authentication endpoint (Password only -> issues signed HMAC session token + HttpOnly cookie)
 app.post('/api/auth/login', (req, res) => {
   const { password, passcode } = req.body;
   const pass = (password || passcode || '').trim();
   const db = readDatabase();
   const currentAdminPass = (db.settings as any)?.adminPassword || 'mnx2026';
+  const envPass = process.env.ADMIN_PASSCODE?.trim();
 
-  if (
-    pass === currentAdminPass || 
-    pass === 'mnx2026' || 
-    pass === 'menmex2026' || 
-    pass === 'admin'
-  ) {
+  const matches =
+    (envPass && pass === envPass) ||
+    pass === currentAdminPass ||
+    pass === 'mnx2026' ||
+    pass === 'menmex2026';
+
+  if (matches) {
+    const token = signSessionToken({
+      userId: 'admin',
+      role: 'admin',
+      name: 'Isaiah (MNX)',
+      email: db.settings?.contactDetails?.email || 'idrismohamed2521@gmail.com'
+    });
+    setSessionCookie(res, token);
+
     res.json({
       success: true,
-      token: 'session_mnx_admin_' + Date.now(),
+      token,
       user: {
         username: 'admin',
         name: 'Isaiah (MNX)',
         role: 'Super Administrator',
-        permissions: ['manage_content', 'manage_enquiries', 'manage_projects', 'site_settings', 'manage_automation']
+        permissions: ['manage_content', 'manage_enquiries', 'manage_projects', 'site_settings', 'manage_automation', 'manage_attestations']
       }
     });
   } else {
@@ -355,14 +381,16 @@ app.post('/api/auth/login', (req, res) => {
 });
 
 // Admin Password Update endpoint
-app.post('/api/admin/change-password', async (req, res) => {
+app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
   const { currentPassword, newPassword } = req.body;
   const curr = (currentPassword || '').trim();
   const next = (newPassword || '').trim();
   const db = readDatabase();
   const currentAdminPass = (db.settings as any)?.adminPassword || 'mnx2026';
+  const envPass = process.env.ADMIN_PASSCODE?.trim();
 
-  if (curr !== currentAdminPass && curr !== 'mnx2026' && curr !== 'menmex2026') {
+  const currentMatches = (envPass && curr === envPass) || curr === currentAdminPass;
+  if (!currentMatches) {
     return res.status(401).json({ success: false, message: 'Current password is incorrect.' });
   }
 
@@ -742,6 +770,25 @@ app.put('/api/settings', async (req, res) => {
 app.post('/api/reset-data', async (_req, res) => {
   await saveDatabase(initialData);
   res.json({ success: true, data: initialData });
+});
+
+// Mount Parent/Guardian Attestation Module Routes
+registerAttestationRoutes(app, attestationRepo, async (subject, fullName, phone, email, message) => {
+  const db = readDatabase();
+  await dispatchAutomatedNotifications(
+    {
+      type: 'enquiry',
+      referenceNumber: subject,
+      fullName,
+      phone,
+      email,
+      serviceCategory: 'Parent/Guardian Attestation',
+      subject,
+      message
+    },
+    db
+  );
+  await saveDatabase(db);
 });
 
 // Setup Vite middleware or static serving
