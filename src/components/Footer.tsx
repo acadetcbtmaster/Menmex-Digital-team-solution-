@@ -1,16 +1,6 @@
 import React from 'react';
 import { useApp } from '../context/AppContext.tsx';
-import { 
-  Phone, 
-  Mail, 
-  Clock, 
-  MapPin, 
-  ExternalLink, 
-  ArrowUpRight,
-  MessageCircle,
-  ShieldCheck,
-  Lock
-} from 'lucide-react';
+import { Phone, Mail, ArrowUpRight, Lock } from 'lucide-react';
 import { TicketFollowUpPort } from './TicketFollowUpPort.tsx';
 import { VerifiedBadge } from './VerifiedBadge.tsx';
 
@@ -23,255 +13,145 @@ export const Footer: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const socialLinks = [
+    { label: 'WhatsApp', href: data?.founder?.socialLinks?.whatsapp },
+    { label: 'Facebook', href: data?.founder?.socialLinks?.facebook },
+    { label: 'YouTube', href: data?.founder?.socialLinks?.youtube },
+    { label: 'TikTok', href: data?.founder?.socialLinks?.tiktok }
+  ].filter((item) => Boolean(item.href));
+
   return (
-    <footer className="bg-[#07101E] text-slate-400 border-t border-slate-800 text-sm">
-      {/* 1. Dedicated Support Ticket Follow-up Port Interface */}
+    <footer className="bg-white text-slate-600 border-t border-[#E5E7EB]">
       <TicketFollowUpPort />
 
-      {/* 2. Top CTA Banner */}
-      <div className="border-b border-slate-800/80 bg-gradient-to-r from-[#0B1B3D] to-[#07101E] py-12 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="max-w-2xl">
-            <span className="text-sky-400 text-xs font-semibold uppercase tracking-wider">
-              {data?.settings?.brandPositioning || 'Digital Solutions | Online Consultancy | Educational Information'}
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white mt-1.5 tracking-tight">
-              Ready to simplify your digital journey or resolve an admission process?
-            </h2>
-            <p className="text-slate-300 text-sm mt-2">
-              Speak directly with our consultancy team for step-by-step guidance, registration support, or website development.
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto shrink-0">
-            <button
-              onClick={() => handleNav('consultancy')}
-              className="w-full sm:w-auto px-5 py-2.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-md transition-colors cursor-pointer text-center shadow-xs"
-            >
-              Request a Consultation
-            </button>
-            <a
-              href={`https://wa.me/${(data?.settings?.contactDetails?.whatsapp || '07053157243').replace(/^0/, '234').replace(/[^0-9]/g, '')}?text=Hello%20Menmex%20Digital%20Solution%20team%20network,%20I%20would%20like%20to%20enquire%20about%20your%20services.`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full sm:w-auto px-4 py-2.5 text-xs font-medium text-white border border-slate-700 hover:border-sky-400 rounded-md transition-colors flex items-center justify-center gap-2 cursor-pointer text-center"
-            >
-              <MessageCircle className="w-3.5 h-3.5 text-sky-400" />
-              <span>Direct WhatsApp Desk</span>
-            </a>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Footer Directory */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
-          
-          {/* Brand Info & Vision */}
-          <div className="lg:col-span-2 space-y-4">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+          {/* Brand */}
+          <div className="md:col-span-5 space-y-3">
             <div className="flex items-center gap-2.5">
               {data?.settings?.logoUrl ? (
-                <div className="bg-white p-1 rounded-md shadow-xs shrink-0 flex items-center justify-center">
-                  <img
-                    src={data.settings.logoUrl}
-                    alt={data?.settings?.brandName || 'Menmex Logo'}
-                    className="h-8 w-auto max-w-[120px] object-contain"
-                  />
-                </div>
+                <img
+                  src={data.settings.logoUrl}
+                  alt={data?.settings?.brandName || 'MenMex Logo'}
+                  className="h-9 w-9 rounded-xl object-contain border border-[#E5E7EB] bg-[#EFF6FF] p-1 shrink-0"
+                />
               ) : (
-                <div className="w-9 h-8 px-1.5 rounded bg-sky-500/10 border border-sky-400/30 flex items-center justify-center text-sky-400 font-black text-xs sm:text-sm">
-                  MNX
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] flex items-center justify-center text-white font-extrabold text-sm shrink-0">
+                  M
                 </div>
               )}
-              <span className="text-lg font-bold tracking-tight text-white">
-                MENMEX <span className="text-sky-400 font-light">DIGITAL SOLUTION TEAM NETWORK</span>
+              <div>
+                <div className="text-sm sm:text-base font-extrabold text-[#111827]">
+                  MenMex Digital Solution Team
+                </div>
+                <div className="text-xs text-slate-500">
+                  Student & Digital Solution Platform
+                </div>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed max-w-sm">
+              Reliable online student documentation, admission support, educational guidance, and digital services.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-4 text-xs text-[#111827]">
+              <span className="inline-flex items-center gap-1.5 font-mono-nums">
+                <Phone className="w-3.5 h-3.5 text-[#2563EB]" />
+                <span>{data?.settings?.contactDetails?.phone || '07053157243'}</span>
               </span>
-            </div>
-            
-            <p className="text-sky-300/90 text-xs font-medium italic">
-              "{data?.settings?.brandSlogan || 'Simplifying Digital Processes. Connecting People to Opportunities.'}"
-            </p>
-
-            <p className="text-xs text-slate-400 leading-relaxed pr-6">
-              A recognized digital solutions, online consultancy, and educational information brand established to bridge the gap between students, professionals, and the technology opportunities they need.
-            </p>
-
-            <div className="pt-2 text-xs text-slate-400 space-y-2">
-              <div className="flex items-center gap-2">
-                <MapPin className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                <span>{data?.settings?.contactDetails?.address || 'Digital Suite 4, Technology Hub Complex, Nigeria'}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Clock className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                <span>{data?.settings?.contactDetails?.workingHours || 'Monday – Saturday: 8:00 AM – 7:00 PM (WAT)'}</span>
-              </div>
+              {data?.settings?.contactDetails?.email && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-[#2563EB]" />
+                  <span>{data.settings.contactDetails.email}</span>
+                </span>
+              )}
             </div>
           </div>
 
-          {/* Quick Navigation */}
-          <div>
-            <h3 className="text-xs font-bold text-white uppercase tracking-wider mb-4">
-              Main Navigation
+          {/* Quick Links */}
+          <div className="md:col-span-3 space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#111827]">
+              Platform
             </h3>
             <ul className="space-y-2 text-xs">
               <li>
-                <button onClick={() => handleNav('home')} className="hover:text-sky-400 transition-colors cursor-pointer">
-                  Home Overview
+                <button type="button" onClick={() => handleNav('attestation')} className="hover:text-[#2563EB] cursor-pointer">
+                  Parent/Guardian Attestation
                 </button>
               </li>
               <li>
-                <button onClick={() => handleNav('about')} className="hover:text-sky-400 transition-colors cursor-pointer">
-                  About MNX & Founder
+                <button type="button" onClick={() => handleNav('student-portal')} className="hover:text-[#2563EB] cursor-pointer">
+                  Student Dashboard
                 </button>
               </li>
               <li>
-                <button onClick={() => handleNav('services')} className="hover:text-sky-400 transition-colors cursor-pointer">
-                  Our 8 Service Departments
+                <button type="button" onClick={() => handleNav('services')} className="hover:text-[#2563EB] cursor-pointer">
+                  Our Services
                 </button>
               </li>
               <li>
-                <button onClick={() => handleNav('attestation')} className="hover:text-sky-400 transition-colors cursor-pointer">
-                  Parent/Guardian Attestation Letter
+                <button type="button" onClick={() => handleNav('education')} className="hover:text-[#2563EB] cursor-pointer">
+                  Educational Information
                 </button>
               </li>
               <li>
-                <button onClick={() => handleNav('student-portal')} className="hover:text-sky-400 transition-colors cursor-pointer">
-                  Student Account Portal
-                </button>
-              </li>
-              <li>
-                <button onClick={() => handleNav('education')} className="hover:text-sky-400 transition-colors cursor-pointer">
-                  Educational Information Centre
-                </button>
-              </li>
-              <li>
-                <button onClick={() => handleNav('projects')} className="hover:text-sky-400 transition-colors cursor-pointer">
-                  Project Portfolio
-                </button>
-              </li>
-              <li>
-                <button onClick={() => handleNav('resources')} className="hover:text-sky-400 transition-colors cursor-pointer">
-                  Resources & Official Portals
-                </button>
-              </li>
-              <li>
-                <button onClick={() => handleNav('consultancy')} className="hover:text-sky-400 transition-colors cursor-pointer">
-                  Online Consultancy Request
-                </button>
-              </li>
-              <li>
-                <button onClick={() => handleNav('contact')} className="hover:text-sky-400 transition-colors cursor-pointer">
-                  Official Contact Desk
+                <button type="button" onClick={() => handleNav('about')} className="hover:text-[#2563EB] cursor-pointer">
+                  About Us
                 </button>
               </li>
             </ul>
           </div>
 
-          {/* Business Departments */}
-          <div>
-            <h3 className="text-xs font-bold text-white uppercase tracking-wider mb-4">
-              Core Departments
+          {/* Socials & Support */}
+          <div className="md:col-span-4 space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#111827]">
+              Connect With Us
             </h3>
-            <ul className="space-y-2 text-xs">
-              <li><button onClick={() => handleNav('services')} className="hover:text-sky-400 transition-colors text-left cursor-pointer">A. Online Consultancy</button></li>
-              <li><button onClick={() => handleNav('services')} className="hover:text-sky-400 transition-colors text-left cursor-pointer">B. Educational Information</button></li>
-              <li><button onClick={() => handleNav('services')} className="hover:text-sky-400 transition-colors text-left cursor-pointer">C. Online Registration</button></li>
-              <li><button onClick={() => handleNav('services')} className="hover:text-sky-400 transition-colors text-left cursor-pointer">D. Website & Software Dev</button></li>
-              <li><button onClick={() => handleNav('services')} className="hover:text-sky-400 transition-colors text-left cursor-pointer">E. Social Media Management</button></li>
-              <li><button onClick={() => handleNav('services')} className="hover:text-sky-400 transition-colors text-left cursor-pointer">F. Digital Marketing & Ads</button></li>
-              <li><button onClick={() => handleNav('services')} className="hover:text-sky-400 transition-colors text-left cursor-pointer">G. Digital Solutions & Support</button></li>
-              <li><button onClick={() => handleNav('services')} className="hover:text-sky-400 transition-colors text-left cursor-pointer">H. Business Development</button></li>
-            </ul>
-          </div>
-
-          {/* Verified Official Links & Socials */}
-          <div>
-            <h3 className="text-xs font-bold text-white uppercase tracking-wider mb-4">
-              Official Channels & Desk
-            </h3>
-            <div className="space-y-3 text-xs">
-              <a
-                href={data.founder.socialLinks.whatsapp}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-between text-slate-300 hover:text-sky-400 transition-colors p-2 rounded bg-slate-900 border border-slate-800"
-              >
-                <span>WhatsApp (07053157243)</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </a>
-              <a
-                href={data.founder.socialLinks.facebook}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-between text-slate-300 hover:text-sky-400 transition-colors p-2 rounded bg-slate-900 border border-slate-800"
-              >
-                <span>Facebook (@menmex)</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </a>
-              <a
-                href={data.founder.socialLinks.youtube}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-between text-slate-300 hover:text-sky-400 transition-colors p-2 rounded bg-slate-900 border border-slate-800"
-              >
-                <span>YouTube (@menmex001)</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </a>
-              <a
-                href={data.founder.socialLinks.tiktok}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-between text-slate-300 hover:text-sky-400 transition-colors p-2 rounded bg-slate-900 border border-slate-800"
-              >
-                <span>TikTok (@menmex01)</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </a>
+            <div className="flex flex-wrap gap-2">
+              {socialLinks.map((social) => (
+                <a
+                  key={social.label}
+                  href={social.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#EFF6FF] hover:bg-blue-100/70 text-[#2563EB] text-xs font-semibold border border-[#E5E7EB] transition-colors"
+                >
+                  <span>{social.label}</span>
+                  <ArrowUpRight className="w-3 h-3" />
+                </a>
+              ))}
             </div>
 
-            <div className="mt-4 pt-3 border-t border-slate-800/80 space-y-1">
-              <div className="text-[11px] text-slate-300 flex items-center gap-1.5 font-semibold">
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => handleNav('about')}
+                className="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-[#2563EB] cursor-pointer"
+              >
+                <span>Founder: {data?.founder?.name || 'Isaiah (MenMex)'}</span>
                 <VerifiedBadge size="xs" />
-                <span>Menmex Digital team solution Network</span>
-              </div>
-              <div className="text-[10px] text-sky-400 flex items-center gap-1 font-mono">
-                <span>✓ You manage this Business Profile</span>
-              </div>
+              </button>
             </div>
           </div>
-
         </div>
 
-        {/* Educational Disclaimer */}
-        <div className="mt-12 pt-6 border-t border-slate-800/80 text-[11px] text-slate-500 leading-relaxed">
-          <p>
-            <strong className="text-slate-400">Educational Notice:</strong> Menmex Educational Information Centre disseminates verified educational notifications and guidance. While we strictly verify announcements against primary statutory bulletins (JAMB, National Universities Commission, NBTE, Federal Scholarship Board), institutional regulations are subject to statutory amendments. Official institutional links are provided across publications for direct verification.
-          </p>
-        </div>
-
-        {/* Bottom Bar */}
-        <div className="mt-6 pt-4 border-t border-slate-900 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-          <p>© {currentYear} Menmex Digital Solution team network. All rights reserved.</p>
+        <div className="mt-8 pt-6 border-t border-[#E5E7EB] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+          <p>© {currentYear} MenMex Digital Solution Team. All rights reserved.</p>
           <div className="flex items-center gap-3">
-            <button 
-              onClick={() => handleNav('about')} 
-              className="hover:text-slate-300 transition-colors cursor-pointer inline-flex items-center gap-1.5"
-              title="Verified Creator & Founder"
+            <span className="font-mono-nums text-[11px] text-slate-500">
+              {(data?.settings?.websiteViews ?? 1428).toLocaleString()} platform visits
+            </span>
+            <button
+              type="button"
+              onClick={() => handleNav('admin')}
+              aria-label="Administrator Access"
+              title="Administrator Access"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-[#2563EB] hover:bg-[#EFF6FF] transition-colors cursor-pointer"
             >
-              <span>Leadership: {data?.founder?.name || 'Isaiah (Menmex Digital Solution team network)'}</span>
-              <VerifiedBadge size="xs" />
-            </button>
-            <span className="text-slate-800">·</span>
-            {/* Small discreet sign for admin access */}
-            <button 
-              onClick={() => handleNav('admin')} 
-              aria-label="Staff Access"
-              title="Staff Access"
-              className="text-slate-700 hover:text-sky-400 transition-colors cursor-pointer p-1"
-            >
-              <Lock className="w-3 h-3" />
+              <Lock className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
-
       </div>
     </footer>
   );

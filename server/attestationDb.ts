@@ -125,6 +125,13 @@ export class AttestationRepository {
     return Boolean(this.pgPool);
   }
 
+  public setPool(pool: pg.Pool | null): void {
+    this.pgPool = pool;
+    if (!this.pgPool) {
+      writeLocalFile(this.localStore);
+    }
+  }
+
   public async initialize(): Promise<void> {
     if (!this.pgPool) {
       writeLocalFile(this.localStore);
@@ -132,48 +139,56 @@ export class AttestationRepository {
       return;
     }
 
-    const migrationPath = path.resolve(process.cwd(), 'migrations', '001_attestation_module.sql');
-    const sql = fs.readFileSync(migrationPath, 'utf-8');
-    await this.pgPool.query(sql);
+    try {
+      const migrationPath = path.resolve(process.cwd(), 'migrations', '001_attestation_module.sql');
+      const sql = fs.readFileSync(migrationPath, 'utf-8');
+      await this.pgPool.query(sql);
 
-    // Non-destructive seed for default service
-    await this.pgPool.query(
-      `INSERT INTO services (id, slug, title, description, requirements, processing_info, estimated_minutes, fee_ngn, currency, is_active, updated_at)
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, CURRENT_TIMESTAMP)
-       ON CONFLICT (slug) DO NOTHING`,
-      [
-        DEFAULT_SERVICE.id,
-        DEFAULT_SERVICE.slug,
-        DEFAULT_SERVICE.title,
-        DEFAULT_SERVICE.description,
-        JSON.stringify(DEFAULT_SERVICE.requirements),
-        DEFAULT_SERVICE.processingInfo,
-        DEFAULT_SERVICE.estimatedMinutes,
-        DEFAULT_SERVICE.feeNgn,
-        DEFAULT_SERVICE.currency,
-        DEFAULT_SERVICE.isActive
-      ]
-    );
+      // Non-destructive seed for default service
+      await this.pgPool.query(
+        `INSERT INTO services (id, slug, title, description, requirements, processing_info, estimated_minutes, fee_ngn, currency, is_active, updated_at)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, CURRENT_TIMESTAMP)
+         ON CONFLICT (slug) DO NOTHING`,
+        [
+          DEFAULT_SERVICE.id,
+          DEFAULT_SERVICE.slug,
+          DEFAULT_SERVICE.title,
+          DEFAULT_SERVICE.description,
+          JSON.stringify(DEFAULT_SERVICE.requirements),
+          DEFAULT_SERVICE.processingInfo,
+          DEFAULT_SERVICE.estimatedMinutes,
+          DEFAULT_SERVICE.feeNgn,
+          DEFAULT_SERVICE.currency,
+          DEFAULT_SERVICE.isActive
+        ]
+      );
 
-    // Non-destructive seed for default template
-    await this.pgPool.query(
-      `INSERT INTO attestation_templates (id, template_key, title, banner_top_text, banner_second_text, paragraph_one, paragraph_two, paragraph_three, closing_text, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CURRENT_TIMESTAMP)
-       ON CONFLICT (template_key) DO NOTHING`,
-      [
-        DEFAULT_TEMPLATE.id,
-        DEFAULT_TEMPLATE.templateKey,
-        DEFAULT_TEMPLATE.title,
-        DEFAULT_TEMPLATE.bannerTopText,
-        DEFAULT_TEMPLATE.bannerSecondText,
-        DEFAULT_TEMPLATE.paragraphOne,
-        DEFAULT_TEMPLATE.paragraphTwo,
-        DEFAULT_TEMPLATE.paragraphThree,
-        DEFAULT_TEMPLATE.closingText
-      ]
-    );
+      // Non-destructive seed for default template
+      await this.pgPool.query(
+        `INSERT INTO attestation_templates (id, template_key, title, banner_top_text, banner_second_text, paragraph_one, paragraph_two, paragraph_three, closing_text, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CURRENT_TIMESTAMP)
+         ON CONFLICT (template_key) DO NOTHING`,
+        [
+          DEFAULT_TEMPLATE.id,
+          DEFAULT_TEMPLATE.templateKey,
+          DEFAULT_TEMPLATE.title,
+          DEFAULT_TEMPLATE.bannerTopText,
+          DEFAULT_TEMPLATE.bannerSecondText,
+          DEFAULT_TEMPLATE.paragraphOne,
+          DEFAULT_TEMPLATE.paragraphTwo,
+          DEFAULT_TEMPLATE.paragraphThree,
+          DEFAULT_TEMPLATE.closingText
+        ]
+      );
 
-    console.log('[ATTESTATION DB] PostgreSQL relational schema & seeds verified.');
+      console.log('[ATTESTATION DB] PostgreSQL relational schema & seeds verified.');
+    } catch (err: any) {
+      console.warn(
+        `[ATTESTATION DB] PostgreSQL unavailable (${err?.code || err?.message}), using local JSON store at data/attestation_db.json`
+      );
+      this.pgPool = null;
+      writeLocalFile(this.localStore);
+    }
   }
 
   // ==================== USER PROFILES ====================

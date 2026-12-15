@@ -25,7 +25,18 @@ import {
   ShieldCheck,
   RefreshCw,
   Mail,
-  Lock
+  Lock,
+  Home,
+  Layers,
+  Bell,
+  FilePlus2,
+  FileCheck2,
+  ChevronRight,
+  GraduationCap,
+  BookOpen,
+  ExternalLink,
+  X,
+  Eye
 } from 'lucide-react';
 
 declare global {
@@ -37,7 +48,7 @@ declare global {
 }
 
 function loadPaystackScript(): Promise<boolean> {
-  return new Promise(resolve => {
+  return new Promise((resolve) => {
     if (window.PaystackPop) {
       resolve(true);
       return;
@@ -61,7 +72,7 @@ function compressProfileImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = reject;
-    reader.onload = ev => {
+    reader.onload = (ev) => {
       const img = new Image();
       img.onerror = reject;
       img.onload = () => {
@@ -89,8 +100,11 @@ function compressProfileImage(file: File): Promise<string> {
   });
 }
 
+type PortalSection = 'home' | 'services' | 'applications' | 'documents' | 'apply' | 'payments' | 'profile';
+
 export const StudentPortalView: React.FC = () => {
   const {
+    data,
     studentUser,
     studentLogin,
     studentRegister,
@@ -99,7 +113,8 @@ export const StudentPortalView: React.FC = () => {
     authFetch,
     pendingPaymentRef,
     setPendingPaymentRef,
-    setActiveTab
+    setActiveTab,
+    setSelectedServiceForEnquiry
   } = useApp();
 
   // Auth View State
@@ -115,8 +130,10 @@ export const StudentPortalView: React.FC = () => {
   const [authError, setAuthError] = useState('');
   const [verificationNoticeToken, setVerificationNoticeToken] = useState<string | null>(null);
 
-  // Portal Navigation State
-  const [portalTab, setPortalTab] = useState<'applications' | 'apply' | 'profile' | 'payments'>('applications');
+  // App-Style Dashboard Navigation State
+  const [portalTab, setPortalTab] = useState<PortalSection>('home');
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [selectedDetailApp, setSelectedDetailApp] = useState<AttestationApplicationRecord | null>(null);
 
   // Service & Gateway
   const [serviceConfig, setServiceConfig] = useState<AttestationServiceConfig | null>(null);
@@ -136,9 +153,9 @@ export const StudentPortalView: React.FC = () => {
   const [savingProfile, setSavingProfile] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
 
-  // Payment & Application Form Wizard State
+  // Payment & Multi-Step Application Form Wizard State
   const [activeApp, setActiveApp] = useState<AttestationApplicationRecord | null>(null);
-  const [formStep, setFormStep] = useState<'form' | 'review'>('form');
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1); // 1=Section A, 2=Section B, 3=Section C, 4=Review
   const [paymentProcessing, setPaymentProcessing] = useState(false);
   const [verifyingRefInput, setVerifyingRefInput] = useState('');
 
@@ -200,7 +217,7 @@ export const StudentPortalView: React.FC = () => {
       setProfileName(studentUser.fullName);
       setProfilePhone(studentUser.phoneNumber);
       setProfilePhoto(studentUser.profilePhotoUrl || '');
-      setStudentFullName(prev => prev || studentUser.fullName);
+      setStudentFullName((prev) => prev || studentUser.fullName);
       loadStudentWorkspace();
     }
   }, [studentUser?.id]);
@@ -229,7 +246,7 @@ export const StudentPortalView: React.FC = () => {
     setParentAddress(app.parentAddress || '');
     setDeclarationConfirmed(Boolean(app.declarationConfirmed));
     setValidationResult(app.validationReport || null);
-    setFormStep('form');
+    setWizardStep(1);
     setPortalTab('apply');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -400,7 +417,7 @@ export const StudentPortalView: React.FC = () => {
         setPaymentProcessing(false);
         setPortalBanner({
           type: 'info',
-          message: `Payment initialized (Reference: ${json.reference}). Complete payment in the Paystack checkout window, then click "Verify Payment".`
+          message: `Payment initialized (Reference: ${json.reference}). Complete payment in Paystack, then click "Verify Payment".`
         });
         window.open(json.authorizationUrl, '_blank', 'noopener,noreferrer');
       }
@@ -447,7 +464,7 @@ export const StudentPortalView: React.FC = () => {
       if (res.ok && json.success) {
         setPortalBanner({
           type: 'success',
-          message: json.message || (action === 'submit' ? 'Application submitted!' : 'Draft saved.')
+          message: json.message || (action === 'submit' ? 'Application submitted for review!' : 'Progress saved.')
         });
         if (action === 'submit') {
           setPortalTab('applications');
@@ -455,7 +472,7 @@ export const StudentPortalView: React.FC = () => {
       } else {
         setPortalBanner({
           type: 'error',
-          message: json.message || 'Please check the form fields and try again.'
+          message: json.message || 'Please review the highlighted fields and try again.'
         });
       }
     } catch {
@@ -487,1129 +504,1891 @@ export const StudentPortalView: React.FC = () => {
     }
   };
 
-  const getStatusStyle = (status: AttestationApplicationRecord['status']) => {
+  const getStatusMeta = (status: AttestationApplicationRecord['status']) => {
     switch (status) {
       case 'Document Ready':
       case 'Approved':
-        return 'text-emerald-700 bg-emerald-50 border-emerald-200';
+        return {
+          label: 'Approved',
+          badgeClass: 'text-emerald-700 bg-emerald-50 border-emerald-200',
+          dotClass: 'bg-emerald-500'
+        };
       case 'Correction Required':
-        return 'text-amber-800 bg-amber-50 border-amber-200';
+        return {
+          label: 'Correction Required',
+          badgeClass: 'text-rose-700 bg-rose-50 border-rose-200',
+          dotClass: 'bg-rose-500'
+        };
       case 'Rejected':
-        return 'text-rose-700 bg-rose-50 border-rose-200';
+        return {
+          label: 'Rejected',
+          badgeClass: 'text-rose-700 bg-rose-50 border-rose-200',
+          dotClass: 'bg-rose-500'
+        };
+      case 'Submitted':
+      case 'Processing':
+      case 'Under Review':
+        return {
+          label: 'Processing',
+          badgeClass: 'text-[#2563EB] bg-[#EFF6FF] border-[#38BDF8]/40',
+          dotClass: 'bg-[#2563EB]'
+        };
       case 'Payment Confirmed':
       case 'Form Incomplete':
-        return 'text-sky-700 bg-sky-50 border-sky-200';
+        return {
+          label: 'Pending',
+          badgeClass: 'text-amber-700 bg-amber-50 border-amber-200',
+          dotClass: 'bg-amber-500'
+        };
       default:
-        return 'text-slate-700 bg-slate-100 border-slate-200';
+        return {
+          label: status || 'Pending',
+          badgeClass: 'text-amber-700 bg-amber-50 border-amber-200',
+          dotClass: 'bg-amber-500'
+        };
     }
+  };
+
+  const switchSection = (sec: PortalSection) => {
+    setPortalTab(sec);
+    setNotificationsOpen(false);
+    setSelectedDetailApp(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // ==================== UNAUTHENTICATED SCREEN ====================
   if (!studentUser) {
     return (
-      <div className="bg-slate-50 py-12 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-md mx-auto bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="bg-[#0B1B3D] text-white p-6 space-y-1">
-            <h1 className="text-xl font-bold tracking-tight">Student Account Portal</h1>
-            <p className="text-xs text-slate-300">
-              Sign in once to apply for Parent/Guardian Attestation, track status, and download documents.
+      <div className="bg-gradient-to-b from-[#EFF6FF] to-white py-10 sm:py-16 px-4 sm:px-6">
+        <div className="max-w-md mx-auto bg-white rounded-3xl border border-[#E5E7EB] p-6 sm:p-8 space-y-6">
+          <div className="text-center space-y-2">
+            <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] border border-[#E5E7EB] flex items-center justify-center mx-auto">
+              {data?.settings?.logoUrl ? (
+                <img src={data.settings.logoUrl} alt="MenMex" className="w-8 h-8 object-contain" />
+              ) : (
+                <span className="font-extrabold text-[#2563EB]">M</span>
+              )}
+            </div>
+            <h1 className="text-2xl font-extrabold text-[#111827] tracking-tight">
+              {authMode === 'login' ? 'Welcome Back' : 'Create Student Account'}
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-600">
+              {authMode === 'login'
+                ? 'Sign in to access your MenMex student services and documents.'
+                : 'Register once to access Parent/Guardian Attestation and all digital services.'}
             </p>
           </div>
 
-          <div className="p-6 space-y-5">
-            <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-lg text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('login');
-                  setAuthError('');
-                }}
-                className={`py-2.5 rounded-md transition-colors cursor-pointer ${
-                  authMode === 'login' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-                }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('register');
-                  setAuthError('');
-                }}
-                className={`py-2.5 rounded-md transition-colors cursor-pointer ${
-                  authMode === 'register' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-                }`}
-              >
-                Create Account
-              </button>
-            </div>
+          <div className="grid grid-cols-2 p-1 bg-[#EFF6FF] rounded-xl text-xs font-semibold border border-[#E5E7EB]">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('login');
+                setAuthError('');
+              }}
+              className={`min-h-[40px] rounded-lg transition-all cursor-pointer ${
+                authMode === 'login' ? 'bg-white text-[#2563EB] shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('register');
+                setAuthError('');
+              }}
+              className={`min-h-[40px] rounded-lg transition-all cursor-pointer ${
+                authMode === 'register' ? 'bg-white text-[#2563EB] shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              Create Account
+            </button>
+          </div>
 
-            {authError && (
-              <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{authError}</span>
+          {authError && (
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{authError}</span>
+            </div>
+          )}
+
+          {authMode === 'login' ? (
+            <form onSubmit={handleLoginSubmit} className="space-y-4 text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-[#111827] mb-1.5">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="student@example.com"
+                  className="w-full min-h-[46px] px-4 py-2.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl text-sm focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                />
               </div>
-            )}
-
-            {authMode === 'login' ? (
-              <form onSubmit={handleLoginSubmit} className="space-y-4 text-sm">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Email Address
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={loginEmail}
-                    onChange={e => setLoginEmail(e.target.value)}
-                    placeholder="student@example.com"
-                    className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm focus:bg-white focus:outline-hidden focus:border-sky-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Password
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    value={loginPassword}
-                    onChange={e => setLoginPassword(e.target.value)}
-                    placeholder="Enter your password"
-                    className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm focus:bg-white focus:outline-hidden focus:border-sky-600"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={authLoading}
-                  className="w-full min-h-[44px] py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {authLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>Sign In to Student Portal</span>
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={handleRegisterSubmit} className="space-y-3.5 text-sm">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Full Name
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={regFullName}
-                    onChange={e => setRegFullName(e.target.value)}
-                    placeholder="e.g. Ezeh Blessing Chioma"
-                    className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm focus:bg-white focus:outline-hidden focus:border-sky-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Email Address
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={regEmail}
-                    onChange={e => setRegEmail(e.target.value)}
-                    placeholder="student@example.com"
-                    className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm focus:bg-white focus:outline-hidden focus:border-sky-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Phone Number
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    value={regPhone}
-                    onChange={e => setRegPhone(e.target.value)}
-                    placeholder="e.g. 08012345678"
-                    className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm focus:bg-white focus:outline-hidden focus:border-sky-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Password (minimum 6 characters)
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={regPassword}
-                    onChange={e => setRegPassword(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm focus:bg-white focus:outline-hidden focus:border-sky-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Confirm Password
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={regConfirmPassword}
-                    onChange={e => setRegConfirmPassword(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm focus:bg-white focus:outline-hidden focus:border-sky-600"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={authLoading}
-                  className="w-full min-h-[44px] py-2.5 bg-[#0B1B3D] hover:bg-slate-800 text-white font-bold text-sm rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {authLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>Create Student Account</span>
-                </button>
-              </form>
-            )}
-
-            <div className="pt-3 border-t border-slate-100 text-center">
+              <div>
+                <label className="block text-xs font-semibold text-[#111827] mb-1.5">
+                  Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full min-h-[46px] px-4 py-2.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl text-sm focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                />
+              </div>
               <button
-                type="button"
-                onClick={() => setActiveTab('attestation')}
-                className="text-xs font-semibold text-sky-600 hover:text-sky-700 cursor-pointer"
+                type="submit"
+                disabled={authLoading}
+                className="w-full min-h-[48px] py-3 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 hover:opacity-95 transition-opacity"
               >
-                View Parent/Guardian Attestation Service Details
+                {authLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>Sign In</span>
               </button>
-            </div>
+            </form>
+          ) : (
+            <form onSubmit={handleRegisterSubmit} className="space-y-3.5 text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-[#111827] mb-1">
+                  Full Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={regFullName}
+                  onChange={(e) => setRegFullName(e.target.value)}
+                  placeholder="e.g. Ezeh Blessing Chioma"
+                  className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl text-sm focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#111827] mb-1">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={regEmail}
+                  onChange={(e) => setRegEmail(e.target.value)}
+                  placeholder="student@example.com"
+                  className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl text-sm focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#111827] mb-1">
+                  Phone Number
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={regPhone}
+                  onChange={(e) => setRegPhone(e.target.value)}
+                  placeholder="e.g. 08012345678"
+                  className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl text-sm font-mono-nums focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#111827] mb-1">
+                  Password (min 6 characters)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={regPassword}
+                  onChange={(e) => setRegPassword(e.target.value)}
+                  className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl text-sm focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#111827] mb-1">
+                  Confirm Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={regConfirmPassword}
+                  onChange={(e) => setRegConfirmPassword(e.target.value)}
+                  className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl text-sm focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="w-full min-h-[48px] py-3 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 hover:opacity-95 transition-opacity"
+              >
+                {authLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>Create Account</span>
+              </button>
+            </form>
+          )}
+
+          <div className="pt-3 border-t border-[#E5E7EB] text-center">
+            <button
+              type="button"
+              onClick={() => setActiveTab('attestation')}
+              className="text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
+            >
+              Read Parent/Guardian Attestation Requirements →
+            </button>
           </div>
         </div>
       </div>
     );
   }
 
-  // ==================== AUTHENTICATED STUDENT DASHBOARD ====================
+  // ==================== AUTHENTICATED STUDENT APP DASHBOARD ====================
   const unlockedDraft = applications.find(
-    a => a.status === 'Payment Confirmed' || a.status === 'Form Incomplete'
+    (a) => a.status === 'Payment Confirmed' || a.status === 'Form Incomplete'
+  );
+  const approvedDocuments = applications.filter(
+    (a) => a.status === 'Approved' || a.status === 'Document Ready'
   );
 
+  // Build real interactive notifications from student account & applications
+  const notifications = [
+    ...(!studentUser.emailVerified && verificationNoticeToken
+      ? [
+          {
+            id: 'verify-email',
+            title: 'Verify Your Email Address',
+            detail: 'Click to verify your email for account notifications.',
+            tone: 'amber' as const,
+            action: () => handleVerifyEmailNow(verificationNoticeToken)
+          }
+        ]
+      : []),
+    ...applications
+      .filter((a) => a.status === 'Correction Required')
+      .map((a) => ({
+        id: `corr-${a.id}`,
+        title: `Correction Required (${a.referenceNumber})`,
+        detail: a.correctionNote || 'Please update your form details and resubmit.',
+        tone: 'rose' as const,
+        action: () => populateFormFromApp(a)
+      })),
+    ...approvedDocuments.map((a) => ({
+      id: `doc-${a.id}`,
+      title: `Document Ready (${a.referenceNumber})`,
+      detail: 'Your Parent/Guardian Attestation PDF is approved for download.',
+      tone: 'emerald' as const,
+      action: () => switchSection('documents')
+    })),
+    ...applications
+      .filter((a) => a.status === 'Submitted' || a.status === 'Processing' || a.status === 'Under Review')
+      .map((a) => ({
+        id: `proc-${a.id}`,
+        title: `Under Review (${a.referenceNumber})`,
+        detail: 'Administrator verification in progress (~5 mins est.).',
+        tone: 'blue' as const,
+        action: () => switchSection('applications')
+      }))
+  ];
+
+  const startOrContinueAttestation = () => {
+    if (unlockedDraft) {
+      populateFormFromApp(unlockedDraft);
+    } else {
+      setActiveApp(null);
+      setWizardStep(1);
+      switchSection('apply');
+    }
+  };
+
+  const sidebarNavItems: { id: PortalSection; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'home', label: 'Dashboard', icon: Home },
+    { id: 'services', label: 'Services', icon: Layers },
+    { id: 'applications', label: 'My Applications', icon: FileText },
+    { id: 'documents', label: 'My Documents', icon: FileCheck2 },
+    { id: 'payments', label: 'Payments', icon: CreditCard },
+    { id: 'profile', label: 'Profile', icon: User }
+  ];
+
+  const firstName = studentUser.fullName.split(' ')[0] || studentUser.fullName;
+
   return (
-    <div className="bg-slate-50 min-h-[75vh] py-8 sm:py-12">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-        {/* Top Profile Strip */}
-        <div className="bg-[#0B1B3D] text-white rounded-xl p-5 sm:p-7 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4 min-w-0">
+    <div className="min-h-screen bg-[#F8FAFC] text-[#111827] flex flex-col">
+      {/* APP HEADER */}
+      <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-[#E5E7EB] px-4 sm:px-6 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => switchSection('home')}
+            className="flex items-center gap-2.5 cursor-pointer text-left min-w-0"
+          >
+            {data?.settings?.logoUrl ? (
+              <img
+                src={data.settings.logoUrl}
+                alt="MenMex Logo"
+                className="w-9 h-9 rounded-xl object-contain border border-[#E5E7EB] bg-[#EFF6FF] p-1 shrink-0"
+              />
+            ) : (
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white font-extrabold flex items-center justify-center text-sm shrink-0">
+                M
+              </div>
+            )}
+            <div className="leading-tight min-w-0">
+              <div className="text-sm sm:text-base font-extrabold text-[#111827] truncate">
+                MenMex
+              </div>
+              <div className="text-[11px] text-slate-500 truncate">
+                Digital Solution Team
+              </div>
+            </div>
+          </button>
+        </div>
+
+        {/* Right: Notification Bell & Student Avatar */}
+        <div className="flex items-center gap-2 relative">
+          <button
+            type="button"
+            onClick={() => setActiveTab('home')}
+            className="hidden sm:inline-flex min-h-[38px] px-3 py-1.5 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-slate-600 hover:text-[#2563EB] hover:bg-[#EFF6FF] items-center gap-1.5 cursor-pointer"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>Public Site</span>
+          </button>
+
+          {/* Notification Icon */}
+          <button
+            type="button"
+            onClick={() => setNotificationsOpen((prev) => !prev)}
+            className="relative min-w-[44px] min-h-[44px] rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] flex items-center justify-center text-[#111827] cursor-pointer"
+            aria-label="Notifications"
+          >
+            <Bell className="w-5 h-5" />
+            {notifications.length > 0 && (
+              <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-[#2563EB] ring-2 ring-white" />
+            )}
+          </button>
+
+          {/* Student Profile Avatar */}
+          <button
+            type="button"
+            onClick={() => switchSection('profile')}
+            className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center cursor-pointer"
+            aria-label="Open Student Profile"
+          >
             {studentUser.profilePhotoUrl ? (
               <img
                 src={studentUser.profilePhotoUrl}
                 alt={studentUser.fullName}
                 referrerPolicy="no-referrer"
-                className="w-14 h-14 rounded-full object-cover border-2 border-sky-400 shrink-0"
+                className="w-10 h-10 rounded-full object-cover border-2 border-[#38BDF8]"
               />
             ) : (
-              <div className="w-14 h-14 rounded-full bg-sky-500/20 border border-sky-400/50 flex items-center justify-center text-sky-300 font-bold text-lg shrink-0">
+              <div className="w-10 h-10 rounded-full bg-[#EFF6FF] border border-[#38BDF8] text-[#2563EB] font-bold text-sm flex items-center justify-center">
                 {studentUser.fullName.charAt(0).toUpperCase()}
               </div>
             )}
-            <div className="min-w-0">
-              <h1 className="text-lg sm:text-xl font-bold truncate">{studentUser.fullName}</h1>
-              <div className="text-xs text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5">
-                <span className="truncate">{studentUser.email}</span>
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums">{studentUser.phoneNumber}</span>
-                <span aria-hidden="true">·</span>
-                <span className={studentUser.emailVerified ? 'text-emerald-400 font-semibold' : 'text-amber-300 font-semibold'}>
-                  {studentUser.emailVerified ? 'Email Verified' : 'Verification Pending'}
+          </button>
+
+          {/* Notifications Dropdown */}
+          {notificationsOpen && (
+            <div className="absolute right-0 top-14 w-80 sm:w-96 bg-white rounded-2xl border border-[#E5E7EB] shadow-xl z-40 overflow-hidden">
+              <div className="px-4 py-3 border-b border-[#E5E7EB] flex items-center justify-between bg-[#EFF6FF]/60">
+                <span className="text-xs font-bold text-[#111827]">
+                  Notifications ({notifications.length})
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setNotificationsOpen(false)}
+                  className="p-1 text-slate-500 hover:text-[#111827] cursor-pointer"
+                  aria-label="Close notifications"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="max-h-72 overflow-y-auto divide-y divide-[#E5E7EB]">
+                {notifications.length === 0 ? (
+                  <div className="p-5 text-center text-xs text-slate-500">
+                    You are all caught up. Application and document alerts appear here.
+                  </div>
+                ) : (
+                  notifications.map((n) => (
+                    <button
+                      type="button"
+                      key={n.id}
+                      onClick={() => {
+                        setNotificationsOpen(false);
+                        n.action();
+                      }}
+                      className="w-full text-left px-4 py-3 hover:bg-[#EFF6FF]/50 transition-colors cursor-pointer space-y-0.5"
+                    >
+                      <div className="text-xs font-bold text-[#111827]">{n.title}</div>
+                      <div className="text-[11px] text-slate-600 leading-snug">{n.detail}</div>
+                    </button>
+                  ))
+                )}
               </div>
             </div>
-          </div>
+          )}
+        </div>
+      </header>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+      {/* BODY: DESKTOP SIDEBAR + MAIN WORKSPACE */}
+      <div className="flex-1 flex max-w-7xl w-full mx-auto">
+        {/* Desktop Sidebar */}
+        <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-white border-r border-[#E5E7EB] p-4 justify-between">
+          <nav className="space-y-1.5">
+            {sidebarNavItems.map((item) => {
+              const Icon = item.icon;
+              const isActive =
+                portalTab === item.id || (portalTab === 'apply' && item.id === 'applications');
+              return (
+                <button
+                  type="button"
+                  key={item.id}
+                  onClick={() => switchSection(item.id)}
+                  className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-[#EFF6FF] text-[#2563EB]'
+                      : 'text-slate-600 hover:bg-slate-50 hover:text-[#111827]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="pt-4 border-t border-[#E5E7EB] space-y-2">
             <button
               type="button"
-              onClick={() => {
-                if (unlockedDraft) {
-                  populateFormFromApp(unlockedDraft);
-                } else {
-                  setActiveApp(null);
-                  setPortalTab('apply');
-                }
-              }}
-              className="min-h-[42px] px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              onClick={startOrContinueAttestation}
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
             >
-              {unlockedDraft ? 'Continue Application' : 'New Attestation'}
+              <FilePlus2 className="w-4 h-4" />
+              <span>{unlockedDraft ? 'Continue Form' : 'New Attestation'}</span>
             </button>
             <button
               type="button"
               onClick={studentLogout}
-              className="min-h-[42px] px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E5E7EB] text-slate-600 hover:text-rose-600 hover:border-rose-200 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-4 h-4" />
               <span>Sign Out</span>
             </button>
           </div>
-        </div>
+        </aside>
 
-        {/* Email Verification Action Bar if needed */}
-        {!studentUser.emailVerified && verificationNoticeToken && (
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
-            <div className="flex items-start gap-2.5">
-              <Mail className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <strong>Verify your email address:</strong> Confirm your account email to secure document notifications.
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => handleVerifyEmailNow(verificationNoticeToken)}
-              className="px-4 py-2 bg-amber-700 hover:bg-amber-800 text-white font-bold rounded-lg cursor-pointer whitespace-nowrap"
-            >
-              Verify Email Now
-            </button>
-          </div>
-        )}
-
-        {/* Banner Messages */}
-        {portalBanner && (
-          <div
-            className={`p-4 rounded-xl border text-xs sm:text-sm flex items-start gap-2.5 ${
-              portalBanner.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : portalBanner.type === 'error'
-                ? 'bg-rose-50 border-rose-200 text-rose-800'
-                : 'bg-sky-50 border-sky-200 text-sky-900'
-            }`}
-          >
-            {portalBanner.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-            ) : (
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            )}
-            <span>{portalBanner.message}</span>
-          </div>
-        )}
-
-        {/* Segmented Sub-Navigation */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-white rounded-xl border border-slate-200">
-          <button
-            type="button"
-            onClick={() => setPortalTab('applications')}
-            className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-              portalTab === 'applications' ? 'bg-[#0B1B3D] text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <FileText className="w-4 h-4" />
-            <span>My Applications ({applications.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (!activeApp && unlockedDraft) populateFormFromApp(unlockedDraft);
-              else setPortalTab('apply');
-            }}
-            className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-              portalTab === 'apply' ? 'bg-[#0B1B3D] text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <Edit3 className="w-4 h-4" />
-            <span>Attestation Form</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setPortalTab('payments')}
-            className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-              portalTab === 'payments' ? 'bg-[#0B1B3D] text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <CreditCard className="w-4 h-4" />
-            <span>Payment History ({payments.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setPortalTab('profile')}
-            className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-              portalTab === 'profile' ? 'bg-[#0B1B3D] text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <User className="w-4 h-4" />
-            <span>Personal Profile</span>
-          </button>
-        </div>
-
-        {/* ================= TAB 1: APPLICATIONS & TRACKING ================= */}
-        {portalTab === 'applications' && (
-          <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">Application Tracking</h2>
-                <p className="text-xs text-slate-500">
-                  Track automatic validation, administrator review (~5 minutes estimated), and download approved A4 PDFs.
-                </p>
+        {/* Main Content Canvas (padded bottom for fixed mobile bottom nav) */}
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-10 space-y-6">
+          {/* Email verification notice bar */}
+          {!studentUser.emailVerified && verificationNoticeToken && (
+            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
+              <div className="flex items-start gap-2.5">
+                <Mail className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  <strong>Email verification pending:</strong> Verify your email to ensure smooth delivery of alerts.
+                </span>
               </div>
               <button
                 type="button"
-                onClick={loadStudentWorkspace}
-                className="min-h-[40px] px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer self-start"
+                onClick={() => handleVerifyEmailNow(verificationNoticeToken)}
+                className="min-h-[38px] px-4 py-1.5 bg-amber-700 hover:bg-amber-800 text-white font-bold rounded-xl cursor-pointer whitespace-nowrap"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${loadingPortal ? 'animate-spin' : ''}`} />
-                <span>Refresh Status</span>
+                Verify Now
               </button>
             </div>
+          )}
 
-            {applications.length === 0 ? (
-              <div className="p-8 text-center bg-slate-50 rounded-xl border border-slate-200 space-y-3">
-                <FileText className="w-8 h-8 text-slate-400 mx-auto" />
-                <div className="text-sm font-bold text-slate-800">No attestation applications yet</div>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  Start your Parent/Guardian Attestation application by completing the processing fee payment.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveApp(null);
-                    setPortalTab('apply');
-                  }}
-                  className="min-h-[44px] px-5 py-2.5 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded-lg cursor-pointer inline-flex items-center gap-2"
-                >
-                  <span>Start New Attestation</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+          {/* Contextual Toast / Banner */}
+          {portalBanner && (
+            <div
+              className={`p-4 rounded-2xl border text-xs sm:text-sm flex items-start justify-between gap-3 ${
+                portalBanner.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : portalBanner.type === 'error'
+                    ? 'bg-rose-50 border-rose-200 text-rose-800'
+                    : 'bg-[#EFF6FF] border-[#38BDF8]/40 text-[#111827]'
+              }`}
+            >
+              <div className="flex items-start gap-2.5">
+                {portalBanner.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#2563EB]" />
+                )}
+                <span>{portalBanner.message}</span>
               </div>
-            ) : (
-              <div className="space-y-4">
-                {applications.map(app => {
-                  const canEdit =
-                    app.status === 'Payment Confirmed' ||
-                    app.status === 'Form Incomplete' ||
-                    app.status === 'Correction Required';
-                  const canDownload = app.status === 'Approved' || app.status === 'Document Ready';
+              <button
+                type="button"
+                onClick={() => setPortalBanner(null)}
+                className="text-slate-400 hover:text-[#111827] cursor-pointer"
+                aria-label="Dismiss notice"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
 
-                  return (
-                    <div
-                      key={app.id}
-                      className="rounded-xl border border-slate-200 p-5 space-y-4 hover:border-slate-300 transition-colors"
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                            <span className="font-mono font-bold text-slate-900 text-sm tabular-nums">
-                              {app.referenceNumber}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>
-                              {app.submittedAt
-                                ? `Submitted ${new Date(app.submittedAt).toLocaleString()}`
-                                : `Created ${new Date(app.createdAt).toLocaleString()}`}
-                            </span>
-                          </div>
-                          <div className="text-sm font-bold text-slate-800">
-                            {app.institutionName || 'Institution details pending'}
-                            {app.studentFullName ? ` — ${app.studentFullName}` : ''}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2.5 shrink-0">
-                          <span
-                            className={`px-3 py-1 rounded-md border text-xs font-bold whitespace-nowrap ${getStatusStyle(
-                              app.status
-                            )}`}
-                          >
-                            {app.status}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Contextual Guidance */}
-                      {(app.status === 'Submitted' ||
-                        app.status === 'Processing' ||
-                        app.status === 'Under Review') && (
-                        <div className="p-3.5 rounded-lg bg-sky-50 border border-sky-200 text-xs text-sky-900 flex items-start gap-2.5">
-                          <Clock className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
-                          <div>
-                            <strong>Estimated processing time: ~5 minutes.</strong> Your application passed
-                            automatic validation and is currently awaiting administrator review and approval
-                            before PDF generation.
-                          </div>
-                        </div>
-                      )}
-
-                      {app.status === 'Correction Required' && app.correctionNote && (
-                        <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-                          <strong className="block">Administrator Correction Instructions:</strong>
-                          <p>{app.correctionNote}</p>
-                        </div>
-                      )}
-
-                      {app.status === 'Rejected' && app.rejectionReason && (
-                        <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-1">
-                          <strong className="block">Rejection Reason:</strong>
-                          <p>{app.rejectionReason}</p>
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                        <div className="text-xs text-slate-500">
-                          Payment: <span className="font-mono font-semibold">{app.paymentReference || 'Verified'}</span>
-                          {app.latestDocument && (
-                            <>
-                              {' '}
-                              · Document <span className="font-mono">v{app.latestDocument.version}</span>
-                            </>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          {canEdit && (
-                            <button
-                              type="button"
-                              onClick={() => populateFormFromApp(app)}
-                              className="min-h-[40px] px-4 py-2 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-bold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                              <span>
-                                {app.status === 'Correction Required'
-                                  ? 'Update & Resubmit'
-                                  : 'Complete Application'}
-                              </span>
-                            </button>
-                          )}
-
-                          {canDownload && (
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadPdf(app)}
-                              className="min-h-[40px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              <span>Download Official PDF</span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ================= TAB 2: PAYMENT & APPLICATION FORM ================= */}
-        {portalTab === 'apply' && (
-          <div className="space-y-6">
-            {!activeApp ? (
-              /* STEP 1: PAYMENT REQUIRED TO UNLOCK FORM */
-              <div className="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 max-w-2xl mx-auto space-y-6">
-                <div className="space-y-2">
-                  <h2 className="text-xl font-bold text-slate-900">
-                    Step 1: Processing Fee Payment
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-600">
-                    The Parent/Guardian Attestation application form unlocks immediately after Paystack server-side payment verification.
+          {/* ================= 1. DASHBOARD HOME ================= */}
+          {portalTab === 'home' && (
+            <div className="space-y-6">
+              {/* Welcome Card + 3 Quick Action Cards */}
+              <section className="rounded-3xl bg-gradient-to-br from-[#EFF6FF] via-[#EFF6FF]/70 to-white border border-[#E5E7EB] p-5 sm:p-7 space-y-5">
+                <div>
+                  <p className="text-xs sm:text-sm font-medium text-slate-600">Welcome Back,</p>
+                  <h1 className="text-xl sm:text-2xl font-extrabold text-[#111827] tracking-tight mt-0.5">
+                    {studentUser.fullName}
+                  </h1>
+                  <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                    Your student service dashboard
                   </p>
                 </div>
 
-                <div className="p-5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-                  <div>
-                    <span className="text-xs text-slate-500 block">Official Processing Fee</span>
-                    <span className="text-2xl font-extrabold text-[#0B1B3D] tabular-nums">
-                      ₦{(serviceConfig?.feeNgn ?? 5000).toLocaleString()}
+                {/* 3 Quick Action Cards */}
+                <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                  <button
+                    type="button"
+                    onClick={startOrContinueAttestation}
+                    className="bg-white hover:bg-[#EFF6FF]/60 border border-[#E5E7EB] hover:border-[#38BDF8] rounded-2xl p-3.5 sm:p-4 text-center flex flex-col items-center justify-center gap-2 transition-colors cursor-pointer min-h-[92px]"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center">
+                      <FilePlus2 className="w-5 h-5" />
+                    </div>
+                    <span className="text-[11px] sm:text-xs font-bold text-[#111827] leading-tight">
+                      New Application
                     </span>
-                  </div>
-                  <div className="text-right text-xs text-slate-500">
-                    <span className="block font-semibold text-slate-700">Paystack Nigeria</span>
-                    <span>Card · Bank Transfer · USSD</span>
-                  </div>
-                </div>
+                  </button>
 
-                {!gatewayConfigured && (
-                  <div className="p-4 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-                    <strong>Paystack API Keys Needed on Server:</strong>
-                    <p>
-                      The administrator must configure <code className="font-mono">PAYSTACK_SECRET_KEY</code> and{' '}
-                      <code className="font-mono">PAYSTACK_PUBLIC_KEY</code> in the Render environment to process live or test Paystack payments.
-                    </p>
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  disabled={paymentProcessing || !serviceConfig?.isActive}
-                  onClick={handleInitiatePayment}
-                  className="w-full min-h-[46px] py-3 px-6 bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {paymentProcessing ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Lock className="w-4 h-4" />
-                  )}
-                  <span>Pay ₦{(serviceConfig?.feeNgn ?? 5000).toLocaleString()} & Unlock Form</span>
-                </button>
-
-                {/* Manual Re-verify Pending Reference if user returned from tab */}
-                <div className="pt-4 border-t border-slate-200 space-y-2.5">
-                  <span className="text-xs font-semibold text-slate-700 block">
-                    Already completed payment? Verify Reference:
-                  </span>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      value={verifyingRefInput}
-                      onChange={e => setVerifyingRefInput(e.target.value)}
-                      placeholder="PAY-ATT-2026-..."
-                      className="flex-1 min-h-[42px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono"
-                    />
-                    <button
-                      type="button"
-                      disabled={paymentProcessing || !verifyingRefInput.trim()}
-                      onClick={() => verifyPaymentReference(verifyingRefInput.trim())}
-                      className="min-h-[42px] px-4 py-2 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-bold rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                    >
-                      Verify Payment
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : formStep === 'form' ? (
-              /* STEP 2: UNLOCKED 3-SECTION APPLICATION FORM */
-              <div className="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 space-y-8">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
-                  <div>
-                    <div className="text-xs font-mono text-sky-700 font-semibold">
-                      Application Reference: {activeApp.referenceNumber} · Payment Verified
-                    </div>
-                    <h2 className="text-xl font-bold text-slate-900 mt-0.5">
-                      Parent/Guardian Attestation Application Form
-                    </h2>
-                  </div>
                   <button
                     type="button"
-                    onClick={() => handleSaveOrSubmitApplication('save_draft')}
-                    disabled={submittingApp}
-                    className="min-h-[40px] px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-lg cursor-pointer self-start"
+                    onClick={() => switchSection('applications')}
+                    className="bg-white hover:bg-[#EFF6FF]/60 border border-[#E5E7EB] hover:border-[#38BDF8] rounded-2xl p-3.5 sm:p-4 text-center flex flex-col items-center justify-center gap-2 transition-colors cursor-pointer min-h-[92px]"
                   >
-                    Save Draft
+                    <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center">
+                      <Layers className="w-5 h-5" />
+                    </div>
+                    <span className="text-[11px] sm:text-xs font-bold text-[#111827] leading-tight">
+                      My Applications
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => switchSection('documents')}
+                    className="bg-white hover:bg-[#EFF6FF]/60 border border-[#E5E7EB] hover:border-[#38BDF8] rounded-2xl p-3.5 sm:p-4 text-center flex flex-col items-center justify-center gap-2 transition-colors cursor-pointer min-h-[92px]"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center">
+                      <Download className="w-5 h-5" />
+                    </div>
+                    <span className="text-[11px] sm:text-xs font-bold text-[#111827] leading-tight">
+                      My Documents
+                    </span>
+                  </button>
+                </div>
+              </section>
+
+              {/* Our Services List */}
+              <section className="space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base sm:text-lg font-extrabold text-[#111827]">
+                    Our Services
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => switchSection('services')}
+                    className="text-xs font-bold text-[#2563EB] hover:underline cursor-pointer"
+                  >
+                    View All
                   </button>
                 </div>
 
-                {activeApp.status === 'Correction Required' && activeApp.correctionNote && (
-                  <div className="p-4 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                    <strong>Requested Corrections:</strong> {activeApp.correctionNote}
-                  </div>
-                )}
-
-                {validationResult && !validationResult.isValid && (
-                  <div className="p-4 rounded-lg bg-rose-50 border border-rose-200 space-y-2 text-xs text-rose-800">
-                    <strong className="block">Automatic Validation Checks:</strong>
-                    <ul className="space-y-1">
-                      {validationResult.checks
-                        .filter(c => !c.passed)
-                        .map(c => (
-                          <li key={c.field}>• {c.message}</li>
-                        ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* SECTION A: INSTITUTION DETAILS */}
-                <section className="space-y-4">
-                  <div className="pb-2 border-b border-slate-100">
-                    <h3 className="text-sm font-bold text-[#0B1B3D] uppercase tracking-wide">
-                      Section A: Institution Details
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Enter the recipient university, polytechnic, college, or institution details.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Institution Name *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={institutionName}
-                        onChange={e => setInstitutionName(e.target.value)}
-                        placeholder="e.g. Federal University of Lokoja"
-                        className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-sky-600 focus:outline-hidden"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Recipient Designation *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={recipientDesignation}
-                        onChange={e => setRecipientDesignation(e.target.value)}
-                        placeholder="e.g. The Registrar"
-                        className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-sky-600 focus:outline-hidden"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Institution Street Address / P.M.B *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={institutionAddress}
-                        onChange={e => setInstitutionAddress(e.target.value)}
-                        placeholder="e.g. P.M.B. 1154, Adankolo Campus"
-                        className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-sky-600 focus:outline-hidden"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        City *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={institutionCity}
-                        onChange={e => setInstitutionCity(e.target.value)}
-                        placeholder="e.g. Lokoja"
-                        className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-sky-600 focus:outline-hidden"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        State *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={institutionState}
-                        onChange={e => setInstitutionState(e.target.value)}
-                        placeholder="e.g. Kogi State"
-                        className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-sky-600 focus:outline-hidden"
-                      />
-                    </div>
-                  </div>
-                </section>
-
-                {/* SECTION B: STUDENT DETAILS */}
-                <section className="space-y-4">
-                  <div className="pb-2 border-b border-slate-100">
-                    <h3 className="text-sm font-bold text-[#0B1B3D] uppercase tracking-wide">
-                      Section B: Student Details
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Confirm your full name (pre-filled from your profile) and registration number.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Student&apos;s Full Name *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={studentFullName}
-                        onChange={e => setStudentFullName(e.target.value)}
-                        placeholder="e.g. Ezeh Blessing Chioma"
-                        className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-sky-600 focus:outline-hidden"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Registration Number *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={registrationNumber}
-                        onChange={e => setRegistrationNumber(e.target.value.toUpperCase())}
-                        placeholder="e.g. 202660791556EB"
-                        className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg font-mono uppercase focus:bg-white focus:border-sky-600 focus:outline-hidden"
-                      />
-                    </div>
-                  </div>
-                </section>
-
-                {/* SECTION C: PARENT/GUARDIAN DETAILS */}
-                <section className="space-y-4">
-                  <div className="pb-2 border-b border-slate-100">
-                    <h3 className="text-sm font-bold text-[#0B1B3D] uppercase tracking-wide">
-                      Section C: Parent/Guardian Details
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Details of the parent or legal guardian making the attestation.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Parent/Guardian Full Name *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={parentFullName}
-                        onChange={e => setParentFullName(e.target.value)}
-                        placeholder="e.g. Ezeh Chukwuebuka Daniel"
-                        className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-sky-600 focus:outline-hidden"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Relationship to Student *
-                      </label>
-                      <select
-                        value={relationshipType}
-                        onChange={e => setRelationshipType(e.target.value as RelationshipType)}
-                        className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-sky-600 focus:outline-hidden"
-                      >
-                        <option value="Biological Father">Biological Father</option>
-                        <option value="Biological Mother">Biological Mother</option>
-                        <option value="Guardian">Guardian</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Parent/Guardian Phone Number *
-                      </label>
-                      <input
-                        type="tel"
-                        required
-                        value={parentPhone}
-                        onChange={e => setParentPhone(e.target.value)}
-                        placeholder="e.g. 07012345678"
-                        className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg font-mono focus:bg-white focus:border-sky-600 focus:outline-hidden"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Parent/Guardian Residential Address *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={parentAddress}
-                        onChange={e => setParentAddress(e.target.value)}
-                        placeholder="e.g. 12 Unity Street, Lokoja, Kogi State."
-                        className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-sky-600 focus:outline-hidden"
-                      />
-                    </div>
-                  </div>
-                </section>
-
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-4 border-t border-slate-200">
+                <div className="space-y-3">
+                  {/* First Service: Parent/Guardian Attestation Letter */}
                   <button
                     type="button"
-                    onClick={() => handleSaveOrSubmitApplication('save_draft')}
-                    disabled={submittingApp}
-                    className="min-h-[44px] px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-lg cursor-pointer"
+                    onClick={startOrContinueAttestation}
+                    className="w-full text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-4 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
                   >
-                    Save Progress
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
+                        <FileText className="w-6 h-6" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-sm sm:text-base font-bold text-[#111827] group-hover:text-[#2563EB]">
+                            Parent/Guardian Attestation Letter
+                          </h3>
+                          <span className="px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#2563EB] text-[10px] font-bold font-mono-nums">
+                            ₦{(serviceConfig?.feeNgn ?? 5000).toLocaleString()}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">
+                          Generate and download your verified attestation letter online.
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-[#2563EB] shrink-0" />
                   </button>
 
+                  {/* Admission Support */}
                   <button
                     type="button"
                     onClick={() => {
-                      setFormStep('review');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                      setSelectedServiceForEnquiry('Online Consultancy');
+                      setActiveTab('consultancy');
                     }}
-                    className="min-h-[44px] px-6 py-2.5 bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold rounded-lg cursor-pointer inline-flex items-center justify-center gap-2"
+                    className="w-full text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-4 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
                   >
-                    <span>Review Before Submission</span>
-                    <ArrowRight className="w-4 h-4" />
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
+                        <GraduationCap className="w-6 h-6" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-bold text-[#111827] group-hover:text-[#2563EB]">
+                          Admission Support
+                        </h3>
+                        <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">
+                          Guidance, JAMB/screening support and consultancy tickets.
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-[#2563EB] shrink-0" />
+                  </button>
+
+                  {/* Educational Information & Resources */}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('education')}
+                    className="w-full text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-4 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
+                        <BookOpen className="w-6 h-6" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-bold text-[#111827] group-hover:text-[#2563EB]">
+                          Educational Information & Updates
+                        </h3>
+                        <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">
+                          Read verified JAMB, scholarship and academic bulletins.
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-[#2563EB] shrink-0" />
+                  </button>
+                </div>
+              </section>
+
+              {/* Recent Applications Snapshot */}
+              {applications.length > 0 && (
+                <section className="space-y-3.5">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base sm:text-lg font-extrabold text-[#111827]">
+                      Recent Applications
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => switchSection('applications')}
+                      className="text-xs font-bold text-[#2563EB] hover:underline cursor-pointer"
+                    >
+                      View All ({applications.length})
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {applications.slice(0, 2).map((app) => {
+                      const meta = getStatusMeta(app.status);
+                      return (
+                        <div
+                          key={app.id}
+                          className="bg-white rounded-2xl border border-[#E5E7EB] p-4 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="text-xs font-mono-nums font-bold text-[#2563EB]">
+                              {app.referenceNumber}
+                            </div>
+                            <div className="text-sm font-bold text-[#111827] truncate">
+                              {app.institutionName || 'Parent/Guardian Attestation'}
+                            </div>
+                            <div className="text-[11px] text-slate-500 font-mono-nums">
+                              {new Date(app.submittedAt || app.createdAt).toLocaleDateString()}
+                            </div>
+                          </div>
+                          <div className="flex flex-col items-end gap-2 shrink-0">
+                            <span
+                              className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${meta.badgeClass}`}
+                            >
+                              {meta.label}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedDetailApp(app);
+                                setPortalTab('applications');
+                              }}
+                              className="text-xs font-bold text-[#2563EB] hover:underline cursor-pointer"
+                            >
+                              View Details
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
+
+          {/* ================= 2. SERVICES CATALOG ================= */}
+          {portalTab === 'services' && (
+            <div className="space-y-5">
+              <div>
+                <h1 className="text-xl font-extrabold text-[#111827]">Our Services</h1>
+                <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                  All MenMex student documentation and digital services in one place.
+                </p>
+              </div>
+
+              {/* Featured Attestation */}
+              <div className="rounded-3xl bg-[#EFF6FF] border border-[#38BDF8]/40 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-4">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0">
+                    <FileText className="w-6 h-6" />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
+                      Document Service
+                    </span>
+                    <h2 className="text-base sm:text-lg font-extrabold text-[#111827]">
+                      {serviceConfig?.title || 'Parent/Guardian Attestation Letter'}
+                    </h2>
+                    <p className="text-xs text-slate-600 max-w-xl">
+                      {serviceConfig?.description ||
+                        'Official formatted attestation letter for Nigerian universities, polytechnics, colleges, and scholarships.'}
+                    </p>
+                    <div className="text-xs font-bold text-[#2563EB] font-mono-nums pt-1">
+                      Processing Fee: ₦{(serviceConfig?.feeNgn ?? 5000).toLocaleString()} · ~{serviceConfig?.estimatedMinutes ?? 5} mins review
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={startOrContinueAttestation}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold text-xs sm:text-sm whitespace-nowrap cursor-pointer"
+                >
+                  {unlockedDraft ? 'Continue Application' : 'Apply Now →'}
+                </button>
+              </div>
+
+              {/* Existing MenMex Departments */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {(data.services || []).map((svc) => (
+                  <button
+                    type="button"
+                    key={svc.id}
+                    onClick={() => {
+                      setSelectedServiceForEnquiry(svc.title);
+                      setActiveTab('consultancy');
+                    }}
+                    className="text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-4 flex items-center justify-between gap-3 transition-colors cursor-pointer group"
+                  >
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-bold text-[#2563EB]">
+                        Dept {svc.departmentCode}
+                      </span>
+                      <h3 className="text-sm font-bold text-[#111827] group-hover:text-[#2563EB] truncate">
+                        {svc.title}
+                      </h3>
+                      <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">
+                        {svc.tagline || svc.description}
+                      </p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#2563EB] shrink-0" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ================= 3. MY APPLICATIONS ================= */}
+          {portalTab === 'applications' && (
+            <div className="space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-extrabold text-[#111827]">My Applications</h1>
+                  <p className="text-xs sm:text-sm text-slate-600">
+                    Track status, resolve corrections, and view submission details.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={loadStudentWorkspace}
+                    className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-[#E5E7EB] hover:bg-[#EFF6FF] text-xs font-semibold text-[#111827] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingPortal ? 'animate-spin' : ''}`} />
+                    <span>Refresh</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={startOrContinueAttestation}
+                    className="min-h-[42px] px-4 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <FilePlus2 className="w-3.5 h-3.5" />
+                    <span>{unlockedDraft ? 'Continue Form' : 'New Application'}</span>
                   </button>
                 </div>
               </div>
-            ) : (
-              /* STEP 3: COMPLETE REVIEW & DECLARATION */
-              <div className="space-y-6">
-                <div className="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 space-y-6">
-                  <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-4">
-                    <div>
-                      <h2 className="text-xl font-bold text-slate-900">
-                        Review Your Application Details
-                      </h2>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Verify all names, registration number, institution address, and parent wording carefully before submitting.
+
+              {selectedDetailApp ? (
+                /* Application Details Sub-view */
+                <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 sm:p-6 space-y-5">
+                  <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-4">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDetailApp(null)}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2563EB] cursor-pointer"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                      <span>Back to Applications</span>
+                    </button>
+                    <span
+                      className={`px-3 py-1 rounded-full border text-xs font-semibold ${
+                        getStatusMeta(selectedDetailApp.status).badgeClass
+                      }`}
+                    >
+                      {getStatusMeta(selectedDetailApp.status).label}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                    <div className="p-3.5 rounded-xl bg-[#EFF6FF]/60 border border-[#E5E7EB]">
+                      <span className="text-slate-500 block">Reference Number</span>
+                      <span className="font-mono-nums font-bold text-[#111827] text-sm mt-0.5 block">
+                        {selectedDetailApp.referenceNumber}
+                      </span>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-[#EFF6FF]/60 border border-[#E5E7EB]">
+                      <span className="text-slate-500 block">Payment Reference</span>
+                      <span className="font-mono-nums font-bold text-[#111827] text-sm mt-0.5 block">
+                        {selectedDetailApp.paymentReference || 'Verified'}
+                      </span>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-[#EFF6FF]/60 border border-[#E5E7EB]">
+                      <span className="text-slate-500 block">Date</span>
+                      <span className="font-mono-nums font-bold text-[#111827] text-sm mt-0.5 block">
+                        {new Date(selectedDetailApp.submittedAt || selectedDetailApp.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs border-t border-[#E5E7EB] pt-4">
+                    <div className="space-y-1">
+                      <span className="font-bold text-[#2563EB] uppercase block">Institution</span>
+                      <p className="font-semibold text-[#111827]">{selectedDetailApp.institutionName || '—'}</p>
+                      <p className="text-slate-600">{selectedDetailApp.recipientDesignation || 'The Registrar'}</p>
+                      <p className="text-slate-600">
+                        {selectedDetailApp.institutionAddress}, {selectedDetailApp.institutionCity}, {selectedDetailApp.institutionState}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setFormStep('form')}
-                      className="min-h-[40px] px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>Edit Form</span>
-                    </button>
-                  </div>
-
-                  {/* Summary Table */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-5 text-xs">
-                    <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
-                      <span className="font-bold text-slate-900 block uppercase">Institution</span>
-                      <div><span className="text-slate-500">Name:</span> {institutionName || '—'}</div>
-                      <div><span className="text-slate-500">Recipient:</span> {recipientDesignation || '—'}</div>
-                      <div><span className="text-slate-500">Address:</span> {institutionAddress || '—'}</div>
-                      <div><span className="text-slate-500">City / State:</span> {institutionCity}, {institutionState}</div>
+                    <div className="space-y-1">
+                      <span className="font-bold text-[#2563EB] uppercase block">Student</span>
+                      <p className="font-semibold text-[#111827]">{selectedDetailApp.studentFullName || '—'}</p>
+                      <p className="font-mono-nums text-slate-600">Reg: {selectedDetailApp.registrationNumber || '—'}</p>
                     </div>
-
-                    <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
-                      <span className="font-bold text-slate-900 block uppercase">Student</span>
-                      <div><span className="text-slate-500">Full Name:</span> {studentFullName || '—'}</div>
-                      <div><span className="text-slate-500">Reg. Number:</span> <span className="font-mono font-bold">{registrationNumber || '—'}</span></div>
-                    </div>
-
-                    <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
-                      <span className="font-bold text-slate-900 block uppercase">Parent / Guardian</span>
-                      <div><span className="text-slate-500">Full Name:</span> {parentFullName || '—'}</div>
-                      <div><span className="text-slate-500">Relationship:</span> {relationshipType}</div>
-                      <div><span className="text-slate-500">Phone:</span> <span className="font-mono">{parentPhone || '—'}</span></div>
-                      <div><span className="text-slate-500">Address:</span> {parentAddress || '—'}</div>
+                    <div className="space-y-1">
+                      <span className="font-bold text-[#2563EB] uppercase block">Parent / Guardian</span>
+                      <p className="font-semibold text-[#111827]">{selectedDetailApp.parentFullName || '—'}</p>
+                      <p className="text-slate-600">{selectedDetailApp.relationshipType || '—'}</p>
+                      <p className="font-mono-nums text-slate-600">{selectedDetailApp.parentPhone || '—'}</p>
                     </div>
                   </div>
 
-                  {/* Document Layout Preview */}
-                  <div className="space-y-2">
-                    <span className="text-xs font-bold text-slate-700 block">
-                      Official A4 Attestation Letter Preview:
-                    </span>
-                    <AttestationDocumentPreview
-                      institutionName={institutionName}
-                      recipientDesignation={recipientDesignation}
-                      institutionAddress={institutionAddress}
-                      institutionCity={institutionCity}
-                      institutionState={institutionState}
-                      studentFullName={studentFullName}
-                      registrationNumber={registrationNumber}
-                      parentFullName={parentFullName}
-                      relationshipType={relationshipType}
-                      parentPhone={parentPhone}
-                      parentAddress={parentAddress}
-                      referenceNumber={activeApp.referenceNumber}
-                    />
-                  </div>
+                  {selectedDetailApp.correctionNote && (
+                    <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                      <strong className="block mb-0.5">Administrator Correction Note:</strong>
+                      {selectedDetailApp.correctionNote}
+                    </div>
+                  )}
 
-                  {/* Mandatory Confirmation Declaration */}
-                  <label className="flex items-start gap-3 p-4 rounded-xl bg-sky-50 border border-sky-200 cursor-pointer text-xs sm:text-sm text-slate-800">
-                    <input
-                      type="checkbox"
-                      checked={declarationConfirmed}
-                      onChange={e => setDeclarationConfirmed(e.target.checked)}
-                      className="mt-1 w-4 h-4 accent-sky-600 shrink-0"
-                    />
-                    <span>
-                      I hereby confirm that all information supplied in this application is true, accurate, and complete, and that my parent/guardian named above will personally attest to and physically sign the generated letter.
-                    </span>
-                  </label>
+                  {selectedDetailApp.rejectionReason && (
+                    <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                      <strong className="block mb-0.5">Rejection Reason:</strong>
+                      {selectedDetailApp.rejectionReason}
+                    </div>
+                  )}
 
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setFormStep('form')}
-                      className="min-h-[44px] px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-lg cursor-pointer"
-                    >
-                      Back to Edit
-                    </button>
-                    <button
-                      type="button"
-                      disabled={submittingApp || !declarationConfirmed}
-                      onClick={() => handleSaveOrSubmitApplication('submit')}
-                      className="min-h-[46px] px-7 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-lg cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-50"
-                    >
-                      {submittingApp ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <ShieldCheck className="w-4 h-4" />
-                      )}
-                      <span>Submit Attestation Application</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ================= TAB 3: PAYMENT HISTORY ================= */}
-        {portalTab === 'payments' && (
-          <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">Payment History</h2>
-              <p className="text-xs text-slate-500">
-                All server-verified Paystack transactions linked to your student account.
-              </p>
-            </div>
-
-            {payments.length === 0 ? (
-              <div className="p-8 text-center bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-500">
-                No payment records found on your account yet.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-slate-500 bg-slate-50 font-semibold">
-                      <th className="py-3 px-3">Payment Reference</th>
-                      <th className="py-3 px-3">Gateway</th>
-                      <th className="py-3 px-3 text-right">Amount</th>
-                      <th className="py-3 px-3">Status</th>
-                      <th className="py-3 px-3">Date</th>
-                      <th className="py-3 px-3 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
-                    {payments.map(p => (
-                      <tr key={p.id} className="hover:bg-slate-50">
-                        <td className="py-3 px-3 font-mono font-bold text-slate-900">{p.reference}</td>
-                        <td className="py-3 px-3 capitalize">{p.gateway}</td>
-                        <td className="py-3 px-3 text-right font-bold">
-                          ₦{p.amountNgn.toLocaleString()}
-                        </td>
-                        <td className="py-3 px-3">
-                          <span
-                            className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
-                              p.status === 'verified'
-                                ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                                : p.status === 'failed'
-                                ? 'text-rose-700 bg-rose-50 border-rose-200'
-                                : 'text-amber-800 bg-amber-50 border-amber-200'
-                            }`}
-                          >
-                            {p.status}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 text-slate-500">
-                          {new Date(p.createdAt).toLocaleString()}
-                        </td>
-                        <td className="py-3 px-3 text-right">
-                          {p.status === 'pending' && (
-                            <button
-                              type="button"
-                              onClick={() => verifyPaymentReference(p.reference)}
-                              className="px-3 py-1 bg-sky-600 hover:bg-sky-500 text-white rounded font-semibold cursor-pointer"
-                            >
-                              Verify
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ================= TAB 4: PERSONAL PROFILE ================= */}
-        {portalTab === 'profile' && (
-          <div className="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 max-w-2xl space-y-6">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">Personal Profile</h2>
-              <p className="text-xs text-slate-500">
-                Your profile details are reusable across all Menmex Digital Solution team network services.
-              </p>
-            </div>
-
-            <form onSubmit={handleSaveProfile} className="space-y-5 text-sm">
-              {/* Profile Photo Upload */}
-              <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
-                {profilePhoto ? (
-                  <img
-                    src={profilePhoto}
-                    alt="Profile Avatar"
-                    referrerPolicy="no-referrer"
-                    className="w-18 h-18 rounded-full object-cover border-2 border-sky-500 shrink-0"
-                  />
-                ) : (
-                  <div className="w-18 h-18 rounded-full bg-slate-200 flex items-center justify-center text-slate-500 font-bold text-xl shrink-0">
-                    {profileName.charAt(0).toUpperCase() || 'S'}
-                  </div>
-                )}
-
-                <div className="space-y-2">
-                  <span className="text-xs font-semibold text-slate-800 block">
-                    Profile Photograph
-                  </span>
-                  <input
-                    ref={photoInputRef}
-                    type="file"
-                    accept="image/png, image/jpeg, image/webp"
-                    onChange={handlePhotoUpload}
-                    className="hidden"
-                  />
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => photoInputRef.current?.click()}
-                      className="min-h-[38px] px-3.5 py-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Camera className="w-3.5 h-3.5" />
-                      <span>Upload / Change Photo</span>
-                    </button>
-                    {profilePhoto && (
+                  <div className="flex flex-wrap gap-3 pt-2 border-t border-[#E5E7EB]">
+                    {(selectedDetailApp.status === 'Payment Confirmed' ||
+                      selectedDetailApp.status === 'Form Incomplete' ||
+                      selectedDetailApp.status === 'Correction Required') && (
                       <button
                         type="button"
-                        onClick={() => setProfilePhoto('')}
-                        className="min-h-[38px] px-3 py-1.5 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer"
+                        onClick={() => populateFormFromApp(selectedDetailApp)}
+                        className="min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
                       >
-                        Remove
+                        <Edit3 className="w-4 h-4" />
+                        <span>
+                          {selectedDetailApp.status === 'Correction Required'
+                            ? 'Edit & Resubmit Application'
+                            : 'Complete Application'}
+                        </span>
+                      </button>
+                    )}
+
+                    {(selectedDetailApp.status === 'Approved' ||
+                      selectedDetailApp.status === 'Document Ready') && (
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadPdf(selectedDetailApp)}
+                        className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>Download Official PDF</span>
                       </button>
                     )}
                   </div>
                 </div>
-              </div>
+              ) : applications.length === 0 ? (
+                <div className="bg-white rounded-3xl border border-[#E5E7EB] p-8 text-center space-y-3">
+                  <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center mx-auto">
+                    <FileText className="w-6 h-6" />
+                  </div>
+                  <div className="text-base font-bold text-[#111827]">No applications yet</div>
+                  <p className="text-xs text-slate-600 max-w-sm mx-auto">
+                    Start a Parent/Guardian Attestation Letter application by paying the processing fee.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={startOrContinueAttestation}
+                    className="min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <span>Start New Application</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-3.5">
+                  {applications.map((app) => {
+                    const meta = getStatusMeta(app.status);
+                    const canEdit =
+                      app.status === 'Payment Confirmed' ||
+                      app.status === 'Form Incomplete' ||
+                      app.status === 'Correction Required';
+                    const canDownload = app.status === 'Approved' || app.status === 'Document Ready';
 
+                    return (
+                      <div
+                        key={app.id}
+                        className="bg-white rounded-2xl border border-[#E5E7EB] p-5 space-y-4"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-bold text-[#111827]">
+                                Parent/Guardian Attestation Letter
+                              </span>
+                              <span className="font-mono-nums text-xs font-bold text-[#2563EB] bg-[#EFF6FF] px-2 py-0.5 rounded-md">
+                                {app.referenceNumber}
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-600 truncate">
+                              {app.institutionName || 'Institution details pending'} ·{' '}
+                              <span className="font-mono-nums">
+                                {new Date(app.submittedAt || app.createdAt).toLocaleDateString()}
+                              </span>
+                            </div>
+                          </div>
+
+                          <span
+                            className={`self-start sm:self-center px-3 py-1 rounded-full border text-xs font-semibold whitespace-nowrap ${meta.badgeClass}`}
+                          >
+                            {meta.label}
+                          </span>
+                        </div>
+
+                        {app.status === 'Correction Required' && app.correctionNote && (
+                          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                            <strong>Correction Needed:</strong> {app.correctionNote}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#E5E7EB]">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedDetailApp(app)}
+                            className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] text-xs font-semibold text-[#111827] inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-[#2563EB]" />
+                            <span>View Details</span>
+                          </button>
+
+                          <div className="flex flex-wrap gap-2">
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => populateFormFromApp(app)}
+                                className="min-h-[40px] px-4 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                <span>
+                                  {app.status === 'Correction Required'
+                                    ? 'Update & Resubmit'
+                                    : 'Complete Form'}
+                                </span>
+                              </button>
+                            )}
+
+                            {canDownload && (
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadPdf(app)}
+                                className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                <span>Download PDF</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ================= 4. MY DOCUMENTS ================= */}
+          {portalTab === 'documents' && (
+            <div className="space-y-5">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Full Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={profileName}
-                  onChange={e => setProfileName(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-sky-600 focus:outline-hidden"
-                />
+                <h1 className="text-xl font-extrabold text-[#111827]">My Documents</h1>
+                <p className="text-xs sm:text-sm text-slate-600">
+                  Download your administrator-approved official attestation PDF letters.
+                </p>
               </div>
 
+              {approvedDocuments.length === 0 ? (
+                <div className="bg-white rounded-3xl border border-[#E5E7EB] p-8 text-center space-y-3">
+                  <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center mx-auto">
+                    <FileCheck2 className="w-6 h-6" />
+                  </div>
+                  <div className="text-base font-bold text-[#111827]">No approved PDFs ready yet</div>
+                  <p className="text-xs text-slate-600 max-w-md mx-auto">
+                    Once your submitted Parent/Guardian Attestation application passes validation and administrator approval, your A4 PDF will appear here.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => switchSection('applications')}
+                    className="min-h-[42px] px-5 py-2 rounded-xl bg-[#EFF6FF] text-[#2563EB] text-xs font-bold cursor-pointer"
+                  >
+                    Check Application Status
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {approvedDocuments.map((app) => (
+                    <div
+                      key={app.id}
+                      className="bg-white rounded-2xl border border-[#E5E7EB] p-5 flex flex-col justify-between gap-4"
+                    >
+                      <div className="flex items-start gap-3.5">
+                        <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                          <FileCheck2 className="w-6 h-6" />
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <div className="text-xs font-mono-nums font-bold text-[#2563EB]">
+                            {app.referenceNumber} {app.latestDocument ? `· v${app.latestDocument.version}` : ''}
+                          </div>
+                          <h3 className="text-sm font-bold text-[#111827] truncate">
+                            Parent/Guardian Attestation Letter
+                          </h3>
+                          <p className="text-xs text-slate-600 truncate">
+                            {app.institutionName}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            Student: {app.studentFullName}
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadPdf(app)}
+                        className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>Download Official A4 PDF</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ================= 5. PAYMENT & STEP-BY-STEP APPLICATION WIZARD ================= */}
+          {portalTab === 'apply' && (
+            <div className="space-y-6 max-w-3xl mx-auto">
+              {!activeApp ? (
+                /* STEP 1: PAYSTACK PAYMENT CHECKOUT */
+                <div className="bg-white rounded-3xl border border-[#E5E7EB] p-6 sm:p-8 space-y-6">
+                  <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-4">
+                    <div>
+                      <span className="text-xs font-bold text-[#2563EB] uppercase tracking-wider">
+                        Step 1 of 4 · Payment Verification
+                      </span>
+                      <h1 className="text-xl font-extrabold text-[#111827] mt-0.5">
+                        Unlock Attestation Form
+                      </h1>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => switchSection('home')}
+                      className="text-xs font-semibold text-slate-500 hover:text-[#111827] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+
+                  <p className="text-xs sm:text-sm text-slate-600">
+                    Complete the official processing fee via Paystack. The application form unlocks automatically once payment is verified on our server.
+                  </p>
+
+                  <div className="p-5 rounded-2xl bg-[#EFF6FF] border border-[#E5E7EB] flex items-center justify-between">
+                    <div>
+                      <span className="text-xs text-slate-600 block">Processing Fee</span>
+                      <span className="text-2xl sm:text-3xl font-extrabold text-[#2563EB] font-mono-nums">
+                        ₦{(serviceConfig?.feeNgn ?? 5000).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="text-right text-xs text-slate-600">
+                      <span className="block font-bold text-[#111827]">Paystack Secured</span>
+                      <span>Card · Bank Transfer · USSD</span>
+                    </div>
+                  </div>
+
+                  {!gatewayConfigured && (
+                    <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+                      <strong>Paystack API Keys Needed on Server:</strong>
+                      <p>
+                        Configure <code className="font-mono-nums">PAYSTACK_SECRET_KEY</code> and{' '}
+                        <code className="font-mono-nums">PAYSTACK_PUBLIC_KEY</code> in your server environment to accept payments.
+                      </p>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={paymentProcessing || !serviceConfig?.isActive}
+                    onClick={handleInitiatePayment}
+                    className="w-full min-h-[48px] py-3 px-6 rounded-2xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    {paymentProcessing ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Lock className="w-4 h-4" />
+                    )}
+                    <span>Pay ₦{(serviceConfig?.feeNgn ?? 5000).toLocaleString()} & Unlock Form</span>
+                  </button>
+
+                  {/* Manual Payment Verification Fallback */}
+                  <div className="pt-4 border-t border-[#E5E7EB] space-y-2.5">
+                    <span className="text-xs font-semibold text-[#111827] block">
+                      Already paid? Verify Reference:
+                    </span>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={verifyingRefInput}
+                        onChange={(e) => setVerifyingRefInput(e.target.value)}
+                        placeholder="PAY-ATT-2026-..."
+                        className="flex-1 min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl text-xs font-mono-nums focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={paymentProcessing || !verifyingRefInput.trim()}
+                        onClick={() => verifyPaymentReference(verifyingRefInput.trim())}
+                        className="min-h-[44px] px-5 py-2 bg-[#111827] hover:bg-slate-800 text-white text-xs font-bold rounded-xl cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                      >
+                        Verify Payment
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                /* UNLOCKED MULTI-STEP FORM WIZARD */
+                <div className="bg-white rounded-3xl border border-[#E5E7EB] p-5 sm:p-8 space-y-6">
+                  {/* Top Header & Progress Indicator */}
+                  <div className="space-y-4 border-b border-[#E5E7EB] pb-5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-mono-nums font-bold text-[#2563EB]">
+                          {activeApp.referenceNumber} · Payment Verified
+                        </span>
+                        <h1 className="text-lg sm:text-xl font-extrabold text-[#111827]">
+                          Parent/Guardian Attestation Form
+                        </h1>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveOrSubmitApplication('save_draft')}
+                        disabled={submittingApp}
+                        className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#EFF6FF] text-[#2563EB] text-xs font-bold cursor-pointer self-start"
+                      >
+                        Save Progress
+                      </button>
+                    </div>
+
+                    {/* Stepper Tabs */}
+                    <div className="grid grid-cols-4 gap-2 text-[11px] sm:text-xs font-semibold">
+                      {[
+                        { step: 1 as const, label: '1. Institution' },
+                        { step: 2 as const, label: '2. Student' },
+                        { step: 3 as const, label: '3. Parent' },
+                        { step: 4 as const, label: '4. Review' }
+                      ].map((item) => {
+                        const isCurrent = wizardStep === item.step;
+                        const isDone = wizardStep > item.step;
+                        return (
+                          <button
+                            type="button"
+                            key={item.step}
+                            onClick={() => setWizardStep(item.step)}
+                            className={`py-2 px-2 rounded-xl border text-center transition-colors cursor-pointer truncate ${
+                              isCurrent
+                                ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white border-transparent'
+                                : isDone
+                                  ? 'bg-[#EFF6FF] text-[#2563EB] border-[#38BDF8]/40'
+                                  : 'bg-white text-slate-500 border-[#E5E7EB]'
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {activeApp.status === 'Correction Required' && activeApp.correctionNote && (
+                    <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                      <strong>Requested Corrections:</strong> {activeApp.correctionNote}
+                    </div>
+                  )}
+
+                  {validationResult && !validationResult.isValid && (
+                    <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 space-y-1.5 text-xs text-rose-800">
+                      <strong className="block">Please fix the following checks:</strong>
+                      <ul className="space-y-1">
+                        {validationResult.checks
+                          .filter((c) => !c.passed)
+                          .map((c) => (
+                            <li key={c.field}>• {c.message}</li>
+                          ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* STEP 1: SECTION A - INSTITUTION DETAILS */}
+                  {wizardStep === 1 && (
+                    <div className="space-y-4">
+                      <div>
+                        <h2 className="text-base font-bold text-[#111827]">
+                          Section A: Institution Details
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                          Enter the recipient university, polytechnic, or college information.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                        <div className="sm:col-span-2">
+                          <label className="block text-xs font-semibold text-[#111827] mb-1">
+                            Institution Name *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={institutionName}
+                            onChange={(e) => setInstitutionName(e.target.value)}
+                            placeholder="e.g. Federal University of Lokoja"
+                            className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/35 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#111827] mb-1">
+                            Recipient Designation *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={recipientDesignation}
+                            onChange={(e) => setRecipientDesignation(e.target.value)}
+                            placeholder="e.g. The Registrar"
+                            className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/35 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#111827] mb-1">
+                            Institution Address / P.M.B *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={institutionAddress}
+                            onChange={(e) => setInstitutionAddress(e.target.value)}
+                            placeholder="e.g. P.M.B. 1154, Adankolo Campus"
+                            className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/35 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#111827] mb-1">
+                            City *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={institutionCity}
+                            onChange={(e) => setInstitutionCity(e.target.value)}
+                            placeholder="e.g. Lokoja"
+                            className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/35 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#111827] mb-1">
+                            State *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={institutionState}
+                            onChange={(e) => setInstitutionState(e.target.value)}
+                            placeholder="e.g. Kogi State"
+                            className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/35 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex justify-end pt-3 border-t border-[#E5E7EB]">
+                        <button
+                          type="button"
+                          onClick={() => setWizardStep(2)}
+                          className="min-h-[44px] px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+                        >
+                          <span>Next: Student Details</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* STEP 2: SECTION B - STUDENT DETAILS */}
+                  {wizardStep === 2 && (
+                    <div className="space-y-4">
+                      <div>
+                        <h2 className="text-base font-bold text-[#111827]">
+                          Section B: Student Details
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                          Confirm your full name and enter your official registration number.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                        <div>
+                          <label className="block text-xs font-semibold text-[#111827] mb-1">
+                            Student&apos;s Full Name *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={studentFullName}
+                            onChange={(e) => setStudentFullName(e.target.value)}
+                            placeholder="e.g. Ezeh Blessing Chioma"
+                            className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/35 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#111827] mb-1">
+                            Registration Number *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={registrationNumber}
+                            onChange={(e) => setRegistrationNumber(e.target.value.toUpperCase())}
+                            placeholder="e.g. 202660791556EB"
+                            className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/35 border border-[#E5E7EB] rounded-xl font-mono-nums uppercase focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-3 border-t border-[#E5E7EB]">
+                        <button
+                          type="button"
+                          onClick={() => setWizardStep(1)}
+                          className="min-h-[44px] px-5 py-2.5 rounded-xl border border-[#E5E7EB] text-sm font-semibold text-[#111827] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <ArrowLeft className="w-4 h-4" />
+                          <span>Back</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setWizardStep(3)}
+                          className="min-h-[44px] px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+                        >
+                          <span>Next: Parent/Guardian</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* STEP 3: SECTION C - PARENT/GUARDIAN DETAILS */}
+                  {wizardStep === 3 && (
+                    <div className="space-y-4">
+                      <div>
+                        <h2 className="text-base font-bold text-[#111827]">
+                          Section C: Parent/Guardian Details
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                          Details of the parent or legal guardian making the attestation.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                        <div>
+                          <label className="block text-xs font-semibold text-[#111827] mb-1">
+                            Parent/Guardian Full Name *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={parentFullName}
+                            onChange={(e) => setParentFullName(e.target.value)}
+                            placeholder="e.g. Ezeh Chukwuebuka Daniel"
+                            className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/35 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#111827] mb-1">
+                            Relationship to Student *
+                          </label>
+                          <select
+                            value={relationshipType}
+                            onChange={(e) => setRelationshipType(e.target.value as RelationshipType)}
+                            className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/35 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                          >
+                            <option value="Biological Father">Biological Father</option>
+                            <option value="Biological Mother">Biological Mother</option>
+                            <option value="Guardian">Guardian</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#111827] mb-1">
+                            Parent/Guardian Phone Number *
+                          </label>
+                          <input
+                            type="tel"
+                            required
+                            value={parentPhone}
+                            onChange={(e) => setParentPhone(e.target.value)}
+                            placeholder="e.g. 07012345678"
+                            className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/35 border border-[#E5E7EB] rounded-xl font-mono-nums focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#111827] mb-1">
+                            Residential Address *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={parentAddress}
+                            onChange={(e) => setParentAddress(e.target.value)}
+                            placeholder="e.g. 12 Unity Street, Lokoja, Kogi State."
+                            className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/35 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-3 border-t border-[#E5E7EB]">
+                        <button
+                          type="button"
+                          onClick={() => setWizardStep(2)}
+                          className="min-h-[44px] px-5 py-2.5 rounded-xl border border-[#E5E7EB] text-sm font-semibold text-[#111827] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <ArrowLeft className="w-4 h-4" />
+                          <span>Back</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setWizardStep(4);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="min-h-[44px] px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+                        >
+                          <span>Review Letter & Submit</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* STEP 4: COMPLETE REVIEW & OFFICIAL A4 PREVIEW */}
+                  {wizardStep === 4 && (
+                    <div className="space-y-6">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
+                        <div className="p-4 rounded-2xl bg-[#EFF6FF]/60 border border-[#E5E7EB] space-y-1">
+                          <span className="font-bold text-[#2563EB] uppercase block">Institution</span>
+                          <p className="font-semibold text-[#111827]">{institutionName || '—'}</p>
+                          <p className="text-slate-600">{recipientDesignation || '—'}</p>
+                          <p className="text-slate-600">{institutionAddress || '—'}</p>
+                          <p className="text-slate-600">{institutionCity}, {institutionState}</p>
+                        </div>
+
+                        <div className="p-4 rounded-2xl bg-[#EFF6FF]/60 border border-[#E5E7EB] space-y-1">
+                          <span className="font-bold text-[#2563EB] uppercase block">Student</span>
+                          <p className="font-semibold text-[#111827]">{studentFullName || '—'}</p>
+                          <p className="font-mono-nums font-bold text-[#111827]">{registrationNumber || '—'}</p>
+                        </div>
+
+                        <div className="p-4 rounded-2xl bg-[#EFF6FF]/60 border border-[#E5E7EB] space-y-1">
+                          <span className="font-bold text-[#2563EB] uppercase block">Parent / Guardian</span>
+                          <p className="font-semibold text-[#111827]">{parentFullName || '—'}</p>
+                          <p className="text-slate-600">{relationshipType}</p>
+                          <p className="font-mono-nums text-slate-600">{parentPhone || '—'}</p>
+                          <p className="text-slate-600">{parentAddress || '—'}</p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <span className="text-xs font-bold text-[#111827] block">
+                          Official Letter Preview
+                        </span>
+                        <AttestationDocumentPreview
+                          institutionName={institutionName}
+                          recipientDesignation={recipientDesignation}
+                          institutionAddress={institutionAddress}
+                          institutionCity={institutionCity}
+                          institutionState={institutionState}
+                          studentFullName={studentFullName}
+                          registrationNumber={registrationNumber}
+                          parentFullName={parentFullName}
+                          relationshipType={relationshipType}
+                          parentPhone={parentPhone}
+                          parentAddress={parentAddress}
+                          referenceNumber={activeApp.referenceNumber}
+                        />
+                      </div>
+
+                      <label className="flex items-start gap-3 p-4 rounded-2xl bg-[#EFF6FF] border border-[#38BDF8]/40 cursor-pointer text-xs sm:text-sm text-[#111827]">
+                        <input
+                          type="checkbox"
+                          checked={declarationConfirmed}
+                          onChange={(e) => setDeclarationConfirmed(e.target.checked)}
+                          className="mt-1 w-4 h-4 accent-[#2563EB] shrink-0"
+                        />
+                        <span>
+                          I hereby confirm that all information entered is true, accurate, and complete, and that the named parent/guardian will attest to this official letter.
+                        </span>
+                      </label>
+
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => setWizardStep(1)}
+                          className="min-h-[44px] px-5 py-2.5 rounded-xl border border-[#E5E7EB] text-xs font-bold text-[#111827] cursor-pointer"
+                        >
+                          ← Edit Form
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submittingApp || !declarationConfirmed}
+                          onClick={() => handleSaveOrSubmitApplication('submit')}
+                          className="min-h-[48px] px-7 py-3 rounded-2xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                        >
+                          {submittingApp ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <ShieldCheck className="w-4 h-4" />
+                          )}
+                          <span>Submit Application</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ================= 6. PAYMENT HISTORY ================= */}
+          {portalTab === 'payments' && (
+            <div className="bg-white rounded-3xl border border-[#E5E7EB] p-5 sm:p-6 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Email Address (Account Identifier)
-                </label>
-                <input
-                  type="email"
-                  disabled
-                  value={studentUser.email}
-                  className="w-full min-h-[44px] px-3.5 py-2 bg-slate-100 border border-slate-200 rounded-lg text-slate-500 cursor-not-allowed"
-                />
+                <h1 className="text-xl font-extrabold text-[#111827]">Payment History</h1>
+                <p className="text-xs text-slate-600">
+                  Server-verified Paystack payments linked to your account.
+                </p>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Phone Number
-                </label>
-                <input
-                  type="tel"
-                  required
-                  value={profilePhone}
-                  onChange={e => setProfilePhone(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg font-mono focus:bg-white focus:border-sky-600 focus:outline-hidden"
-                />
+              {payments.length === 0 ? (
+                <div className="p-8 text-center bg-[#EFF6FF]/50 rounded-2xl border border-[#E5E7EB] text-xs text-slate-600">
+                  No payment records found on your account yet.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="border-b border-[#E5E7EB] text-slate-500 bg-[#EFF6FF]/60 font-semibold">
+                        <th className="py-3 px-3">Reference</th>
+                        <th className="py-3 px-3">Gateway</th>
+                        <th className="py-3 px-3 text-right">Amount</th>
+                        <th className="py-3 px-3">Status</th>
+                        <th className="py-3 px-3">Date</th>
+                        <th className="py-3 px-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E5E7EB] font-mono-nums">
+                      {payments.map((p) => (
+                        <tr key={p.id} className="hover:bg-[#EFF6FF]/30">
+                          <td className="py-3 px-3 font-bold text-[#111827]">{p.reference}</td>
+                          <td className="py-3 px-3 capitalize font-sans">{p.gateway}</td>
+                          <td className="py-3 px-3 text-right font-bold text-[#111827]">
+                            ₦{p.amountNgn.toLocaleString()}
+                          </td>
+                          <td className="py-3 px-3 font-sans">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                                p.status === 'verified'
+                                  ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                                  : p.status === 'failed'
+                                    ? 'text-rose-700 bg-rose-50 border-rose-200'
+                                    : 'text-amber-700 bg-amber-50 border-amber-200'
+                              }`}
+                            >
+                              {p.status}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 text-slate-500">
+                            {new Date(p.createdAt).toLocaleDateString()}
+                          </td>
+                          <td className="py-3 px-3 text-right font-sans">
+                            {p.status === 'pending' && (
+                              <button
+                                type="button"
+                                onClick={() => verifyPaymentReference(p.reference)}
+                                className="px-3 py-1 bg-[#2563EB] text-white rounded-lg font-semibold cursor-pointer"
+                              >
+                                Verify
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ================= 7. PERSONAL PROFILE ================= */}
+          {portalTab === 'profile' && (
+            <div className="max-w-2xl space-y-5">
+              <div className="bg-white rounded-3xl border border-[#E5E7EB] p-6 sm:p-8 space-y-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h1 className="text-xl font-extrabold text-[#111827]">Personal Profile</h1>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Reusable account details across all MenMex services.
+                    </p>
+                  </div>
+                  <span
+                    className={`px-3 py-1 rounded-full text-xs font-semibold border ${
+                      studentUser.emailVerified
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                    }`}
+                  >
+                    {studentUser.emailVerified ? 'Verified' : 'Pending'}
+                  </span>
+                </div>
+
+                <form onSubmit={handleSaveProfile} className="space-y-5 text-sm">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-2xl bg-[#EFF6FF]/60 border border-[#E5E7EB]">
+                    {profilePhoto ? (
+                      <img
+                        src={profilePhoto}
+                        alt="Profile Avatar"
+                        referrerPolicy="no-referrer"
+                        className="w-18 h-18 rounded-full object-cover border-2 border-[#38BDF8] shrink-0"
+                      />
+                    ) : (
+                      <div className="w-18 h-18 rounded-full bg-white border border-[#E5E7EB] flex items-center justify-center text-[#2563EB] font-bold text-xl shrink-0">
+                        {profileName.charAt(0).toUpperCase() || 'S'}
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      <span className="text-xs font-bold text-[#111827] block">
+                        Profile Photo
+                      </span>
+                      <input
+                        ref={photoInputRef}
+                        type="file"
+                        accept="image/png, image/jpeg, image/webp"
+                        onChange={handlePhotoUpload}
+                        className="hidden"
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => photoInputRef.current?.click()}
+                          className="min-h-[40px] px-4 py-2 bg-[#111827] hover:bg-slate-800 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>Change Photo</span>
+                        </button>
+                        {profilePhoto && (
+                          <button
+                            type="button"
+                            onClick={() => setProfilePhoto('')}
+                            className="min-h-[40px] px-3.5 py-2 bg-white border border-[#E5E7EB] text-slate-700 text-xs font-semibold rounded-xl cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#111827] mb-1">
+                      Full Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={profileName}
+                      onChange={(e) => setProfileName(e.target.value)}
+                      className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/35 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#111827] mb-1">
+                      Email Address
+                    </label>
+                    <input
+                      type="email"
+                      disabled
+                      value={studentUser.email}
+                      className="w-full min-h-[44px] px-3.5 py-2 bg-slate-100 border border-[#E5E7EB] rounded-xl text-slate-500 cursor-not-allowed"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#111827] mb-1">
+                      Phone Number
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      value={profilePhone}
+                      onChange={(e) => setProfilePhone(e.target.value)}
+                      className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/35 border border-[#E5E7EB] rounded-xl font-mono-nums focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={savingProfile}
+                    className="min-h-[46px] px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    {savingProfile && <Loader2 className="w-4 h-4 animate-spin" />}
+                    <span>Save Changes</span>
+                  </button>
+                </form>
               </div>
 
-              <button
-                type="submit"
-                disabled={savingProfile}
-                className="min-h-[44px] px-6 py-2.5 bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold rounded-lg cursor-pointer inline-flex items-center gap-2 disabled:opacity-50"
-              >
-                {savingProfile && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>Save Profile Changes</span>
-              </button>
-            </form>
-          </div>
-        )}
+              {/* Mobile Quick Links for Payments & Sign Out */}
+              <div className="bg-white rounded-2xl border border-[#E5E7EB] divide-y divide-[#E5E7EB] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => switchSection('payments')}
+                  className="w-full px-5 py-4 flex items-center justify-between text-sm font-semibold text-[#111827] hover:bg-[#EFF6FF]/40 cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <CreditCard className="w-4 h-4 text-[#2563EB]" />
+                    <span>Payment History ({payments.length})</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('home')}
+                  className="w-full px-5 py-4 flex items-center justify-between text-sm font-semibold text-[#111827] hover:bg-[#EFF6FF]/40 cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <ExternalLink className="w-4 h-4 text-[#2563EB]" />
+                    <span>Return to Public Website</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </button>
+                <button
+                  type="button"
+                  onClick={studentLogout}
+                  className="w-full px-5 py-4 flex items-center justify-between text-sm font-semibold text-rose-600 hover:bg-rose-50/50 cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <LogOut className="w-4 h-4" />
+                    <span>Sign Out</span>
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+        </main>
       </div>
+
+      {/* MOBILE FIXED BOTTOM NAVIGATION BAR (4 Core Items) */}
+      <nav
+        aria-label="Student mobile navigation"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-white/95 backdrop-blur-md border-t border-[#E5E7EB] px-2 grid grid-cols-4 items-center"
+      >
+        {(
+          [
+            { id: 'home', label: 'Home', icon: Home },
+            { id: 'services', label: 'Services', icon: Layers },
+            { id: 'applications', label: 'Applications', icon: FileText },
+            { id: 'profile', label: 'Profile', icon: User }
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const isActive =
+            portalTab === tab.id ||
+            (tab.id === 'applications' && (portalTab === 'apply' || portalTab === 'documents'));
+          return (
+            <button
+              type="button"
+              key={tab.id}
+              onClick={() => switchSection(tab.id)}
+              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer ${
+                isActive ? 'text-[#2563EB]' : 'text-slate-500 hover:text-[#111827]'
+              }`}
+            >
+              <Icon className="w-5 h-5" />
+              <span className="text-[11px] font-semibold">{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 };

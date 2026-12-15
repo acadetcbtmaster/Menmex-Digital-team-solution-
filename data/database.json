@@ -558,6 +558,7 @@
     "brandName": "Menmex Digital Solution team network",
     "brandSlogan": "Simplifying Digital Processes. Connecting People to Opportunities.",
     "brandPositioning": "Digital Solutions | Online Consultancy | Educational Information | Technology | Business Support",
+    "logoUrl": "/logo.png",
     "hero": {
       "badgeText": "OFFICIAL MENMEX DIGITAL TEAM NETWORK",
       "headline": "Menmex Digital Solution team network",
@@ -581,7 +582,8 @@
       "siteTitle": "Menmex Digital Solution team network | Online Consultancy & Advisory",
       "metaDescription": "Online Consultancy & Advisory. Professional guidance for resolving complex online service and educational challenges. Request Service."
     },
-    "websiteViews": 1428,
+    "adminPassword": "mnx2026",
+    "websiteViews": 1429,
     "automation": {
       "autoNotifyAdmin": true,
       "notifyEmail": "idrismohamed2521@gmail.com",
@@ -591,7 +593,6 @@
       "whatsAppGatewayProvider": "callmebot",
       "whatsAppApiKey": "",
       "customWebhookUrl": ""
-    },
-    "logoUrl": "/logo.png"
+    }
   }
 }

@@ -1,400 +1,281 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
-import { 
-  ArrowRight, 
-  CheckCircle2, 
-  Sparkles, 
-  GraduationCap, 
-  Code, 
-  MessageSquare, 
-  FileCheck, 
-  Calendar, 
-  Clock, 
-  ChevronRight,
+import heroStudentDocsImg from '../assets/images/hero_student_documents_1797357408794.jpg';
+import {
+  ArrowRight,
+  FileText,
+  GraduationCap,
+  BookOpen,
+  Layers,
+  Headphones,
+  Phone,
+  MessageCircle,
   ShieldCheck,
-  TrendingUp
+  ChevronRight
 } from 'lucide-react';
-import { VerifiedBadge, GoogleVerifiedBusinessCard } from '../components/VerifiedBadge.tsx';
+import { VerifiedBadge } from '../components/VerifiedBadge.tsx';
 
 export const HomeView: React.FC = () => {
-  const { data, setActiveTab, setSelectedArticle, setSelectedServiceForEnquiry } = useApp();
-
-  const handleConsult = (serviceName?: string) => {
-    if (serviceName) {
-      setSelectedServiceForEnquiry(serviceName);
-    }
-    setActiveTab('consultancy');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const { data, setActiveTab, setSelectedServiceForEnquiry, studentUser } = useApp();
+  const [imgError, setImgError] = useState(false);
 
   const handleNavigate = (tab: string) => {
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const latestArticles = data.articles.slice(0, 3);
-
-  // Department icon resolver helper
-  const getDepartmentIcon = (code: string) => {
-    switch (code) {
-      case 'A': return MessageSquare;
-      case 'B': return GraduationCap;
-      case 'C': return FileCheck;
-      case 'D': return Code;
-      case 'E': return ShieldCheck;
-      case 'F': return TrendingUp;
-      default: return Sparkles;
+  const handleServiceCardClick = (tab: string, serviceTitle?: string) => {
+    if (serviceTitle && tab === 'consultancy') {
+      setSelectedServiceForEnquiry(serviceTitle);
     }
+    handleNavigate(tab);
   };
 
-  // 4 Featured Departments directly from live data.services (updates from admin immediately reflect)
-  const featuredServices = (data.services && data.services.length > 0)
-    ? data.services.slice(0, 4)
-    : [
-        {
-          id: 'svc-1',
-          departmentCode: 'A' as const,
-          title: 'Online Consultancy',
-          tagline: 'Expert guidance for admissions, careers & enterprise workflows.',
-          description: 'Direct strategic advisory for students and businesses.',
-          categoryName: 'Consultancy',
-          features: [],
-          targetClients: [],
-          iconName: 'MessageSquare',
-          isActive: true
-        },
-        {
-          id: 'svc-2',
-          departmentCode: 'B' as const,
-          title: 'Educational Information',
-          tagline: 'Verified JAMB, Post-UTME, scholarships & screening alerts.',
-          description: 'Authentic updates directly from regulatory boards.',
-          categoryName: 'Education',
-          features: [],
-          targetClients: [],
-          iconName: 'GraduationCap',
-          isActive: true
-        },
-        {
-          id: 'svc-3',
-          departmentCode: 'C' as const,
-          title: 'Registration & Solutions',
-          tagline: 'Accredited portal processing, digital marketing & business growth.',
-          description: 'End-to-end portal and corporate filing assistance.',
-          categoryName: 'Registration',
-          features: [],
-          targetClients: [],
-          iconName: 'FileCheck',
-          isActive: true
-        },
-        {
-          id: 'svc-4',
-          departmentCode: 'D' as const,
-          title: 'Website & Software Dev',
-          tagline: 'Modern, high-performance web applications, CBT portals & tools.',
-          description: 'Full-stack software engineering and responsive web designs.',
-          categoryName: 'Software',
-          features: [],
-          targetClients: [],
-          iconName: 'Code',
-          isActive: true
-        }
-      ];
+  const phone = data?.settings?.contactDetails?.phone || '07053157243';
+  const whatsappNumber = (data?.settings?.contactDetails?.whatsapp || '07053157243')
+    .replace(/^0/, '234')
+    .replace(/[^0-9]/g, '');
+
+  const heroImageSrc =
+    !imgError && data?.settings?.hero?.heroImage
+      ? data.settings.hero.heroImage
+      : !imgError
+        ? heroStudentDocsImg
+        : '';
+
+  const serviceCategories = [
+    {
+      id: 'document-services',
+      title: 'Document Services',
+      shortTag: 'Parent/Guardian Attestation',
+      description: 'Generate your verified Parent/Guardian Attestation Letter online.',
+      icon: FileText,
+      featured: true,
+      onClick: () => handleServiceCardClick('attestation')
+    },
+    {
+      id: 'admission-support',
+      title: 'Admission Support',
+      shortTag: 'JAMB & Institution Guidance',
+      description: 'Step-by-step admission, screening, and portal processing support.',
+      icon: GraduationCap,
+      featured: false,
+      onClick: () => handleServiceCardClick('consultancy', 'Online Consultancy')
+    },
+    {
+      id: 'educational-services',
+      title: 'Educational Services',
+      shortTag: 'Updates & Resources',
+      description: 'Verified academic bulletins, past questions, and exam updates.',
+      icon: BookOpen,
+      featured: false,
+      onClick: () => handleServiceCardClick('education')
+    },
+    {
+      id: 'digital-services',
+      title: 'Other Digital Services',
+      shortTag: 'Web, Software & Media',
+      description: 'Website development, registration services, and business solutions.',
+      icon: Layers,
+      featured: false,
+      onClick: () => handleServiceCardClick('services')
+    }
+  ];
 
   return (
-    <div className="bg-white text-slate-900">
-      
-      {/* 1. HERO SECTION: BOLD, UNIQUE, HIGH-CONTRAST NAVY */}
-      <section className="relative bg-[#0B192C] text-white pt-16 pb-20 sm:pt-24 sm:pb-28 overflow-hidden border-b border-slate-800">
-        {/* Subtle geometric grid background */}
-        <div 
-          aria-hidden="true" 
-          className="absolute inset-0 opacity-[0.07] bg-[radial-gradient(#38BDF8_1px,transparent_1px)] [background-size:24px_24px] pointer-events-none" 
-        />
-        <div 
-          aria-hidden="true" 
-          className="absolute -top-40 right-0 w-96 h-96 bg-sky-500/10 rounded-full blur-3xl pointer-events-none" 
-        />
-
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-            
-            <div className={`space-y-6 ${data?.settings?.hero?.heroImage ? 'lg:col-span-7' : 'lg:col-span-12 max-w-3xl'}`}>
-              {/* Unique Bold Status Badge */}
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-sky-500/10 border border-sky-400/30 text-sky-300 text-xs font-bold uppercase tracking-wider">
-                <ShieldCheck className="w-4 h-4 text-sky-400" />
-                <span>{data?.settings?.hero?.badgeText || 'Menmex Digital Solution team network'}</span>
+    <div className="bg-white text-[#111827]">
+      {/* 1. CLEAN HERO SECTION */}
+      <section className="bg-gradient-to-b from-[#EFF6FF] via-[#EFF6FF]/60 to-white border-b border-[#E5E7EB]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            {/* Hero Copy */}
+            <div className="lg:col-span-6 space-y-6">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#E5E7EB] text-xs font-semibold text-[#2563EB]">
+                <ShieldCheck className="w-4 h-4 text-[#38BDF8]" />
+                <span>MenMex Digital Solution Team</span>
               </div>
 
-              {/* Bold Headline (Reflects Admin changes immediately) */}
-              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-[1.12]">
-                {data?.settings?.hero?.headline ? (
-                  data.settings.hero.headline
-                ) : (
-                  <>
-                    Simplifying Digital Processes.{' '}
-                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-400 via-sky-300 to-white">
-                      Connecting People to Opportunities.
-                    </span>
-                  </>
-                )}
+              <h1 className="text-3xl sm:text-5xl font-extrabold text-[#111827] tracking-tight leading-[1.12] text-balance">
+                Your Student &{' '}
+                <span className="text-[#2563EB]">Digital Solution</span> Platform
               </h1>
 
-              {/* Sub-headline / Description */}
-              <p className="text-base sm:text-xl text-slate-300 font-normal leading-relaxed max-w-2xl">
-                {data?.settings?.hero?.subheadline || data?.settings?.hero?.description || 'Professional digital services, verified academic admissions guidance, and bespoke technology engineering for individuals, students, and businesses.'}
+              <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl">
+                Access important student documents, applications and digital services with ease.
               </p>
 
-              {/* Clean, Bold Action Buttons */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 pt-2 flex-wrap">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
                 <button
-                  onClick={() => handleNavigate('attestation')}
-                  className="px-7 py-3.5 bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm rounded-lg transition-all shadow-lg hover:shadow-sky-500/25 flex items-center justify-center gap-2 cursor-pointer"
+                  type="button"
+                  onClick={() => handleNavigate('student-portal')}
+                  className="min-h-[48px] px-7 py-3 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-semibold text-sm sm:text-base flex items-center justify-center gap-2 shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
                 >
-                  <FileCheck className="w-4 h-4" />
-                  <span>Attestation Letter Portal</span>
-                </button>
-
-                <button
-                  onClick={() => handleConsult()}
-                  className="px-6 py-3.5 bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 hover:text-white border border-slate-700 font-bold text-sm rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  <span>Request Consultation</span>
-                </button>
-
-                <button
-                  onClick={() => handleNavigate('services')}
-                  className="px-6 py-3.5 bg-transparent hover:bg-slate-800/60 text-slate-300 hover:text-white border border-slate-700/80 font-bold text-sm rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <span>{data?.services?.length || 8} Departments</span>
+                  <span>{studentUser ? 'Open Dashboard' : 'Get Started'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
-              </div>
 
-              {/* 4 Core Impact Metrics with Live Website Views */}
-              <div className="pt-8 border-t border-slate-800/90 grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-2xl">
-                <div>
-                  <span className="block text-2xl sm:text-3xl font-black text-sky-400 font-mono">
-                    {(data?.settings?.websiteViews ?? 1428).toLocaleString()}+
-                  </span>
-                  <span className="text-xs text-slate-400 font-medium">Website Views</span>
-                </div>
-                <div>
-                  <span className="block text-2xl sm:text-3xl font-black text-white font-mono">
-                    {data?.services?.length || 8}
-                  </span>
-                  <span className="text-xs text-slate-400 font-medium">Departments</span>
-                </div>
-                <div>
-                  <span className="block text-2xl sm:text-3xl font-black text-white">100%</span>
-                  <span className="text-xs text-slate-400 font-medium">Verified Info</span>
-                </div>
-                <div>
-                  <span className="block text-2xl sm:text-3xl font-black text-sky-300">Fast</span>
-                  <span className="text-xs text-slate-400 font-medium">Response</span>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => handleNavigate(studentUser ? 'attestation' : 'student-portal')}
+                  className="min-h-[48px] px-7 py-3 rounded-xl bg-white hover:bg-[#EFF6FF] text-[#111827] border border-[#E5E7EB] hover:border-[#38BDF8] font-semibold text-sm sm:text-base flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <span>{studentUser ? 'Apply for Attestation' : 'Login'}</span>
+                </button>
               </div>
             </div>
 
-            {/* Optional Hero Banner Image from Admin Settings */}
-            {data?.settings?.hero?.heroImage && (
-              <div className="lg:col-span-5 flex justify-center lg:justify-end">
-                <div className="relative rounded-2xl overflow-hidden border border-slate-700/80 shadow-2xl bg-slate-900 max-w-md w-full">
+            {/* Hero Illustration */}
+            <div className="lg:col-span-6 flex justify-center lg:justify-end">
+              <div className="w-full max-w-lg rounded-3xl bg-[#EFF6FF] border border-[#E5E7EB] overflow-hidden p-2 sm:p-3">
+                {heroImageSrc ? (
                   <img
-                    src={data.settings.hero.heroImage}
-                    alt="MNX Digital Hero"
-                    className="w-full h-auto object-cover max-h-[380px]"
+                    src={heroImageSrc}
+                    alt="Student documentation and digital attestation illustration"
+                    onError={() => setImgError(true)}
+                    className="w-full h-auto rounded-2xl object-cover aspect-[4/3]"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#0B192C] via-transparent to-transparent opacity-60 pointer-events-none" />
-                </div>
+                ) : (
+                  <div className="aspect-[4/3] rounded-2xl bg-gradient-to-br from-[#EFF6FF] to-white flex flex-col items-center justify-center p-8 text-center">
+                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] flex items-center justify-center text-white mb-4">
+                      <FileText className="w-8 h-8" />
+                    </div>
+                    <p className="text-base font-bold text-[#111827]">Official Student Documents</p>
+                    <p className="text-xs text-slate-500 mt-1">Fast online processing & PDF delivery</p>
+                  </div>
+                )}
               </div>
-            )}
-
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 2. CORE CAPABILITIES (SIMPLE & PROFESSIONAL) */}
-      <section className="py-20 sm:py-24 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
-          <div className="space-y-2">
-            <span className="text-xs font-bold text-sky-600 uppercase tracking-widest block">
-              Core Capabilities
-            </span>
-            <h2 className="text-2xl sm:text-4xl font-black text-slate-900 tracking-tight">
-              Specialized Solutions for Every Need
+      {/* 2. OUR SERVICES PREVIEW */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-18">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+          <div>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-[#111827] tracking-tight">
+              Our Services
             </h2>
+            <p className="text-sm text-slate-600 mt-1">
+              Select a service to begin your application or request support.
+            </p>
           </div>
+
           <button
+            type="button"
             onClick={() => handleNavigate('services')}
-            className="text-sm font-bold text-sky-600 hover:text-sky-700 inline-flex items-center gap-1.5 transition-colors cursor-pointer self-start md:self-auto"
+            className="text-sm font-semibold text-[#2563EB] hover:underline inline-flex items-center gap-1 self-start sm:self-auto cursor-pointer"
           >
-            <span>View All {data?.services?.length || 8} Departments</span>
+            <span>Explore all services</span>
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
 
-        {/* 4 Crisp, Bold Dynamic Pillar Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {featuredServices.map((service) => {
-            const IconComponent = getDepartmentIcon(service.departmentCode);
-            return (
-              <div 
-                key={service.id || service.departmentCode}
-                className="bg-white rounded-xl border border-slate-200 p-6 flex flex-col justify-between hover:border-sky-500 hover:shadow-lg transition-all group"
-              >
-                <div className="space-y-4">
-                  <div className="w-12 h-12 rounded-lg bg-sky-50 border border-sky-100 flex items-center justify-center text-sky-600 group-hover:bg-sky-600 group-hover:text-white transition-colors">
-                    <IconComponent className="w-6 h-6" />
-                  </div>
+        {/* Highlight Banner for Parent/Guardian Attestation */}
+        <button
+          type="button"
+          onClick={() => handleNavigate('attestation')}
+          className="w-full mb-6 text-left rounded-2xl bg-[#EFF6FF] hover:bg-blue-100/60 border border-[#38BDF8]/40 p-5 sm:p-6 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+        >
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] flex items-center justify-center text-white shrink-0">
+              <FileText className="w-6 h-6" />
+            </div>
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
+                <span>Available Now</span>
+              </div>
+              <h3 className="text-base sm:text-lg font-bold text-[#111827] truncate">
+                Parent/Guardian Attestation Letter
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 mt-0.5 line-clamp-1">
+                Apply, verify payment, and download your official A4 PDF document.
+              </p>
+            </div>
+          </div>
 
+          <div className="w-10 h-10 rounded-full bg-white border border-[#E5E7EB] flex items-center justify-center text-[#2563EB] shrink-0 group-hover:translate-x-0.5 transition-transform">
+            <ArrowRight className="w-5 h-5" />
+          </div>
+        </button>
+
+        {/* 4 Concise Service Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          {serviceCategories.map((svc) => {
+            const Icon = svc.icon;
+            return (
+              <button
+                type="button"
+                key={svc.id}
+                onClick={svc.onClick}
+                className="text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-5 flex flex-col justify-between gap-5 transition-colors cursor-pointer group"
+              >
+                <div className="space-y-3.5">
+                  <div className="w-11 h-11 rounded-xl bg-[#EFF6FF] flex items-center justify-center text-[#2563EB]">
+                    <Icon className="w-5 h-5" />
+                  </div>
                   <div>
-                    <span className="text-[11px] font-mono font-bold text-sky-600 uppercase tracking-wider block mb-1">
-                      Dept {service.departmentCode}
-                    </span>
-                    <h3 className="text-lg font-bold text-slate-900 group-hover:text-sky-600 transition-colors">
-                      {service.title}
+                    <h3 className="text-base font-bold text-[#111827] group-hover:text-[#2563EB] transition-colors">
+                      {svc.title}
                     </h3>
-                    <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
-                      {service.tagline || service.description}
+                    <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                      {svc.description}
                     </p>
                   </div>
                 </div>
 
-                <div className="pt-6 mt-6 border-t border-slate-100 flex items-center justify-between">
-                  <button
-                    onClick={() => handleConsult(service.title)}
-                    className="text-xs font-bold text-sky-600 hover:text-sky-700 flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Request Service</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                <div className="flex items-center justify-between pt-3 border-t border-[#E5E7EB] text-xs font-semibold text-[#2563EB]">
+                  <span>{svc.shortTag}</span>
+                  <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
       </section>
 
-      {/* 3. LATEST OFFICIAL BULLETINS */}
-      <section className="bg-slate-50 border-y border-slate-200 py-18 sm:py-22">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
-            <div className="space-y-1.5">
-              <span className="text-xs font-bold text-sky-600 uppercase tracking-widest block">
-                Educational Information Centre
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                Latest Academic Updates & Advisories
-              </h2>
+      {/* 3. SIMPLE SUPPORT SECTION */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-14 sm:pb-18">
+        <div className="rounded-2xl bg-[#EFF6FF] border border-[#E5E7EB] p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="flex items-start sm:items-center gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-white border border-[#E5E7EB] flex items-center justify-center text-[#2563EB] shrink-0">
+              <Headphones className="w-6 h-6" />
             </div>
-            <button
-              onClick={() => handleNavigate('education')}
-              className="text-xs sm:text-sm font-bold text-slate-800 hover:text-sky-600 inline-flex items-center gap-1 transition-colors cursor-pointer self-start sm:self-auto"
-            >
-              <span>All Bulletins</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {latestArticles.map((article) => (
-              <div
-                key={article.id}
-                onClick={() => setSelectedArticle(article)}
-                className="bg-white rounded-xl border border-slate-200 p-6 flex flex-col justify-between hover:border-sky-400 hover:shadow-md transition-all cursor-pointer group"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span className="font-semibold text-sky-600 uppercase tracking-wider text-[10px] bg-sky-50 px-2 py-0.5 rounded">
-                      {article.category}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Calendar className="w-3 h-3 text-slate-400" />
-                      <span>{article.publishDate}</span>
-                    </span>
-                  </div>
-
-                  <h3 className="text-base font-bold text-slate-900 group-hover:text-sky-600 transition-colors leading-snug line-clamp-2">
-                    {article.title}
-                  </h3>
-
-                  <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
-                    {article.excerpt}
-                  </p>
-                </div>
-
-                <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                    <Clock className="w-3 h-3" />
-                    <span>{article.readTime}</span>
-                  </span>
-                  <span className="text-sky-600 font-bold inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                    <span>Read</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 4. EXECUTIVE DIRECT CONSULTATION CTA */}
-      <section className="py-16 sm:py-20 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-[#0B192C] text-white rounded-2xl p-8 sm:p-12 lg:p-14 border border-slate-800 shadow-xl relative overflow-hidden">
-          <div 
-            aria-hidden="true" 
-            className="absolute -right-20 -bottom-20 w-80 h-80 bg-sky-500/10 rounded-full blur-3xl pointer-events-none" 
-          />
-
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
-            <div className="space-y-3 max-w-2xl">
-              <span className="text-xs font-bold text-sky-400 uppercase tracking-widest block">
-                Direct Executive Desk
-              </span>
-              <h2 className="text-2xl sm:text-4xl font-black text-white tracking-tight leading-tight">
-                Ready to Resolve an Admission or Digital Project?
+            <div className="space-y-1">
+              <h2 className="text-lg sm:text-xl font-bold text-[#111827]">
+                Need Support or Guidance?
               </h2>
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                Connect with MNX DIGITAL TEAM SOLUTIONS today. Submit your enquiry for an automated tracking reference code and fast review from our team.
+              <p className="text-xs sm:text-sm text-slate-600">
+                Reach our team directly on WhatsApp or phone for fast assistance.
               </p>
-
-              <div className="pt-2 flex items-center gap-3 flex-wrap">
-                <span className="text-xs text-slate-400 font-medium">Official Founder & Management:</span>
-                <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <span>{data?.founder?.name || 'Isaiah (MNX DIGITAL TEAM SOLUTIONS)'}</span>
-                  <VerifiedBadge size="sm" />
-                </span>
-                <GoogleVerifiedBusinessCard 
-                  compact 
-                  businessName={data?.founder?.googleBusinessName || "Menmex Digital team solution Network"}
-                  category={data?.founder?.googleBusinessCategory || "Educational consultant"}
-                  verificationText={data?.founder?.googleVerificationText || "You manage this Business Profile"}
-                />
+              <div className="pt-1 flex items-center gap-2 text-xs text-slate-600">
+                <span>Founder: {data?.founder?.name || 'Isaiah'}</span>
+                <VerifiedBadge size="xs" />
               </div>
             </div>
+          </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
-              <button
-                onClick={() => handleConsult()}
-                className="px-7 py-3.5 bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm rounded-lg transition-all shadow-md text-center cursor-pointer"
-              >
-                Submit Enquiry
-              </button>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+            <a
+              href={`tel:${phone}`}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#38BDF8] text-[#111827] font-semibold text-sm inline-flex items-center justify-center gap-2 font-mono-nums"
+            >
+              <Phone className="w-4 h-4 text-[#2563EB]" />
+              <span>{phone}</span>
+            </a>
 
-              <button
-                onClick={() => handleNavigate('contact')}
-                className="px-6 py-3.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-sm rounded-lg transition-all text-center cursor-pointer"
-              >
-                Contact Details
-              </button>
-            </div>
+            <a
+              href={`https://wa.me/${whatsappNumber}?text=Hello%20MenMex%20Digital%20Solution%20Team,%20I%20need%20help%20with%20a%20service.`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 hover:opacity-95 transition-opacity"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>Chat on WhatsApp</span>
+            </a>
           </div>
         </div>
       </section>
-
     </div>
   );
 };

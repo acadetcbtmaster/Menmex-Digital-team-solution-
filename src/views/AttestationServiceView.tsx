@@ -7,9 +7,9 @@ import {
   Clock,
   ShieldCheck,
   ArrowRight,
-  UserCheck,
-  CreditCard,
-  FileCheck2,
+  ArrowLeft,
+  Layers,
+  Info,
   Lock
 } from 'lucide-react';
 
@@ -21,14 +21,14 @@ export const AttestationServiceView: React.FC = () => {
 
   useEffect(() => {
     fetch('/api/attestation/service')
-      .then(res => res.json())
-      .then(json => {
+      .then((res) => res.json())
+      .then((json) => {
         if (json.success && json.service) {
           setService(json.service);
           setGatewayConfigured(Boolean(json.gateway?.configured));
         }
       })
-      .catch(err => console.error('Failed to load attestation service details:', err))
+      .catch((err) => console.error('Failed to load attestation service details:', err))
       .finally(() => setLoading(false));
   }, []);
 
@@ -41,159 +41,156 @@ export const AttestationServiceView: React.FC = () => {
   const estMinutes = service?.estimatedMinutes ?? 5;
 
   return (
-    <div className="bg-slate-50 text-slate-900 py-10 sm:py-14">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-        {/* Hero Header */}
-        <section className="bg-[#0B1B3D] text-white rounded-xl p-7 sm:p-12 border border-slate-800 shadow-lg">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-8 space-y-4">
-              <div className="text-xs font-semibold text-sky-300 tracking-wide">
-                Official Documentation Service · Menmex Digital Solution Team Network
-              </div>
-              <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight text-white">
-                {service?.title || 'PARENT/GUARDIAN ATTESTATION LETTER'}
-              </h1>
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-                {service?.description ||
-                  'Official, professionally formatted Parent/Guardian Attestation Letter for university, polytechnic, college of education, scholarship, and institutional documentation across Nigeria and abroad.'}
-              </p>
+    <div className="bg-white text-[#111827] py-6 sm:py-10">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
+        {/* App-style Back Bar */}
+        <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
+          <button
+            type="button"
+            onClick={() => setActiveTab('home')}
+            className="min-h-[40px] inline-flex items-center gap-2 text-sm font-semibold text-[#111827] hover:text-[#2563EB] cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Parent Attestation</span>
+          </button>
+          <span className="text-xs font-medium text-slate-500">Document Service</span>
+        </div>
 
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs text-slate-300">
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock className="w-4 h-4 text-sky-400" />
-                  <span>Estimated review: ~{estMinutes} minutes</span>
+        {/* Service Overview Card */}
+        <div className="rounded-3xl bg-white border border-[#E5E7EB] p-6 sm:p-8 text-center space-y-5">
+          <div className="w-16 h-16 rounded-2xl bg-[#EFF6FF] flex items-center justify-center text-[#2563EB] mx-auto">
+            <FileText className="w-8 h-8" />
+          </div>
+
+          <div className="space-y-2 max-w-xl mx-auto">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111827] tracking-tight">
+              {service?.title || 'Parent/Guardian Attestation Letter'}
+            </h1>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              {service?.description ||
+                'Apply, process and download your official Parent/Guardian Attestation Letter online for institutional clearance and verification.'}
+            </p>
+          </div>
+
+          {/* Summary Breakdown Box */}
+          <div className="max-w-lg mx-auto rounded-2xl border border-[#E5E7EB] bg-white divide-y divide-[#E5E7EB] text-sm">
+            <div className="flex items-center justify-between px-5 py-3.5">
+              <span className="inline-flex items-center gap-2.5 text-slate-600">
+                <Layers className="w-4 h-4 text-[#2563EB]" />
+                <span>Processing Fee</span>
+              </span>
+              {loading ? (
+                <span className="h-5 w-20 bg-slate-100 animate-pulse rounded" />
+              ) : (
+                <span className="text-lg font-extrabold text-[#2563EB] font-mono-nums">
+                  ₦{feeNgn.toLocaleString()}
                 </span>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  <span>Administrator verified A4 PDF</span>
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-sky-400" />
-                  <span>Accepted nationwide</span>
-                </span>
-              </div>
+              )}
             </div>
 
-            {/* Fee & Primary Apply Card */}
-            <div className="lg:col-span-4 bg-white text-slate-900 rounded-xl p-6 border border-slate-200 space-y-5">
-              <div>
-                <span className="text-xs font-semibold text-slate-500 block">
-                  Official Processing Fee
-                </span>
-                {loading ? (
-                  <div className="h-9 w-32 bg-slate-200 animate-pulse rounded mt-1" />
-                ) : (
-                  <div className="text-3xl font-extrabold text-[#0B1B3D] tabular-nums mt-1">
-                    ₦{feeNgn.toLocaleString()}
-                  </div>
-                )}
-                <span className="text-xs text-slate-500 mt-1 block">
-                  One-time fee per attestation application
-                </span>
-              </div>
+            <div className="flex items-center justify-between px-5 py-3.5">
+              <span className="inline-flex items-center gap-2.5 text-slate-600">
+                <Clock className="w-4 h-4 text-[#2563EB]" />
+                <span>Processing Time</span>
+              </span>
+              <span className="font-bold text-[#111827] font-mono-nums">
+                ≈ {estMinutes} Minutes
+              </span>
+            </div>
 
-              {service && !service.isActive ? (
-                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 font-medium">
-                  This service is temporarily paused by the administrator.
-                </div>
-              ) : (
-                <button
-                  onClick={handleApplyNow}
-                  className="w-full min-h-[44px] py-3 px-5 bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <span>{studentUser ? 'Apply Now in Student Portal' : 'Apply Now'}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              )}
-
-              <div className="text-xs text-slate-500 flex items-center gap-2 pt-1 border-t border-slate-100">
-                <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span>
-                  {gatewayConfigured
-                    ? 'Secured by Paystack server-side verification'
-                    : 'Online payment secured via Paystack verification'}
-                </span>
-              </div>
+            <div className="flex items-center justify-between px-5 py-3.5">
+              <span className="inline-flex items-center gap-2.5 text-slate-600">
+                <ShieldCheck className="w-4 h-4 text-[#2563EB]" />
+                <span>Approval</span>
+              </span>
+              <span className="font-semibold text-[#111827]">
+                Admin Review & Approval
+              </span>
             </div>
           </div>
-        </section>
 
-        {/* How It Works & Requirements */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          {/* Application Requirements */}
-          <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-6 sm:p-8 space-y-5">
-            <div>
-              <h2 className="text-xl font-bold text-slate-900">Application Requirements</h2>
-              <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                Prepare the following details before starting your online attestation application.
-              </p>
+          {/* Apply CTA */}
+          <div className="max-w-lg mx-auto space-y-2.5">
+            {service && !service.isActive ? (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 font-medium">
+                This service is temporarily paused by the administrator.
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleApplyNow}
+                className="w-full min-h-[48px] py-3.5 px-6 rounded-2xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2 shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
+              >
+                <span>{studentUser ? 'Apply Now in Student Dashboard' : 'Apply Now'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
+
+            <p className="text-xs text-slate-500 inline-flex items-center justify-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-slate-400" />
+              <span>
+                {gatewayConfigured
+                  ? 'Form unlocks automatically after verified Paystack payment'
+                  : 'Payment verified securely before form submission'}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        {/* Requirements & Processing Info */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="rounded-2xl bg-[#EFF6FF] border border-[#E5E7EB] p-6 space-y-4">
+            <div className="flex items-center gap-2 text-[#111827] font-bold text-base">
+              <Info className="w-5 h-5 text-[#2563EB]" />
+              <h2>Requirements</h2>
             </div>
 
-            <ul className="space-y-3">
+            <ul className="space-y-3 text-sm text-slate-700">
               {(service?.requirements && service.requirements.length > 0
                 ? service.requirements
                 : [
-                    'Registered student account with verified email and active phone number',
-                    'Complete institutional recipient details (Institution Name, Recipient Designation such as The Registrar, Address, City, State)',
-                    'Student full name and official Registration / Matriculation / UTME number',
-                    'Parent or Guardian full name, relationship (Biological Father, Biological Mother, or Guardian), phone number, and residential address',
-                    'Successful online processing fee confirmation before unlocking the form'
+                    'Active student account on MenMex',
+                    'Complete institutional recipient details (Institution, Designation, Address, City, State)',
+                    'Student full name and official registration number',
+                    'Parent or Guardian details and residential address',
+                    'Make the required processing payment'
                   ]
               ).map((req, idx) => (
-                <li key={idx} className="flex items-start gap-3 text-sm text-slate-700 leading-relaxed">
-                  <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0 mt-1" />
+                <li key={idx} className="flex items-start gap-2.5 leading-relaxed">
+                  <CheckCircle2 className="w-4 h-4 text-[#2563EB] shrink-0 mt-1" />
                   <span>{req}</span>
                 </li>
               ))}
             </ul>
           </div>
 
-          {/* Processing Information */}
-          <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-6 sm:p-8 space-y-5">
-            <div>
-              <h2 className="text-xl font-bold text-slate-900">Processing Information</h2>
-              <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                Transparent step-by-step verification and official A4 PDF delivery.
-              </p>
-            </div>
-
-            <p className="text-sm text-slate-700 leading-relaxed">
+          <div className="rounded-2xl bg-white border border-[#E5E7EB] p-6 space-y-4">
+            <h2 className="text-base font-bold text-[#111827]">Processing Information</h2>
+            <p className="text-sm text-slate-600 leading-relaxed">
               {service?.processingInfo ||
-                'Estimated processing time is approximately 5 minutes after submission. Every submitted application undergoes automatic validation followed by mandatory administrator verification before the official A4 PDF is unlocked for download.'}
+                'Once payment is confirmed, complete the 3-section form and review your letter details. Administrator verification unlocks your official A4 PDF document for download.'}
             </p>
 
-            <div className="space-y-3 pt-2 border-t border-slate-100 text-xs sm:text-sm text-slate-700">
+            <div className="space-y-2.5 pt-2 border-t border-[#E5E7EB] text-sm text-[#111827]">
               <div className="flex items-center gap-3">
-                <UserCheck className="w-4 h-4 text-sky-600 shrink-0" />
-                <span>01. Sign in or create a single reusable student account</span>
+                <span className="w-6 h-6 rounded-full bg-[#EFF6FF] text-[#2563EB] font-bold text-xs flex items-center justify-center shrink-0">1</span>
+                <span>Sign in or create your reusable student account</span>
               </div>
               <div className="flex items-center gap-3">
-                <CreditCard className="w-4 h-4 text-sky-600 shrink-0" />
-                <span>02. Pay processing fee & unlock form upon server verification</span>
+                <span className="w-6 h-6 rounded-full bg-[#EFF6FF] text-[#2563EB] font-bold text-xs flex items-center justify-center shrink-0">2</span>
+                <span>Complete Paystack fee payment</span>
               </div>
               <div className="flex items-center gap-3">
-                <FileText className="w-4 h-4 text-sky-600 shrink-0" />
-                <span>03. Complete Institution, Student & Parent/Guardian sections</span>
+                <span className="w-6 h-6 rounded-full bg-[#EFF6FF] text-[#2563EB] font-bold text-xs flex items-center justify-center shrink-0">3</span>
+                <span>Fill Institution, Student & Parent details</span>
               </div>
               <div className="flex items-center gap-3">
-                <FileCheck2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>04. Administrator reviews (~5 mins est.) & unlocks A4 PDF</span>
+                <span className="w-6 h-6 rounded-full bg-[#EFF6FF] text-[#2563EB] font-bold text-xs flex items-center justify-center shrink-0">4</span>
+                <span>Receive approval and download A4 PDF</span>
               </div>
-            </div>
-
-            <div className="pt-2">
-              <button
-                onClick={handleApplyNow}
-                className="w-full min-h-[44px] py-2.5 px-4 bg-[#0B1B3D] hover:bg-slate-800 text-white font-semibold text-sm rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <span>Open Student Portal & Apply</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
             </div>
           </div>
-        </section>
+        </div>
       </div>
     </div>
   );

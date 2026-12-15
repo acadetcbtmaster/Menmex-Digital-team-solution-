@@ -22,7 +22,13 @@ import { StudentPortalView } from './views/StudentPortalView.tsx';
 import { MessageCircle } from 'lucide-react';
 
 const AppContent: React.FC = () => {
-  const { activeTab, data } = useApp();
+  const { activeTab, data, studentUser, adminUser } = useApp();
+
+  // Dedicated app shells (Student Dashboard when signed in, Admin Dashboard when signed in)
+  // manage their own top navigation / sidebar / mobile bottom navigation cleanly without stacked headers.
+  const isAuthenticatedStudentApp = activeTab === 'student-portal' && Boolean(studentUser);
+  const isAuthenticatedAdminApp = activeTab === 'admin' && Boolean(adminUser);
+  const hidePublicChrome = isAuthenticatedStudentApp || isAuthenticatedAdminApp;
 
   const renderActiveView = () => {
     switch (activeTab) {
@@ -54,33 +60,35 @@ const AppContent: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 font-sans w-full max-w-full overflow-x-hidden">
-      <Header />
-      
+    <div className="min-h-screen flex flex-col bg-white text-[#111827] font-sans w-full max-w-full overflow-x-hidden">
+      {!hidePublicChrome && <Header />}
+
       <main className="flex-1 w-full max-w-full overflow-x-hidden">
         {renderActiveView()}
       </main>
 
-      <Footer />
+      {!hidePublicChrome && <Footer />}
 
       {/* Global Article Reading Modal */}
       <ArticleModal />
 
-      {/* Persistent Direct WhatsApp Floating Desk */}
-      <aside aria-label="WhatsApp quick contact">
-        <a
-          href={`https://wa.me/${data.settings.contactDetails.whatsapp.replace(/^0/, '234').replace(/[^0-9]/g, '')}?text=Hello%20MNX%20DIGITAL%20TEAM%20SOLUTIONS,%20I%20am%20reaching%20out%20via%20your%20website%20desk.`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 bg-emerald-600 hover:bg-emerald-700 text-white p-3 sm:p-3.5 rounded-full shadow-lg hover:shadow-xl transition-all flex items-center gap-2 group cursor-pointer border border-emerald-500/40"
-          title="Direct WhatsApp Chat Desk"
-        >
-          <MessageCircle className="w-5 h-5" />
-          <span className="text-xs font-semibold max-w-0 overflow-hidden whitespace-nowrap group-hover:max-w-xs transition-all duration-300">
-            WhatsApp Desk
-          </span>
-        </a>
-      </aside>
+      {/* Direct WhatsApp Support Shortcut on Public Views */}
+      {!hidePublicChrome && (
+        <aside aria-label="WhatsApp quick support">
+          <a
+            href={`https://wa.me/${(data?.settings?.contactDetails?.whatsapp || '07053157243').replace(/^0/, '234').replace(/[^0-9]/g, '')}?text=Hello%20MenMex%20Digital%20Solution%20Team,%20I%20need%20assistance.`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="fixed bottom-5 right-5 z-40 bg-emerald-600 hover:bg-emerald-700 text-white p-3.5 rounded-full shadow-lg transition-all flex items-center gap-2 group cursor-pointer"
+            title="Chat on WhatsApp"
+          >
+            <MessageCircle className="w-5 h-5" />
+            <span className="text-xs font-semibold max-w-0 overflow-hidden whitespace-nowrap group-hover:max-w-xs transition-all duration-300">
+              WhatsApp Support
+            </span>
+          </a>
+        </aside>
+      )}
     </div>
   );
 };
@@ -92,4 +100,3 @@ export default function App() {
     </AppProvider>
   );
 }
-

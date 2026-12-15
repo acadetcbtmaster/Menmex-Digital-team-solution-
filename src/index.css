@@ -1,30 +1,61 @@
 @import "tailwindcss";
 
+:root {
+  --brand-sky: #38BDF8;
+  --brand-royal: #2563EB;
+  --brand-bg: #FFFFFF;
+  --brand-surface: #EFF6FF;
+  --brand-text: #111827;
+  --brand-muted: #4B5563;
+  --brand-border: #E5E7EB;
+}
+
 @layer base {
-  html, body {
+  html,
+  body {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #ffffff;
+    color: #111827;
     scroll-behavior: smooth;
     overflow-x: hidden;
     max-width: 100%;
     width: 100%;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
-  *, ::before, ::after {
+  *,
+  ::before,
+  ::after {
     box-sizing: border-box;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #2563EB;
+    outline-offset: 2px;
   }
 }
 
-/* Custom corporate accents for MNX DIGITAL TEAM SOLUTIONS (White, Sky Blue & Navy Blue) */
-:root {
-  --mnx-navy-dark: #07101E;
-  --mnx-navy: #0B1B3D;
-  --mnx-navy-light: #162B5E;
-  --mnx-sky: #0284C7;
-  --mnx-sky-light: #38BDF8;
-  --mnx-sky-subtle: #F0F9FF;
-  --mnx-white: #FFFFFF;
+.font-mono-nums {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 .text-balance {
   text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

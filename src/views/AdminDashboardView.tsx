@@ -37,7 +37,13 @@ import {
   Activity,
   Check,
   Radio,
-  Copy
+  Copy,
+  LayoutDashboard,
+  CreditCard,
+  Users,
+  FileCheck2,
+  Home,
+  ArrowRight
 } from 'lucide-react';
 
 export const AdminDashboardView: React.FC = () => {
@@ -61,7 +67,8 @@ export const AdminDashboardView: React.FC = () => {
     testNotificationDispatch,
     changeAdminPassword,
     resetToInitialData,
-    setSelectedArticle
+    setSelectedArticle,
+    setActiveTab
   } = useApp();
 
   // Authentication State (Password Only)
@@ -77,10 +84,26 @@ export const AdminDashboardView: React.FC = () => {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [passwordChangeStatus, setPasswordChangeStatus] = useState<{ type: 'idle' | 'loading' | 'success' | 'error'; message?: string }>({ type: 'idle' });
 
+  // Organized 7-Section Admin Navigation
+  type AdminSection = 'overview' | 'applications' | 'users' | 'services' | 'payments' | 'documents' | 'settings';
+  const [adminSection, setAdminSection] = useState<AdminSection>('overview');
+
   // Active Admin Sub-Section
   const [activeAdminTab, setActiveAdminTab] = useState<
-    'enquiries' | 'attestation' | 'articles' | 'projects' | 'services' | 'founder' | 'announcements' | 'contacts' | 'settings' | 'automation' | 'security'
-  >('enquiries');
+    'overview' | 'enquiries' | 'attestation' | 'articles' | 'projects' | 'services' | 'founder' | 'announcements' | 'contacts' | 'settings' | 'automation' | 'security' | 'attestation-users' | 'attestation-service' | 'attestation-payments' | 'attestation-documents'
+  >('overview');
+
+  const selectAdminSection = (section: AdminSection) => {
+    setAdminSection(section);
+    if (section === 'overview') setActiveAdminTab('overview');
+    else if (section === 'applications') setActiveAdminTab('attestation');
+    else if (section === 'users') setActiveAdminTab('attestation-users');
+    else if (section === 'services') setActiveAdminTab('attestation-service');
+    else if (section === 'payments') setActiveAdminTab('attestation-payments');
+    else if (section === 'documents') setActiveAdminTab('attestation-documents');
+    else if (section === 'settings') setActiveAdminTab('settings');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   // Enquiries Management State
   const [enquiryStatusFilter, setEnquiryStatusFilter] = useState<string>('All');
@@ -194,28 +217,28 @@ export const AdminDashboardView: React.FC = () => {
   // 1. If not authenticated, render Clean Password-Only Gate
   if (!adminUser) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center px-4 py-16">
-        <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-sm w-full overflow-hidden">
-          <div className="bg-[#0B1B3D] text-white p-6 text-center border-b border-slate-800">
-            <div className="w-12 h-12 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-400 mx-auto flex items-center justify-center mb-2">
+      <div className="min-h-[75vh] bg-gradient-to-b from-[#EFF6FF] to-white flex items-center justify-center px-4 py-14">
+        <div className="bg-white rounded-3xl border border-[#E5E7EB] max-w-sm w-full p-6 sm:p-8 space-y-6">
+          <div className="text-center space-y-2">
+            <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] border border-[#E5E7EB] text-[#2563EB] mx-auto flex items-center justify-center">
               <Lock className="w-6 h-6" />
             </div>
-            <h1 className="text-lg font-bold tracking-tight">MNX Management Portal</h1>
-            <p className="text-xs text-slate-300 mt-1">
-              Enter password to unlock administrator access
+            <h1 className="text-xl font-extrabold text-[#111827] tracking-tight">Administrator Access</h1>
+            <p className="text-xs text-slate-600">
+              Enter your password to unlock the MenMex management workspace.
             </p>
           </div>
 
-          <form onSubmit={handleLogin} className="p-6 space-y-4">
+          <form onSubmit={handleLogin} className="space-y-4">
             {authError && (
-              <div className="p-3 rounded bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
                 <span>{authError}</span>
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+              <label className="block text-xs font-semibold text-[#111827] mb-1.5">
                 Administrator Password
               </label>
               <div className="relative">
@@ -223,15 +246,15 @@ export const AdminDashboardView: React.FC = () => {
                   type={showPassword ? 'text' : 'password'}
                   required
                   autoFocus
-                  placeholder="Enter administrator password..."
+                  placeholder="Enter password..."
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3.5 py-2.5 pr-10 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:outline-none focus:border-sky-500"
+                  className="w-full min-h-[46px] px-3.5 py-2.5 pr-10 text-sm bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:outline-hidden focus:border-[#2563EB]"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#111827] p-1 cursor-pointer"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -242,17 +265,17 @@ export const AdminDashboardView: React.FC = () => {
             <button
               type="submit"
               disabled={authenticating || !password}
-              className="w-full py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs rounded-md transition-all shadow-sm cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
+              className="w-full min-h-[46px] py-2.5 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold text-sm rounded-xl transition-opacity hover:opacity-95 cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {authenticating ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Verifying Password...</span>
+                  <span>Verifying...</span>
                 </>
               ) : (
                 <>
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Unlock Admin Panel</span>
+                  <Lock className="w-4 h-4" />
+                  <span>Unlock Dashboard</span>
                 </>
               )}
             </button>
@@ -470,31 +493,36 @@ export const AdminDashboardView: React.FC = () => {
     }
   };
 
+  const adminSections: { id: AdminSection; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: 'applications', label: 'Applications', icon: FileText },
+    { id: 'users', label: 'Users', icon: Users },
+    { id: 'services', label: 'Services', icon: Briefcase },
+    { id: 'payments', label: 'Payments', icon: CreditCard },
+    { id: 'documents', label: 'Documents', icon: FileCheck2 },
+    { id: 'settings', label: 'Settings', icon: Settings }
+  ];
+
   return (
-    <div className="min-h-screen bg-slate-100/60 pb-16 relative">
-      
+    <div className="min-h-screen bg-[#F8FAFC] text-[#111827] flex flex-col">
       {/* Global Success Notification Toast */}
       {globalSuccessMessage && (
-        <div 
-          role="status" 
+        <div
+          role="status"
           aria-live="polite"
-          className="fixed top-5 right-5 z-50 flex items-center gap-3 bg-[#07101E] text-white px-5 py-3.5 rounded-xl shadow-2xl border-2 border-emerald-400 animate-in slide-in-from-top-3 duration-200 max-w-md"
+          className="fixed top-5 right-5 z-50 flex items-center gap-3 bg-white text-[#111827] px-5 py-3.5 rounded-2xl shadow-xl border border-emerald-300 max-w-md"
         >
-          <div className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-400/40 flex items-center justify-center shrink-0">
-            <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+          <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <CheckCircle2 className="w-5 h-5" />
           </div>
           <div className="flex-1 min-w-0 pr-1">
-            <div className="text-xs font-bold text-white flex items-center gap-1.5">
-              <span>Successfully saved</span>
-              <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
-            </div>
-            <p className="text-[11px] text-slate-300 truncate">
-              {globalSuccessMessage}
-            </p>
+            <div className="text-xs font-bold text-[#111827]">Saved to Database</div>
+            <p className="text-[11px] text-slate-600 truncate">{globalSuccessMessage}</p>
           </div>
           <button
+            type="button"
             onClick={() => setGlobalSuccessMessage('')}
-            className="text-slate-400 hover:text-white p-1 rounded transition-colors cursor-pointer"
+            className="text-slate-400 hover:text-[#111827] p-1 cursor-pointer"
             aria-label="Dismiss notification"
           >
             <X className="w-4 h-4" />
@@ -502,216 +530,405 @@ export const AdminDashboardView: React.FC = () => {
         </div>
       )}
 
-      {/* Admin Top Navigation */}
-      <div className="bg-[#0B1B3D] text-white border-b border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="px-2.5 py-1.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-400 flex items-center justify-center font-bold text-xs tracking-wider">
-              MNX
+      {/* Clean White Admin Header */}
+      <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-[#E5E7EB] px-4 sm:px-6 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          {data?.settings?.logoUrl ? (
+            <img
+              src={data.settings.logoUrl}
+              alt="MenMex Logo"
+              className="w-9 h-9 rounded-xl object-contain border border-[#E5E7EB] bg-[#EFF6FF] p-1 shrink-0"
+            />
+          ) : (
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white font-extrabold flex items-center justify-center text-sm shrink-0">
+              M
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-base tracking-tight text-white">MNX Central Management</span>
-                <span className="text-[10px] bg-sky-500/20 text-sky-300 font-mono px-2 py-0.5 rounded border border-sky-500/30">
-                  {adminUser.role}
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                <span>Logged in:</span>
-                <span className="font-semibold text-slate-200">{adminUser.name}</span>
-                <VerifiedBadge size="xs" />
-                <span className="text-slate-500">({adminUser.username})</span>
-              </div>
+          )}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="font-extrabold text-sm sm:text-base text-[#111827] truncate">
+                MenMex Admin Console
+              </span>
+              <VerifiedBadge size="xs" />
             </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={async () => {
-                await resetToInitialData();
-                setArticleSavedMessage('Official MNX database seed restored.');
-                setTimeout(() => setArticleSavedMessage(''), 4000);
-              }}
-              className="text-xs text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded transition-colors flex items-center gap-1.5 cursor-pointer"
-              title="Restore Initial Seed"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-sky-400" />
-              <span>Reset Seed</span>
-            </button>
-
-            <button
-              onClick={adminLogout}
-              className="text-xs text-rose-300 hover:text-white bg-rose-950/60 hover:bg-rose-900 border border-rose-800/60 px-3 py-1.5 rounded transition-colors flex items-center gap-1.5 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
-            </button>
+            <p className="text-[11px] text-slate-500 truncate">
+              Signed in as {adminUser.name}
+            </p>
           </div>
         </div>
 
-        {/* Admin Navigation Sub-Tabs */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex overflow-x-auto gap-1 border-t border-slate-800/80 text-xs">
+        <div className="flex items-center gap-2 shrink-0">
           <button
-            onClick={() => setActiveAdminTab('enquiries')}
-            className={`py-3 px-3.5 font-medium border-b-2 whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer ${
-              activeAdminTab === 'enquiries'
-                ? 'border-sky-400 text-sky-300 font-bold bg-slate-900/50'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
+            type="button"
+            onClick={() => setActiveTab('home')}
+            className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] text-xs font-semibold text-[#111827] flex items-center gap-1.5 cursor-pointer"
           >
-            <MessageSquare className="w-3.5 h-3.5" />
-            <span>Consultancy Enquiries ({data.enquiries.length})</span>
+            <Home className="w-3.5 h-3.5 text-[#2563EB]" />
+            <span className="hidden sm:inline">Public Site</span>
           </button>
 
           <button
-            onClick={() => setActiveAdminTab('attestation')}
-            className={`py-3 px-3.5 font-medium border-b-2 whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer ${
-              activeAdminTab === 'attestation'
-                ? 'border-sky-400 text-sky-300 font-bold bg-slate-900/50'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
+            type="button"
+            onClick={async () => {
+              await resetToInitialData();
+              setGlobalSuccessMessage('Initial MenMex database seed restored.');
+              setTimeout(() => setGlobalSuccessMessage(''), 4000);
+            }}
+            className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] text-xs font-semibold text-slate-600 hidden md:flex items-center gap-1.5 cursor-pointer"
+            title="Restore Initial Seed"
           >
-            <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
-            <span>Attestation Portal</span>
+            <RotateCcw className="w-3.5 h-3.5 text-[#2563EB]" />
+            <span>Reset Seed</span>
           </button>
 
           <button
-            onClick={() => setActiveAdminTab('articles')}
-            className={`py-3 px-3.5 font-medium border-b-2 whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer ${
-              activeAdminTab === 'articles'
-                ? 'border-sky-400 text-sky-300 font-bold bg-slate-900/50'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
+            type="button"
+            onClick={adminLogout}
+            className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Educational Publications ({data.articles.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveAdminTab('projects')}
-            className={`py-3 px-3.5 font-medium border-b-2 whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer ${
-              activeAdminTab === 'projects'
-                ? 'border-sky-400 text-sky-300 font-bold bg-slate-900/50'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            <span>Projects & Portfolio ({data.projects.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveAdminTab('services')}
-            className={`py-3 px-3.5 font-medium border-b-2 whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer ${
-              activeAdminTab === 'services'
-                ? 'border-sky-400 text-sky-300 font-bold bg-slate-900/50'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Briefcase className="w-3.5 h-3.5" />
-            <span>8 Departments ({data.services.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveAdminTab('founder')}
-            className={`py-3 px-3.5 font-medium border-b-2 whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer ${
-              activeAdminTab === 'founder'
-                ? 'border-sky-400 text-sky-300 font-bold bg-slate-900/50'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <User className="w-3.5 h-3.5" />
-            <span>Founder Profile</span>
-          </button>
-
-          <button
-            onClick={() => setActiveAdminTab('announcements')}
-            className={`py-3 px-3.5 font-medium border-b-2 whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer ${
-              activeAdminTab === 'announcements'
-                ? 'border-sky-400 text-sky-300 font-bold bg-slate-900/50'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Globe className="w-3.5 h-3.5" />
-            <span>Announcements & Brand</span>
-          </button>
-
-          <button
-            onClick={() => setActiveAdminTab('contacts')}
-            className={`py-3 px-3.5 font-medium border-b-2 whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer ${
-              activeAdminTab === 'contacts'
-                ? 'border-sky-400 text-sky-300 font-bold bg-slate-900/50'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <MessageCircle className="w-3.5 h-3.5" />
-            <span>Contact Submissions ({data.contacts.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveAdminTab('settings')}
-            className={`py-3 px-3.5 font-medium border-b-2 whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer ${
-              activeAdminTab === 'settings'
-                ? 'border-sky-400 text-sky-300 font-bold bg-slate-900/50'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Settings className="w-3.5 h-3.5" />
-            <span>SEO & Registry</span>
-          </button>
-
-          <button
-            onClick={() => setActiveAdminTab('automation')}
-            className={`py-3 px-3.5 font-medium border-b-2 whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer ${
-              activeAdminTab === 'automation'
-                ? 'border-sky-400 text-sky-300 font-bold bg-slate-900/50'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Bell className="w-3.5 h-3.5 text-sky-400" />
-            <span>Automated Alerts (Email & WhatsApp)</span>
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" title="Gateway Active" />
-          </button>
-
-          <button
-            onClick={() => setActiveAdminTab('security')}
-            className={`py-3 px-3.5 font-medium border-b-2 whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer ${
-              activeAdminTab === 'security'
-                ? 'border-sky-400 text-sky-300 font-bold bg-slate-900/50'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Key className="w-3.5 h-3.5 text-sky-400" />
-            <span>Admin Password</span>
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sign Out</span>
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Main Admin Content Container */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        
-        {/* Global Persistence Success Banner */}
-        {globalSuccessMessage && (
-          <div className="mb-6 p-4 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-xl flex items-center justify-between gap-3 shadow-xs animate-in fade-in duration-200">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
-                <CheckCircle2 className="w-5 h-5" />
+      {/* Mobile Horizontal Admin Navigation Strip */}
+      <nav className="lg:hidden bg-white border-b border-[#E5E7EB] px-3 py-2 flex overflow-x-auto gap-1.5">
+        {adminSections.map((sec) => {
+          const Icon = sec.icon;
+          const active = adminSection === sec.id;
+          return (
+            <button
+              type="button"
+              key={sec.id}
+              onClick={() => selectAdminSection(sec.id)}
+              className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                active
+                  ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                  : 'bg-[#EFF6FF]/60 text-slate-700'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{sec.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Desktop Sidebar + Main Workspace */}
+      <div className="flex-1 flex max-w-7xl w-full mx-auto">
+        <aside className="hidden lg:flex w-60 shrink-0 flex-col bg-white border-r border-[#E5E7EB] p-4 space-y-1.5">
+          {adminSections.map((sec) => {
+            const Icon = sec.icon;
+            const active = adminSection === sec.id;
+            return (
+              <button
+                type="button"
+                key={sec.id}
+                onClick={() => selectAdminSection(sec.id)}
+                className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#EFF6FF] text-[#2563EB]'
+                    : 'text-slate-600 hover:bg-slate-50 hover:text-[#111827]'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{sec.label}</span>
+              </button>
+            );
+          })}
+        </aside>
+
+        {/* Main Content Canvas */}
+        <div className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6">
+          {/* Sub-section context pills for multi-tool sections */}
+          {adminSection === 'applications' && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveAdminTab('attestation')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'attestation'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                Attestation Applications
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveAdminTab('enquiries')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'enquiries'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                Consultancy Enquiries ({data.enquiries.length})
+              </button>
+            </div>
+          )}
+
+          {adminSection === 'users' && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveAdminTab('attestation-users')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'attestation-users'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                Registered Student Accounts
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveAdminTab('contacts')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'contacts'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                Contact Messages ({data.contacts.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveAdminTab('security')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'security'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                Admin Password
+              </button>
+            </div>
+          )}
+
+          {adminSection === 'services' && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveAdminTab('attestation-service')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'attestation-service'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                Attestation Fee & Settings
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveAdminTab('services')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'services'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                8 Service Departments ({data.services.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveAdminTab('articles')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'articles'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                Educational Bulletins ({data.articles.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveAdminTab('projects')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'projects'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                Projects ({data.projects.length})
+              </button>
+            </div>
+          )}
+
+          {adminSection === 'documents' && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveAdminTab('attestation-documents')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'attestation-documents'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                Generated Attestation PDFs
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveAdminTab('announcements')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'announcements'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                Hero & Announcements
+              </button>
+            </div>
+          )}
+
+          {adminSection === 'settings' && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveAdminTab('settings')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'settings'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                Site & SEO Settings
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveAdminTab('founder')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'founder'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                Founder Profile
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveAdminTab('automation')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'automation'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                Automated Alerts
+              </button>
+            </div>
+          )}
+
+          {/* ================= OVERVIEW SECTION ================= */}
+          {adminSection === 'overview' && (
+            <div className="space-y-6">
+              <div className="rounded-3xl bg-gradient-to-br from-[#EFF6FF] to-white border border-[#E5E7EB] p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <span className="text-xs font-bold text-[#2563EB] uppercase tracking-wider">
+                    Administrator Overview
+                  </span>
+                  <h1 className="text-xl sm:text-2xl font-extrabold text-[#111827] mt-1">
+                    MenMex Platform Control Center
+                  </h1>
+                  <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                    Review attestation letters, adjust fees, manage student accounts, and update platform services.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => selectAdminSection('applications')}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer self-start sm:self-center"
+                >
+                  <span>Review Applications</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
               </div>
-              <div>
-                <p className="text-xs sm:text-sm font-bold text-emerald-900">{globalSuccessMessage}</p>
-                <p className="text-[11px] text-emerald-700">Live on front page & saved permanently to database.</p>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5">
+                  <div className="text-xs font-semibold text-slate-500">Website Visits</div>
+                  <div className="text-2xl font-extrabold text-[#2563EB] font-mono-nums mt-1">
+                    {(data?.settings?.websiteViews ?? 1428).toLocaleString()}
+                  </div>
+                </div>
+                <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5">
+                  <div className="text-xs font-semibold text-slate-500">Consultancy Tickets</div>
+                  <div className="text-2xl font-extrabold text-[#111827] font-mono-nums mt-1">
+                    {data.enquiries.length}
+                  </div>
+                </div>
+                <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5">
+                  <div className="text-xs font-semibold text-slate-500">Service Departments</div>
+                  <div className="text-2xl font-extrabold text-[#111827] font-mono-nums mt-1">
+                    {data.services.length}
+                  </div>
+                </div>
+                <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5">
+                  <div className="text-xs font-semibold text-slate-500">Published Updates</div>
+                  <div className="text-2xl font-extrabold text-[#111827] font-mono-nums mt-1">
+                    {data.articles.length}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {[
+                  {
+                    title: 'Parent Attestation Queue',
+                    desc: 'Inspect submitted letters, request corrections, or approve and generate A4 PDFs.',
+                    section: 'applications' as AdminSection,
+                    cta: 'Open Applications'
+                  },
+                  {
+                    title: 'Fee & Service Configuration',
+                    desc: 'Update the attestation processing fee, SLA minutes, or edit 8 departments.',
+                    section: 'services' as AdminSection,
+                    cta: 'Manage Services'
+                  },
+                  {
+                    title: 'Payments & Student Users',
+                    desc: 'Audit verified Paystack transactions and view registered student profiles.',
+                    section: 'payments' as AdminSection,
+                    cta: 'View Payments'
+                  }
+                ].map((card) => (
+                  <div key={card.title} className="bg-white rounded-2xl border border-[#E5E7EB] p-5 flex flex-col justify-between gap-4">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#111827]">{card.title}</h3>
+                      <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">{card.desc}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => selectAdminSection(card.section)}
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-[#EFF6FF] hover:bg-blue-100/70 text-[#2563EB] text-xs font-bold inline-flex items-center justify-between cursor-pointer"
+                    >
+                      <span>{card.cta}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
-            <button
-              onClick={() => setGlobalSuccessMessage('')}
-              className="text-emerald-700 hover:text-emerald-950 p-1 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+          )}
 
-        {/* ================= ATTESTATION MANAGEMENT MODULE ================= */}
-        {activeAdminTab === 'attestation' && <AdminAttestationPanel />}
+          {/* ================= ATTESTATION MANAGEMENT SUB-VIEWS ================= */}
+          {adminSection !== 'overview' && activeAdminTab === 'attestation' && (
+            <AdminAttestationPanel controlledSubView="applications" hideInternalNav />
+          )}
+          {adminSection !== 'overview' && activeAdminTab === 'attestation-users' && (
+            <AdminAttestationPanel controlledSubView="users" hideInternalNav />
+          )}
+          {adminSection !== 'overview' && activeAdminTab === 'attestation-service' && (
+            <AdminAttestationPanel controlledSubView="service" hideInternalNav />
+          )}
+          {adminSection !== 'overview' && activeAdminTab === 'attestation-payments' && (
+            <AdminAttestationPanel controlledSubView="payments" hideInternalNav />
+          )}
+          {adminSection !== 'overview' && activeAdminTab === 'attestation-documents' && (
+            <AdminAttestationPanel controlledSubView="documents" hideInternalNav />
+          )}
 
         {/* ================= SECTION 1: CONSULTANCY ENQUIRIES ================= */}
         {activeAdminTab === 'enquiries' && (
@@ -730,10 +947,10 @@ export const AdminDashboardView: React.FC = () => {
                   <button
                     key={st}
                     onClick={() => setEnquiryStatusFilter(st)}
-                    className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer transition-colors ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors ${
                       enquiryStatusFilter === st
-                        ? 'bg-[#0B1B3D] text-white'
-                        : 'bg-white text-slate-600 hover:bg-slate-200 border border-slate-200'
+                        ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                        : 'bg-white text-slate-600 hover:bg-[#EFF6FF] border border-[#E5E7EB]'
                     }`}
                   >
                     {st}
@@ -797,7 +1014,7 @@ export const AdminDashboardView: React.FC = () => {
                           setEditingStatus(enq.status);
                           setEditingNotes(enq.adminNotes || '');
                         }}
-                        className="px-3 py-1 bg-[#0B1B3D] hover:bg-slate-800 text-sky-300 rounded text-xs font-semibold cursor-pointer"
+                        className="px-3 py-1.5 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] hover:opacity-95 text-white rounded-xl text-xs font-semibold cursor-pointer"
                       >
                         Manage
                       </button>
@@ -887,18 +1104,18 @@ export const AdminDashboardView: React.FC = () => {
             {selectedEnquiry && (
               <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
                 <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full border border-slate-200 overflow-hidden text-slate-800">
-                  <div className="bg-[#0B1B3D] text-white p-5 flex items-center justify-between">
+                  <div className="bg-[#EFF6FF] text-[#111827] p-5 flex items-center justify-between border-b border-sky-200/70">
                     <div>
-                      <span className="text-sky-400 font-mono text-xs font-bold block">
+                      <span className="text-[#2563EB] font-mono text-xs font-bold block">
                         {selectedEnquiry.referenceNumber}
                       </span>
-                      <h3 className="text-base font-bold text-white mt-0.5">
+                      <h3 className="text-base font-bold text-[#111827] mt-0.5">
                         {selectedEnquiry.subject}
                       </h3>
                     </div>
                     <button
                       onClick={() => setSelectedEnquiry(null)}
-                      className="text-slate-400 hover:text-white p-1 cursor-pointer"
+                      className="text-slate-500 hover:text-[#111827] p-1 cursor-pointer"
                     >
                       ✕
                     </button>
@@ -1104,11 +1321,11 @@ export const AdminDashboardView: React.FC = () => {
             {articleModalOpen && (
               <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
                 <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full border border-slate-200 overflow-hidden text-slate-800 my-8">
-                  <div className="bg-[#0B1B3D] text-white p-5 flex items-center justify-between">
-                    <h3 className="text-base font-bold text-white">
+                  <div className="bg-[#EFF6FF] text-[#111827] p-5 flex items-center justify-between border-b border-sky-200/70">
+                    <h3 className="text-base font-bold text-[#111827]">
                       {editingArticleId ? 'Edit Educational Publication' : 'Create New Educational Publication'}
                     </h3>
-                    <button onClick={() => setArticleModalOpen(false)} className="text-slate-400 hover:text-white p-1 cursor-pointer">
+                    <button onClick={() => setArticleModalOpen(false)} className="text-slate-500 hover:text-[#111827] p-1 cursor-pointer">
                       ✕
                     </button>
                   </div>
@@ -1346,11 +1563,11 @@ export const AdminDashboardView: React.FC = () => {
             {projectModalOpen && (
               <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
                 <div className="bg-white rounded-xl shadow-2xl max-w-xl w-full border border-slate-200 overflow-hidden text-slate-800 my-8">
-                  <div className="bg-[#0B1B3D] text-white p-5 flex items-center justify-between">
-                    <h3 className="text-base font-bold text-white">
+                  <div className="bg-[#EFF6FF] text-[#111827] p-5 flex items-center justify-between border-b border-sky-200/70">
+                    <h3 className="text-base font-bold text-[#111827]">
                       {editingProjectId ? 'Edit Project' : 'Add New Project'}
                     </h3>
-                    <button onClick={() => setProjectModalOpen(false)} className="text-slate-400 hover:text-white p-1 cursor-pointer">
+                    <button onClick={() => setProjectModalOpen(false)} className="text-slate-500 hover:text-[#111827] p-1 cursor-pointer">
                       ✕
                     </button>
                   </div>
@@ -1634,42 +1851,42 @@ export const AdminDashboardView: React.FC = () => {
 
             {/* Blue Tick Verification Status & Google Business Card */}
             <div className="space-y-3">
-              <div className="p-4 rounded-xl bg-gradient-to-r from-[#0B1B3D] via-[#071328] to-[#060D1A] border border-sky-400/40 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+              <div className="p-4 rounded-2xl bg-[#EFF6FF] border border-sky-200 text-[#111827] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-3.5">
-                  <div className="w-11 h-11 rounded-full bg-sky-500/15 border border-sky-400/50 flex items-center justify-center shrink-0 shadow-inner">
+                  <div className="w-11 h-11 rounded-2xl bg-white border border-sky-200 flex items-center justify-center shrink-0">
                     <VerifiedBadge size="lg" />
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-bold text-white">{founderForm.name}</span>
+                      <span className="text-sm font-bold text-[#111827]">{founderForm.name}</span>
                       <VerifiedBadge size="sm" />
-                      <span className="text-[10px] font-bold text-sky-300 bg-sky-950 px-2 py-0.5 rounded border border-sky-800">
+                      <span className="text-[10px] font-bold text-[#2563EB] bg-white px-2 py-0.5 rounded-lg border border-sky-200">
                         Official Blue Tick Active
                       </span>
                     </div>
-                    <p className="text-xs text-slate-300 mt-0.5">
+                    <p className="text-xs text-slate-600 mt-0.5">
                       Your profile across the website displays the official blue tick verification mark confirming your identity as Creator & Founder.
                     </p>
                   </div>
                 </div>
               </div>
 
-              {/* Exact Google Business Verification Match (from Google Search) */}
-              <div className="p-4 rounded-xl bg-slate-900 border border-sky-500/30 text-white space-y-3">
-                <div className="flex items-center justify-between">
+              {/* Exact Google Business Verification Match */}
+              <div className="p-4 rounded-2xl bg-white border border-[#E5E7EB] text-[#111827] space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2">
-                    <GoogleVerifiedBusinessCard 
-                      businessName={founderForm.googleBusinessName || "Menmex Digital team solution Network"}
-                      category={founderForm.googleBusinessCategory || "Educational consultant"}
-                      verificationText={founderForm.googleVerificationText || "You manage this Business Profile"}
+                    <GoogleVerifiedBusinessCard
+                      businessName={founderForm.googleBusinessName || 'Menmex Digital team solution Network'}
+                      category={founderForm.googleBusinessCategory || 'Educational consultant'}
+                      verificationText={founderForm.googleVerificationText || 'You manage this Business Profile'}
                     />
                   </div>
-                  <span className="text-[10px] text-emerald-400 bg-emerald-950/80 px-2.5 py-1 rounded-full border border-emerald-500/30 font-semibold">
+                  <span className="text-[10px] text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 font-semibold">
                     Google Match Active
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400">
-                  Matches your verified Google Business Profile (<span className="text-sky-300">"Menmex Digital team solution Network"</span> · Educational consultant) with the official <span className="text-white font-medium">"✓ You manage this Business Profile"</span> blue check badge.
+                <p className="text-[11px] text-slate-600">
+                  Matches your verified Google Business Profile (<span className="text-[#2563EB] font-semibold">"Menmex Digital team solution Network"</span> · Educational consultant) with the official <span className="text-[#111827] font-medium">"✓ You manage this Business Profile"</span> badge.
                 </p>
               </div>
             </div>
@@ -1938,23 +2155,23 @@ export const AdminDashboardView: React.FC = () => {
                 </div>
               </div>
 
-              {/* GOOGLE SEARCH FAVICON & LOGO (REPLACES ROUND EARTH) */}
-              <div className="p-4 bg-gradient-to-br from-slate-900 to-[#0B1B3D] text-white rounded-xl border border-sky-500/40 space-y-4 shadow-sm">
-                <div className="flex items-center justify-between">
+              {/* GOOGLE SEARCH FAVICON & LOGO */}
+              <div className="p-4 bg-[#EFF6FF] text-[#111827] rounded-2xl border border-sky-200 space-y-4">
+                <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-400/40 flex items-center justify-center">
-                      <Globe className="w-4 h-4 text-sky-400" />
+                    <div className="w-8 h-8 rounded-xl bg-white border border-sky-200 flex items-center justify-center">
+                      <Globe className="w-4 h-4 text-[#2563EB]" />
                     </div>
                     <div>
-                      <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-                        Google Search Favicon & Logo (Round Earth Fix)
+                      <h3 className="text-xs font-bold text-[#111827] uppercase tracking-wider">
+                        Google Search Favicon & Logo
                       </h3>
-                      <p className="text-[11px] text-sky-300">
-                        Controls what logo Google Search displays next to <span className="font-mono">menmexdigital.site</span>
+                      <p className="text-[11px] text-slate-600">
+                        Controls what logo Google Search displays next to <span className="font-mono text-[#2563EB]">menmexdigital.site</span>
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-500/30 font-semibold font-mono">
+                  <span className="text-[10px] text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-lg border border-emerald-200 font-semibold font-mono">
                     Configured & Active
                   </span>
                 </div>
@@ -2355,18 +2572,18 @@ export const AdminDashboardView: React.FC = () => {
           <div className="space-y-8 max-w-4xl">
             
             {/* Header & Concept Explainer Card */}
-            <div className="bg-[#0B1B3D] text-white rounded-xl p-6 sm:p-8 border border-slate-800 shadow-xl space-y-4">
+            <div className="bg-[#EFF6FF] text-[#111827] rounded-3xl p-6 sm:p-8 border border-sky-200/80 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <div className="inline-flex items-center gap-2 bg-sky-500/20 text-sky-300 px-3 py-1 rounded-full text-xs font-bold border border-sky-500/30 mb-2">
-                    <Activity className="w-3.5 h-3.5 text-sky-400" />
+                  <div className="inline-flex items-center gap-2 bg-white text-[#2563EB] px-3 py-1 rounded-full text-xs font-bold border border-sky-200 mb-2">
+                    <Activity className="w-3.5 h-3.5" />
                     <span>Real-Time Multi-Channel Routing</span>
                   </div>
-                  <h2 className="text-2xl font-extrabold tracking-tight text-white">
+                  <h2 className="text-2xl font-extrabold tracking-tight text-[#111827]">
                     Automated Website Dispatch Engine
                   </h2>
-                  <p className="text-slate-300 text-xs sm:text-sm mt-1 leading-relaxed max-w-2xl">
-                    Every request submitted on the website (consultancy requests, admission support, quote requests, and contact messages) is automatically dispatched to all three channels simultaneously:
+                  <p className="text-slate-600 text-xs sm:text-sm mt-1 leading-relaxed max-w-2xl">
+                    Every request submitted on the website is automatically dispatched to all three channels simultaneously:
                   </p>
                 </div>
 
@@ -2374,7 +2591,7 @@ export const AdminDashboardView: React.FC = () => {
                   type="button"
                   onClick={handleTestDispatch}
                   disabled={testingDispatch}
-                  className="px-4 py-2.5 bg-sky-600 hover:bg-sky-500 text-white shadow-xs font-bold rounded-lg text-xs transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
+                  className="px-4 py-2.5 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] hover:opacity-95 text-white font-bold rounded-xl text-xs transition-opacity flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   {testingDispatch ? (
                     <>
@@ -2391,58 +2608,58 @@ export const AdminDashboardView: React.FC = () => {
               </div>
 
               {/* 3-Channel Live Flow Visualization */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-slate-800/80 text-xs">
-                <div className="p-3.5 rounded-lg bg-slate-900/80 border border-slate-700/60 space-y-1">
-                  <div className="flex items-center gap-2 text-sky-400 font-bold">
-                    <ShieldCheck className="w-4 h-4 text-sky-400" />
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-sky-200/70 text-xs">
+                <div className="p-3.5 rounded-2xl bg-white border border-[#E5E7EB] space-y-1">
+                  <div className="flex items-center gap-2 text-[#2563EB] font-bold">
+                    <ShieldCheck className="w-4 h-4" />
                     <span>1. Admin Panel</span>
                   </div>
-                  <p className="text-[11px] text-slate-300">
+                  <p className="text-[11px] text-slate-600">
                     Instant database log, unread counters, reference tracking, and internal notes.
                   </p>
-                  <span className="inline-block mt-1 text-[10px] text-emerald-400 font-mono">
-                    ● Status: Always Active
+                  <span className="inline-block mt-1 text-[10px] text-emerald-700 font-mono">
+                    Status: Always Active
                   </span>
                 </div>
 
-                <div className="p-3.5 rounded-lg bg-slate-900/80 border border-slate-700/60 space-y-1">
-                  <div className="flex items-center gap-2 text-sky-400 font-bold">
-                    <Mail className="w-4 h-4 text-sky-400" />
+                <div className="p-3.5 rounded-2xl bg-white border border-[#E5E7EB] space-y-1">
+                  <div className="flex items-center gap-2 text-[#2563EB] font-bold">
+                    <Mail className="w-4 h-4" />
                     <span>2. Direct Email</span>
                   </div>
-                  <p className="text-[11px] text-slate-300">
+                  <p className="text-[11px] text-slate-600">
                     Full request breakdown automatically sent to your executive email inbox.
                   </p>
-                  <span className="inline-block mt-1 text-[10px] text-slate-300 font-mono truncate">
+                  <span className="inline-block mt-1 text-[10px] text-slate-500 font-mono truncate block">
                     Target: {automationForm.notifyEmail || 'idrismohamed2521@gmail.com'}
                   </span>
                 </div>
 
-                <div className="p-3.5 rounded-lg bg-slate-900/80 border border-slate-700/60 space-y-1">
-                  <div className="flex items-center gap-2 text-emerald-400 font-bold">
-                    <Smartphone className="w-4 h-4 text-emerald-400" />
+                <div className="p-3.5 rounded-2xl bg-white border border-[#E5E7EB] space-y-1">
+                  <div className="flex items-center gap-2 text-emerald-700 font-bold">
+                    <Smartphone className="w-4 h-4 text-emerald-600" />
                     <span>3. Background WhatsApp</span>
                   </div>
-                  <p className="text-[11px] text-slate-300">
-                    Direct server message to your phone <strong>without opening WhatsApp to send</strong>.
+                  <p className="text-[11px] text-slate-600">
+                    Direct server message to your phone <strong>without opening WhatsApp</strong>.
                   </p>
-                  <span className="inline-block mt-1 text-[10px] text-emerald-400 font-mono truncate">
+                  <span className="inline-block mt-1 text-[10px] text-emerald-700 font-mono truncate block">
                     Number: {automationForm.notifyWhatsAppNumber || '+234 812 345 6789'}
                   </span>
                 </div>
               </div>
 
               {testResult && (
-                <div className={`p-3.5 rounded-lg border text-xs flex items-center justify-between gap-3 animate-in fade-in ${
-                  testResult.success 
-                    ? 'bg-emerald-950/70 border-emerald-500/60 text-emerald-200' 
-                    : 'bg-rose-950/70 border-rose-500/60 text-rose-200'
+                <div className={`p-3.5 rounded-2xl border text-xs flex items-center justify-between gap-3 ${
+                  testResult.success
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : 'bg-rose-50 border-rose-200 text-rose-900'
                 }`}>
                   <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                    <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
                     <span>{testResult.message}</span>
                   </div>
-                  <span className="text-[10px] font-mono text-slate-400">
+                  <span className="text-[10px] font-mono text-slate-500">
                     Checked just now
                   </span>
                 </div>
@@ -2925,6 +3142,7 @@ export const AdminDashboardView: React.FC = () => {
           </div>
         )}
 
+        </div>
       </div>
     </div>
   );

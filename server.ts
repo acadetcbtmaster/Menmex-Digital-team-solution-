@@ -43,11 +43,16 @@ if (DATABASE_URL) {
   try {
     pgPool = new Pool({
       connectionString: DATABASE_URL,
+      connectionTimeoutMillis: 4000,
       ssl: DATABASE_URL.includes('localhost') ? false : { rejectUnauthorized: false }
+    });
+    pgPool.on('error', (err: any) => {
+      console.warn('[DATABASE] PostgreSQL pool warning:', err?.message || err);
     });
     console.log('[DATABASE] Cloud PostgreSQL URL detected, initializing pool...');
   } catch (err) {
-    console.error('[DATABASE] Failed to initialize PostgreSQL pool:', err);
+    console.warn('[DATABASE] Failed to initialize PostgreSQL pool, using local store:', err);
+    pgPool = null;
   }
 } else {
   console.log('[DATABASE] No DATABASE_URL found. Using local JSON store with cloud readiness.');
@@ -150,8 +155,15 @@ async function initDatabase(): Promise<void> {
           ['database', JSON.stringify(cachedDb)]
         );
       }
-    } catch (err) {
-      console.error('[DATABASE] Error connecting to PostgreSQL, falling back to cached store:', err);
+    } catch (err: any) {
+      const reason = err?.code || err?.message || 'Connection failed';
+      console.warn(
+        `[DATABASE] Cloud PostgreSQL unreachable (${reason}). Switching cleanly to local JSON store (data/database.json & data/attestation_db.json).`
+      );
+      const unreachablePool = pgPool;
+      pgPool = null;
+      attestationRepo.setPool(null);
+      unreachablePool.end().catch(() => {});
     }
   }
 }
@@ -171,8 +183,17 @@ async function saveDatabase(data: AppDatabase): Promise<void> {
         'INSERT INTO mnx_store (key, data, updated_at) VALUES ($1, $2, CURRENT_TIMESTAMP) ON CONFLICT (key) DO UPDATE SET data = $2, updated_at = CURRENT_TIMESTAMP',
         ['database', JSON.stringify(data)]
       );
-    } catch (err) {
-      console.error('[DATABASE] Error writing to Cloud PostgreSQL:', err);
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'ENOTFOUND' || code === 'ECONNREFUSED' || code === 'ETIMEDOUT') {
+        console.warn(`[DATABASE] Cloud PostgreSQL unreachable (${code}), switching writes to local JSON store.`);
+        const unreachablePool = pgPool;
+        pgPool = null;
+        attestationRepo.setPool(null);
+        unreachablePool.end().catch(() => {});
+      } else {
+        console.error('[DATABASE] Error writing to Cloud PostgreSQL:', err);
+      }
     }
   }
 }
@@ -180,10 +201,10 @@ async function saveDatabase(data: AppDatabase): Promise<void> {
 // Initialize Attestation Relational Repository (PostgreSQL + local JSON fallback)
 const attestationRepo = new AttestationRepository(pgPool);
 
-// Start async initialization
-initDatabase()
+// Start async initialization once and share readiness promise with API requests
+const dbInitPromise = initDatabase()
   .then(() => attestationRepo.initialize())
-  .catch(err => console.error('[DATABASE] Init failed:', err));
+  .catch(err => console.warn('[DATABASE] Init fallback engaged:', err?.message || err));
 
 app.use(
   express.json({
@@ -194,6 +215,10 @@ app.use(
   })
 );
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
+app.use('/api', async (_req, _res, next) => {
+  await dbInitPromise;
+  next();
+});
 
 // API Endpoints
 app.get('/api/data', (_req, res) => {
@@ -218,11 +243,23 @@ app.get('/api/views', (_req, res) => {
   res.json({ success: true, websiteViews: current });
 });
 
+app.get('/api/health', (_req, res) => {
+  res.json({
+    success: true,
+    status: 'healthy',
+    database: pgPool ? 'postgres' : 'local-json'
+  });
+});
+
 app.get('/api/database/status', (_req, res) => {
   res.json({
     success: true,
     isCloudDatabase: Boolean(pgPool),
-    provider: pgPool ? 'Managed Cloud PostgreSQL (Active)' : 'Local File Store (Ready for PostgreSQL)',
+    provider: pgPool
+      ? 'Managed Cloud PostgreSQL (Active)'
+      : DATABASE_URL
+      ? 'Local File Store (Cloud PostgreSQL host unreachable from current network)'
+      : 'Local File Store (Ready for PostgreSQL)',
     databaseUrlSet: Boolean(DATABASE_URL)
   });
 });
@@ -402,7 +439,7 @@ app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
     db.settings = {} as any;
   }
   (db.settings as any).adminPassword = next;
-  saveDatabase(db);
+  await saveDatabase(db);
   console.log('[AUTH] Admin password updated successfully.');
 
   res.json({ success: true, message: 'Administrator password updated successfully.' });
@@ -451,7 +488,7 @@ app.post('/api/enquiries', async (req, res) => {
     db
   );
 
-  saveDatabase(db);
+  await saveDatabase(db);
 
   res.status(201).json({
     success: true,
