@@ -18,9 +18,22 @@ CREATE TABLE IF NOT EXISTS user_profiles (
 CREATE INDEX IF NOT EXISTS idx_user_profiles_email ON user_profiles (LOWER(email));
 CREATE INDEX IF NOT EXISTS idx_user_profiles_role ON user_profiles (role);
 
+CREATE TABLE IF NOT EXISTS document_categories (
+  id TEXT PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  icon_name TEXT NOT NULL DEFAULT 'FileCheck2',
+  sort_order INTEGER NOT NULL DEFAULT 1,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS services (
   id TEXT PRIMARY KEY,
   slug TEXT NOT NULL UNIQUE,
+  category_id TEXT DEFAULT 'cat-affidavits-attestations',
   title TEXT NOT NULL,
   description TEXT NOT NULL,
   requirements JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -28,9 +41,17 @@ CREATE TABLE IF NOT EXISTS services (
   estimated_minutes INTEGER NOT NULL DEFAULT 5 CHECK (estimated_minutes >= 1),
   fee_ngn INTEGER NOT NULL DEFAULT 5000 CHECK (fee_ngn >= 0),
   currency TEXT NOT NULL DEFAULT 'NGN',
+  icon_name TEXT NOT NULL DEFAULT 'FileText',
+  availability_status TEXT NOT NULL DEFAULT 'available' CHECK (availability_status IN ('available', 'coming_soon', 'unavailable')),
+  sort_order INTEGER NOT NULL DEFAULT 1,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE services ADD COLUMN IF NOT EXISTS category_id TEXT DEFAULT 'cat-affidavits-attestations';
+ALTER TABLE services ADD COLUMN IF NOT EXISTS icon_name TEXT NOT NULL DEFAULT 'FileText';
+ALTER TABLE services ADD COLUMN IF NOT EXISTS availability_status TEXT NOT NULL DEFAULT 'available';
+ALTER TABLE services ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 1;
 
 CREATE TABLE IF NOT EXISTS service_payments (
   id TEXT PRIMARY KEY,

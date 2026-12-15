@@ -4,6 +4,7 @@ import { EducationalArticle, ProjectItem, ServiceItem, EnquiryStatus, EnquiryRec
 import { ImageUploader } from '../components/ImageUploader.tsx';
 import { VerifiedBadge, GoogleVerifiedBusinessCard } from '../components/VerifiedBadge.tsx';
 import { AdminAttestationPanel } from '../components/AdminAttestationPanel.tsx';
+import { AdminDocumentCatalogManager } from '../components/AdminDocumentCatalogManager.tsx';
 import { 
   ShieldCheck, 
   Lock, 
@@ -90,7 +91,7 @@ export const AdminDashboardView: React.FC = () => {
 
   // Active Admin Sub-Section
   const [activeAdminTab, setActiveAdminTab] = useState<
-    'overview' | 'enquiries' | 'attestation' | 'articles' | 'projects' | 'services' | 'founder' | 'announcements' | 'contacts' | 'settings' | 'automation' | 'security' | 'attestation-users' | 'attestation-service' | 'attestation-payments' | 'attestation-documents'
+    'overview' | 'enquiries' | 'attestation' | 'articles' | 'projects' | 'services' | 'founder' | 'announcements' | 'contacts' | 'settings' | 'automation' | 'security' | 'attestation-users' | 'attestation-service' | 'attestation-payments' | 'attestation-documents' | 'document-catalog'
   >('overview');
 
   const selectAdminSection = (section: AdminSection) => {
@@ -711,6 +712,17 @@ export const AdminDashboardView: React.FC = () => {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                onClick={() => setActiveAdminTab('document-catalog')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'document-catalog'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                Document Categories & Services
+              </button>
+              <button
+                type="button"
                 onClick={() => setActiveAdminTab('attestation-service')}
                 className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
                   activeAdminTab === 'attestation-service'
@@ -928,6 +940,9 @@ export const AdminDashboardView: React.FC = () => {
           )}
           {adminSection !== 'overview' && activeAdminTab === 'attestation-documents' && (
             <AdminAttestationPanel controlledSubView="documents" hideInternalNav />
+          )}
+          {adminSection !== 'overview' && activeAdminTab === 'document-catalog' && (
+            <AdminDocumentCatalogManager />
           )}
 
         {/* ================= SECTION 1: CONSULTANCY ENQUIRIES ================= */}

@@ -8,6 +8,7 @@ import {
   ValidationReport
 } from '../types/attestation.ts';
 import { AttestationDocumentPreview } from '../components/AttestationDocumentPreview.tsx';
+import { DocumentServiceIcon } from '../components/DocumentServiceIcon.tsx';
 import {
   User,
   FileText,
@@ -114,7 +115,10 @@ export const StudentPortalView: React.FC = () => {
     pendingPaymentRef,
     setPendingPaymentRef,
     setActiveTab,
-    setSelectedServiceForEnquiry
+    setSelectedServiceForEnquiry,
+    documentCategories,
+    documentServices,
+    refreshDocumentCatalog
   } = useApp();
 
   // Auth View State
@@ -132,6 +136,8 @@ export const StudentPortalView: React.FC = () => {
 
   // App-Style Dashboard Navigation State
   const [portalTab, setPortalTab] = useState<PortalSection>('home');
+  const [servicesDrillMode, setServicesDrillMode] = useState<'main' | 'document-categories' | 'document-list'>('main');
+  const [portalDocCategoryId, setPortalDocCategoryId] = useState<string>('cat-affidavits-attestations');
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [selectedDetailApp, setSelectedDetailApp] = useState<AttestationApplicationRecord | null>(null);
 
@@ -210,6 +216,7 @@ export const StudentPortalView: React.FC = () => {
 
   useEffect(() => {
     loadServiceConfig();
+    refreshDocumentCatalog();
   }, []);
 
   useEffect(() => {
@@ -551,6 +558,9 @@ export const StudentPortalView: React.FC = () => {
 
   const switchSection = (sec: PortalSection) => {
     setPortalTab(sec);
+    if (sec === 'services') {
+      setServicesDrillMode('main');
+    }
     setNotificationsOpen(false);
     setSelectedDetailApp(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1103,10 +1113,14 @@ export const StudentPortalView: React.FC = () => {
                 </div>
 
                 <div className="space-y-3">
-                  {/* First Service: Parent/Guardian Attestation Letter */}
+                  {/* First Service: Document Services */}
                   <button
                     type="button"
-                    onClick={startOrContinueAttestation}
+                    onClick={() => {
+                      setPortalTab('services');
+                      setServicesDrillMode('document-categories');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
                     className="w-full text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-4 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
@@ -1116,14 +1130,11 @@ export const StudentPortalView: React.FC = () => {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h3 className="text-sm sm:text-base font-bold text-[#111827] group-hover:text-[#2563EB]">
-                            Parent/Guardian Attestation Letter
+                            Document Services
                           </h3>
-                          <span className="px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#2563EB] text-[10px] font-bold font-mono-nums">
-                            ₦{(serviceConfig?.feeNgn ?? 5000).toLocaleString()}
-                          </span>
                         </div>
                         <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">
-                          Generate and download your verified attestation letter online.
+                          Explore affidavits, attestation letters & verified student documents.
                         </p>
                       </div>
                     </div>
@@ -1240,8 +1251,8 @@ export const StudentPortalView: React.FC = () => {
             </div>
           )}
 
-          {/* ================= 2. SERVICES CATALOG ================= */}
-          {portalTab === 'services' && (
+          {/* ================= 2. SERVICES CATALOG (MODULAR DRILL-DOWN) ================= */}
+          {portalTab === 'services' && servicesDrillMode === 'main' && (
             <div className="space-y-5">
               <div>
                 <h1 className="text-xl font-extrabold text-[#111827]">Our Services</h1>
@@ -1250,37 +1261,36 @@ export const StudentPortalView: React.FC = () => {
                 </p>
               </div>
 
-              {/* Featured Attestation */}
-              <div className="rounded-3xl bg-[#EFF6FF] border border-[#38BDF8]/40 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-4">
+              {/* Document Services Category Card Only */}
+              <button
+                type="button"
+                onClick={() => {
+                  setServicesDrillMode('document-categories');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="w-full text-left rounded-3xl bg-[#EFF6FF] hover:bg-blue-100/60 border border-[#38BDF8]/40 p-5 sm:p-6 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+              >
+                <div className="flex items-start gap-4 min-w-0">
                   <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0">
                     <FileText className="w-6 h-6" />
                   </div>
-                  <div className="space-y-1">
+                  <div className="space-y-1 min-w-0">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
-                      Document Service
+                      Service Category
                     </span>
-                    <h2 className="text-base sm:text-lg font-extrabold text-[#111827]">
-                      {serviceConfig?.title || 'Parent/Guardian Attestation Letter'}
+                    <h2 className="text-base sm:text-lg font-extrabold text-[#111827] group-hover:text-[#2563EB]">
+                      Document Services
                     </h2>
                     <p className="text-xs text-slate-600 max-w-xl">
-                      {serviceConfig?.description ||
-                        'Official formatted attestation letter for Nigerian universities, polytechnics, colleges, and scholarships.'}
+                      Explore and access the documents you need, all in one place.
                     </p>
-                    <div className="text-xs font-bold text-[#2563EB] font-mono-nums pt-1">
-                      Processing Fee: ₦{(serviceConfig?.feeNgn ?? 5000).toLocaleString()} · ~{serviceConfig?.estimatedMinutes ?? 5} mins review
-                    </div>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={startOrContinueAttestation}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold text-xs sm:text-sm whitespace-nowrap cursor-pointer"
-                >
-                  {unlockedDraft ? 'Continue Application' : 'Apply Now →'}
-                </button>
-              </div>
+                <div className="w-10 h-10 rounded-full bg-white border border-[#E5E7EB] text-[#2563EB] flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
+                  <ChevronRight className="w-5 h-5" />
+                </div>
+              </button>
 
               {/* Existing MenMex Departments */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -1309,6 +1319,190 @@ export const StudentPortalView: React.FC = () => {
                   </button>
                 ))}
               </div>
+            </div>
+          )}
+
+          {portalTab === 'services' && servicesDrillMode === 'document-categories' && (
+            <div className="space-y-5">
+              <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
+                <button
+                  type="button"
+                  onClick={() => setServicesDrillMode('main')}
+                  className="min-h-[42px] inline-flex items-center gap-2 text-sm font-semibold text-[#111827] hover:text-[#2563EB] cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Our Services</span>
+                </button>
+                <span className="text-xs font-medium text-slate-500">Categories</span>
+              </div>
+
+              <div className="rounded-3xl bg-gradient-to-br from-[#EFF6FF] to-white border border-[#E5E7EB] p-5 sm:p-6 space-y-1.5">
+                <h1 className="text-xl sm:text-2xl font-extrabold text-[#111827] tracking-tight">
+                  DOCUMENT SERVICES
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-600">
+                  Explore and access the documents you need, all in one place.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {documentCategories.map((cat) => {
+                  const catDocs = documentServices.filter(
+                    (s) => (s.categoryId || 'cat-affidavits-attestations') === cat.id
+                  );
+                  const availableCount = catDocs.filter(
+                    (s) => (s.availabilityStatus || 'available') === 'available'
+                  ).length;
+
+                  return (
+                    <button
+                      type="button"
+                      key={cat.id}
+                      onClick={() => {
+                        setPortalDocCategoryId(cat.id);
+                        setServicesDrillMode('document-list');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-5 flex flex-col justify-between gap-4 transition-colors cursor-pointer group"
+                    >
+                      <div className="flex items-start gap-3.5">
+                        <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
+                          <DocumentServiceIcon name={cat.iconName} className="w-6 h-6" />
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <h2 className="text-sm sm:text-base font-extrabold text-[#111827] group-hover:text-[#2563EB]">
+                            {cat.title}
+                          </h2>
+                          <p className="text-xs text-slate-600 leading-relaxed">
+                            {cat.description}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="pt-3 border-t border-[#E5E7EB] flex items-center justify-between text-xs font-semibold text-[#2563EB]">
+                        <span className="font-mono-nums">{availableCount} Available · {catDocs.length} Total</span>
+                        <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {portalTab === 'services' && servicesDrillMode === 'document-list' && (
+            <div className="space-y-5">
+              {(() => {
+                const activeCategory =
+                  documentCategories.find((c) => c.id === portalDocCategoryId) || documentCategories[0];
+                const docsInCat = documentServices.filter(
+                  (s) => (s.categoryId || 'cat-affidavits-attestations') === (activeCategory?.id || 'cat-affidavits-attestations')
+                );
+
+                return (
+                  <>
+                    <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
+                      <button
+                        type="button"
+                        onClick={() => setServicesDrillMode('document-categories')}
+                        className="min-h-[42px] inline-flex items-center gap-2 text-sm font-semibold text-[#111827] hover:text-[#2563EB] cursor-pointer"
+                      >
+                        <ArrowLeft className="w-4 h-4" />
+                        <span>Document Services</span>
+                      </button>
+                      <span className="text-xs font-medium text-slate-500">Documents</span>
+                    </div>
+
+                    <div className="rounded-3xl bg-gradient-to-br from-[#EFF6FF] to-white border border-[#E5E7EB] p-5 sm:p-6 flex items-start gap-4">
+                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0">
+                        <DocumentServiceIcon name={activeCategory?.iconName} className="w-6 h-6" />
+                      </div>
+                      <div className="space-y-1">
+                        <h1 className="text-lg sm:text-2xl font-extrabold text-[#111827] tracking-tight">
+                          {activeCategory?.title || 'AFFIDAVITS & ATTESTATIONS'}
+                        </h1>
+                        <p className="text-xs sm:text-sm text-slate-600">
+                          {activeCategory?.description ||
+                            'Access different affidavit and attestation services for your personal, educational and administrative needs.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      {docsInCat.map((svc) => {
+                        const status = svc.availabilityStatus || 'available';
+                        const isAvail = status === 'available' && svc.isActive;
+
+                        if (isAvail) {
+                          return (
+                            <button
+                              type="button"
+                              key={svc.id}
+                              onClick={() => {
+                                if (svc.slug === 'parent-guardian-attestation') {
+                                  startOrContinueAttestation();
+                                } else {
+                                  setPortalBanner({
+                                    type: 'info',
+                                    message: `${svc.title} is marked available. Contact support or use Consultancy if a dedicated form is not yet active.`
+                                  });
+                                }
+                              }}
+                              className="w-full text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-4 sm:p-5 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+                            >
+                              <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                                <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
+                                  <DocumentServiceIcon name={svc.iconName} className="w-6 h-6" />
+                                </div>
+                                <div className="min-w-0 space-y-1">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <h3 className="text-sm sm:text-base font-bold text-[#111827] group-hover:text-[#2563EB]">
+                                      {svc.title}
+                                    </h3>
+                                    <span className="text-[11px] font-bold uppercase text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                                      Available
+                                    </span>
+                                  </div>
+                                  <p className="text-xs text-slate-600 line-clamp-2">{svc.description}</p>
+                                  <div className="text-xs font-bold text-[#2563EB] font-mono-nums">
+                                    Fee: ₦{Number(svc.feeNgn ?? 5000).toLocaleString()} · ≈ {svc.estimatedMinutes || 5} mins
+                                  </div>
+                                </div>
+                              </div>
+                              <ChevronRight className="w-5 h-5 text-[#2563EB] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                            </button>
+                          );
+                        }
+
+                        const label = status === 'unavailable' ? 'Unavailable' : 'Coming Soon';
+                        return (
+                          <div
+                            key={svc.id}
+                            aria-disabled="true"
+                            className="w-full text-left bg-slate-50/70 rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 flex items-center justify-between gap-4 opacity-85"
+                          >
+                            <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                              <div className="w-12 h-12 rounded-2xl bg-white border border-[#E5E7EB] text-slate-400 flex items-center justify-center shrink-0">
+                                <DocumentServiceIcon name={svc.iconName} className="w-6 h-6" />
+                              </div>
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h3 className="text-sm sm:text-base font-bold text-[#111827]">{svc.title}</h3>
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 bg-white border border-[#E5E7EB] px-2 py-0.5 rounded-md">
+                                    <Clock className="w-3 h-3 text-[#2563EB]" />
+                                    <span>{label}</span>
+                                  </span>
+                                </div>
+                                <p className="text-xs text-slate-500 line-clamp-2">{svc.description}</p>
+                              </div>
+                            </div>
+                            <Lock className="w-4 h-4 text-slate-300 shrink-0" />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           )}
 

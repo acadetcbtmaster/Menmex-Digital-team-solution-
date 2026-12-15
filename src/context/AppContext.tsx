@@ -13,6 +13,7 @@ import {
   AutomationSettings,
   UserProfileRecord
 } from '../types/index.ts';
+import { AttestationServiceConfig, DocumentCategoryRecord } from '../types/attestation.ts';
 import { initialData } from '../data/initialData.ts';
 
 interface AdminUser {
@@ -27,6 +28,12 @@ interface AppContextType {
   loading: boolean;
   activeTab: string;
   setActiveTab: (tab: string) => void;
+  goBack: (fallbackTab?: string) => void;
+  documentCategories: DocumentCategoryRecord[];
+  documentServices: AttestationServiceConfig[];
+  selectedDocumentCategoryId: string;
+  setSelectedDocumentCategoryId: (id: string) => void;
+  refreshDocumentCatalog: () => Promise<void>;
   selectedArticle: EducationalArticle | null;
   setSelectedArticle: (article: EducationalArticle | null) => void;
   selectedServiceForEnquiry: string | null;
@@ -134,7 +141,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [loading, setLoading] = useState<boolean>(true);
-  const [activeTab, setActiveTab] = useState<string>('home');
+  const [activeTab, setActiveTabState] = useState<string>('home');
+  const [tabHistory, setTabHistory] = useState<string[]>([]);
+  const [documentCategories, setDocumentCategories] = useState<DocumentCategoryRecord[]>([
+    {
+      id: 'cat-affidavits-attestations',
+      slug: 'affidavits-attestations',
+      title: 'AFFIDAVITS & ATTESTATIONS',
+      description:
+        'Access different affidavit and attestation services for your personal, educational and administrative needs.',
+      iconName: 'FileCheck2',
+      sortOrder: 1,
+      isActive: true,
+      createdAt: '',
+      updatedAt: ''
+    }
+  ]);
+  const [documentServices, setDocumentServices] = useState<AttestationServiceConfig[]>([]);
+  const [selectedDocumentCategoryId, setSelectedDocumentCategoryId] = useState<string>('cat-affidavits-attestations');
   const [selectedArticle, setSelectedArticle] = useState<EducationalArticle | null>(null);
   const [selectedServiceForEnquiry, setSelectedServiceForEnquiry] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -143,6 +167,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [studentUser, setStudentUser] = useState<UserProfileRecord | null>(null);
   const [studentToken, setStudentToken] = useState<string | null>(null);
   const [pendingPaymentRef, setPendingPaymentRef] = useState<string | null>(null);
+
+  const setActiveTab = (nextTab: string) => {
+    setActiveTabState((prev) => {
+      if (prev && prev !== nextTab) {
+        setTabHistory((hist) => [...hist.slice(-10), prev]);
+      }
+      return nextTab;
+    });
+  };
+
+  const goBack = (fallbackTab = 'home') => {
+    setTabHistory((hist) => {
+      if (hist.length === 0) {
+        setActiveTabState(fallbackTab);
+        return [];
+      }
+      const previous = hist[hist.length - 1];
+      setActiveTabState(previous);
+      return hist.slice(0, -1);
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const refreshDocumentCatalog = async () => {
+    try {
+      const res = await fetch('/api/document-services/catalog');
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success) {
+          if (Array.isArray(json.categories)) setDocumentCategories(json.categories);
+          if (Array.isArray(json.services)) setDocumentServices(json.services);
+        }
+      }
+    } catch {
+      // keep existing catalog on network hiccup
+    }
+  };
 
   const authFetch = async (
     url: string,
@@ -253,6 +314,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     refreshData().then(() => {
       incrementWebsiteViews();
     });
+    refreshDocumentCatalog();
     refreshStudentProfile();
   }, []);
 
@@ -742,6 +804,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         loading,
         activeTab,
         setActiveTab,
+        goBack,
+        documentCategories,
+        documentServices,
+        selectedDocumentCategoryId,
+        setSelectedDocumentCategoryId,
+        refreshDocumentCatalog,
         selectedArticle,
         setSelectedArticle,
         selectedServiceForEnquiry,

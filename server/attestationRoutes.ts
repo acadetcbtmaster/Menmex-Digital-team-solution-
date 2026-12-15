@@ -15,6 +15,7 @@ import {
 import { generateAttestationPdfBuffer } from './pdfGenerator.ts';
 import {
   AttestationApplicationRecord,
+  DocumentAvailabilityStatus,
   RelationshipType,
   ValidationCheckItem,
   ValidationReport
@@ -190,6 +191,31 @@ export function registerAttestationRoutes(
       });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err.message || 'Unable to load service configuration.' });
+    }
+  });
+
+  app.get('/api/document-services/catalog', async (_req, res) => {
+    try {
+      const [categories, services] = await Promise.all([
+        repo.listDocumentCategories(false),
+        repo.listDocumentServices(false)
+      ]);
+      const paystackConfigured = Boolean(
+        process.env.PAYSTACK_SECRET_KEY && process.env.PAYSTACK_SECRET_KEY.trim().length > 8
+      );
+      res.json({
+        success: true,
+        categories,
+        services,
+        gateway: {
+          provider: 'paystack',
+          name: 'Paystack (Nigeria)',
+          configured: paystackConfigured,
+          publicKey: process.env.PAYSTACK_PUBLIC_KEY || ''
+        }
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Unable to load document catalog.' });
     }
   });
 
@@ -1093,6 +1119,188 @@ export function registerAttestationRoutes(
       res.json({ success: true, users: users.map(stripSensitiveUser) });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err.message || 'Failed to load registered users.' });
+    }
+  });
+
+  // ==================== ADMIN DOCUMENT CATEGORIES & SERVICES CATALOG ====================
+
+  app.get('/api/admin/document-services/catalog', requireAdmin, async (_req, res) => {
+    try {
+      const [categories, services] = await Promise.all([
+        repo.listDocumentCategories(true),
+        repo.listDocumentServices(true)
+      ]);
+      res.json({ success: true, categories, services });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to load document catalog.' });
+    }
+  });
+
+  app.post('/api/admin/document-categories', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const title = sanitizeText(req.body?.title, 120);
+      const description = sanitizeText(req.body?.description, 500);
+      const iconName = sanitizeText(req.body?.iconName, 40) || 'FileCheck2';
+      const sortOrder = Number(req.body?.sortOrder ?? 10);
+
+      if (!title || title.length < 2) {
+        return res.status(400).json({ success: false, message: 'Category title is required.' });
+      }
+      if (!description) {
+        return res.status(400).json({ success: false, message: 'Category description is required.' });
+      }
+
+      const baseSlug = title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)+/g, '');
+      const slug = `${baseSlug || 'category'}-${crypto.randomBytes(2).toString('hex')}`;
+      const now = new Date().toISOString();
+
+      const created = await repo.createDocumentCategory({
+        id: `cat-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+        slug,
+        title,
+        description,
+        iconName,
+        sortOrder: isNaN(sortOrder) ? 10 : Math.max(1, Math.round(sortOrder)),
+        isActive: req.body?.isActive !== false,
+        createdAt: now,
+        updatedAt: now
+      });
+
+      res.status(201).json({ success: true, category: created, message: 'Document category created.' });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to create document category.' });
+    }
+  });
+
+  app.put('/api/admin/document-categories/:id', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const updates: Record<string, unknown> = {};
+      if (typeof req.body?.title === 'string' && sanitizeText(req.body.title, 120)) {
+        updates.title = sanitizeText(req.body.title, 120);
+      }
+      if (typeof req.body?.description === 'string') {
+        updates.description = sanitizeText(req.body.description, 500);
+      }
+      if (typeof req.body?.iconName === 'string' && sanitizeText(req.body.iconName, 40)) {
+        updates.iconName = sanitizeText(req.body.iconName, 40);
+      }
+      if (req.body?.sortOrder !== undefined && !isNaN(Number(req.body.sortOrder))) {
+        updates.sortOrder = Math.max(1, Math.round(Number(req.body.sortOrder)));
+      }
+      if (typeof req.body?.isActive === 'boolean') {
+        updates.isActive = req.body.isActive;
+      }
+
+      const updated = await repo.updateDocumentCategory(req.params.id, updates as any);
+      if (!updated) {
+        return res.status(404).json({ success: false, message: 'Document category not found.' });
+      }
+      res.json({ success: true, category: updated, message: 'Document category updated.' });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to update document category.' });
+    }
+  });
+
+  app.post('/api/admin/document-services', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const title = sanitizeText(req.body?.title, 140);
+      const description = sanitizeText(req.body?.description, 800);
+      const categoryId = sanitizeText(req.body?.categoryId, 80) || 'cat-affidavits-attestations';
+      const iconName = sanitizeText(req.body?.iconName, 40) || 'FileText';
+      const rawAvail = sanitizeText(req.body?.availabilityStatus, 30);
+      const availabilityStatus: DocumentAvailabilityStatus =
+        rawAvail === 'available' || rawAvail === 'coming_soon' || rawAvail === 'unavailable'
+          ? rawAvail
+          : 'coming_soon';
+      const feeNgn = Math.max(0, Math.round(Number(req.body?.feeNgn ?? 0) || 0));
+      const estimatedMinutes = Math.max(1, Math.round(Number(req.body?.estimatedMinutes ?? 5) || 5));
+      const sortOrder = Math.max(1, Math.round(Number(req.body?.sortOrder ?? 10) || 10));
+
+      if (!title || title.length < 2) {
+        return res.status(400).json({ success: false, message: 'Document service name is required.' });
+      }
+      if (!description) {
+        return res.status(400).json({ success: false, message: 'Short description is required.' });
+      }
+
+      const baseSlug = title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)+/g, '');
+      const slug = `${baseSlug || 'document'}-${crypto.randomBytes(2).toString('hex')}`;
+      const now = new Date().toISOString();
+
+      const created = await repo.createDocumentService({
+        id: `svc-doc-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+        slug,
+        categoryId,
+        title,
+        description,
+        requirements: Array.isArray(req.body?.requirements) ? req.body.requirements : [],
+        processingInfo: sanitizeText(req.body?.processingInfo, 800) || 'Configured by MenMex Administrator.',
+        estimatedMinutes,
+        feeNgn,
+        currency: 'NGN',
+        iconName,
+        availabilityStatus,
+        sortOrder,
+        isActive: req.body?.isActive !== false,
+        updatedAt: now
+      });
+
+      res.status(201).json({ success: true, service: created, message: 'Document service added.' });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to create document service.' });
+    }
+  });
+
+  app.put('/api/admin/document-services/:id', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const updates: Record<string, unknown> = {};
+      if (typeof req.body?.title === 'string' && sanitizeText(req.body.title, 140)) {
+        updates.title = sanitizeText(req.body.title, 140);
+      }
+      if (typeof req.body?.categoryId === 'string' && sanitizeText(req.body.categoryId, 80)) {
+        updates.categoryId = sanitizeText(req.body.categoryId, 80);
+      }
+      if (typeof req.body?.description === 'string') {
+        updates.description = sanitizeText(req.body.description, 800);
+      }
+      if (typeof req.body?.processingInfo === 'string') {
+        updates.processingInfo = sanitizeText(req.body.processingInfo, 800);
+      }
+      if (typeof req.body?.iconName === 'string' && sanitizeText(req.body.iconName, 40)) {
+        updates.iconName = sanitizeText(req.body.iconName, 40);
+      }
+      if (req.body?.feeNgn !== undefined && !isNaN(Number(req.body.feeNgn))) {
+        updates.feeNgn = Math.max(0, Math.round(Number(req.body.feeNgn)));
+      }
+      if (req.body?.estimatedMinutes !== undefined && !isNaN(Number(req.body.estimatedMinutes))) {
+        updates.estimatedMinutes = Math.max(1, Math.round(Number(req.body.estimatedMinutes)));
+      }
+      if (req.body?.sortOrder !== undefined && !isNaN(Number(req.body.sortOrder))) {
+        updates.sortOrder = Math.max(1, Math.round(Number(req.body.sortOrder)));
+      }
+      if (typeof req.body?.availabilityStatus === 'string') {
+        const av = req.body.availabilityStatus;
+        if (av === 'available' || av === 'coming_soon' || av === 'unavailable') {
+          updates.availabilityStatus = av;
+        }
+      }
+      if (typeof req.body?.isActive === 'boolean') {
+        updates.isActive = req.body.isActive;
+      }
+
+      const updated = await repo.updateDocumentService(req.params.id, updates as any);
+      if (!updated) {
+        return res.status(404).json({ success: false, message: 'Document service not found.' });
+      }
+      res.json({ success: true, service: updated, message: 'Document service updated.' });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to update document service.' });
     }
   });
 }

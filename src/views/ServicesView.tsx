@@ -58,47 +58,37 @@ export const ServicesView: React.FC = () => {
         </div>
       </section>
 
-      {/* Featured Online Service: Parent/Guardian Attestation Letter */}
+      {/* Document Services Category Card */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-white rounded-3xl border border-sky-200 p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('document-services');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          className="w-full text-left bg-white hover:bg-[#EFF6FF]/50 rounded-3xl border border-[#E5E7EB] hover:border-[#38BDF8] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 transition-colors cursor-pointer group"
+        >
           <div className="flex items-start gap-4 max-w-2xl">
-            <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] border border-sky-200 flex items-center justify-center text-[#2563EB] shrink-0">
-              <FileText className="w-6 h-6" />
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] flex items-center justify-center text-white shrink-0">
+              <FileText className="w-7 h-7" />
             </div>
             <div className="space-y-1.5">
               <span className="text-xs font-bold text-[#2563EB] uppercase tracking-wider block">
-                Featured Student Document Service
+                Service Category
               </span>
-              <h2 className="text-xl sm:text-2xl font-extrabold text-[#111827]">
-                Parent/Guardian Attestation Letter
+              <h2 className="text-xl sm:text-2xl font-extrabold text-[#111827] group-hover:text-[#2563EB] transition-colors">
+                Document Services
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Apply online, complete verified payment, submit your institution and parent/guardian details, and download your official A4 PDF letter once approved.
+                Explore and access official affidavits, attestation letters, and verified student document categories in one place.
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <button
-              onClick={() => {
-                setActiveTab('attestation');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="px-5 py-2.5 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] hover:opacity-95 text-white font-semibold text-xs sm:text-sm rounded-xl transition-opacity flex items-center gap-2 cursor-pointer"
-            >
-              <span>View Requirements & Apply</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => {
-                setActiveTab('student-portal');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="px-5 py-2.5 bg-[#EFF6FF] hover:bg-sky-100 text-[#2563EB] border border-sky-200 font-semibold text-xs sm:text-sm rounded-xl transition-colors cursor-pointer"
-            >
-              Student Dashboard
-            </button>
+          <div className="inline-flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-semibold text-xs sm:text-sm rounded-xl shrink-0 self-start sm:self-center">
+            <span>Open Document Services</span>
+            <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
           </div>
-        </div>
+        </button>
       </section>
 
       {/* Services List Grid */}

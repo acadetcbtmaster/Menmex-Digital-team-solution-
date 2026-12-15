@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 
 export const AttestationServiceView: React.FC = () => {
-  const { setActiveTab, studentUser } = useApp();
+  const { setActiveTab, goBack, studentUser } = useApp();
   const [service, setService] = useState<AttestationServiceConfig | null>(null);
   const [gatewayConfigured, setGatewayConfigured] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(true);
@@ -47,11 +47,11 @@ export const AttestationServiceView: React.FC = () => {
         <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
           <button
             type="button"
-            onClick={() => setActiveTab('home')}
-            className="min-h-[40px] inline-flex items-center gap-2 text-sm font-semibold text-[#111827] hover:text-[#2563EB] cursor-pointer"
+            onClick={() => goBack('document-category')}
+            className="min-h-[44px] inline-flex items-center gap-2 text-sm font-semibold text-[#111827] hover:text-[#2563EB] cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Parent Attestation</span>
+            <span>Affidavits & Attestations</span>
           </button>
           <span className="text-xs font-medium text-slate-500">Document Service</span>
         </div>

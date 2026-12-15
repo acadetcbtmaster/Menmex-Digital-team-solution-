@@ -30,9 +30,24 @@ export interface UserProfileRecord {
   updatedAt: string;
 }
 
+export type DocumentAvailabilityStatus = 'available' | 'coming_soon' | 'unavailable';
+
+export interface DocumentCategoryRecord {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  iconName: string;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AttestationServiceConfig {
   id: string;
   slug: string;
+  categoryId?: string;
   title: string;
   description: string;
   requirements: string[];
@@ -40,6 +55,9 @@ export interface AttestationServiceConfig {
   estimatedMinutes: number;
   feeNgn: number;
   currency: string;
+  iconName?: string;
+  availabilityStatus?: DocumentAvailabilityStatus;
+  sortOrder?: number;
   isActive: boolean;
   updatedAt: string;
 }

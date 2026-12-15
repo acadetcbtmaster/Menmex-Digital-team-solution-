@@ -7,6 +7,7 @@ import {
   AttestationTemplateRecord,
   ApplicationAuditLogRecord,
   ApplicationReviewRecord,
+  DocumentCategoryRecord,
   GeneratedDocumentRecord,
   GeneratedDocumentSummary,
   ServicePaymentRecord,
@@ -15,6 +16,7 @@ import {
 
 interface LocalAttestationStore {
   userProfiles: UserProfileRecord[];
+  documentCategories: DocumentCategoryRecord[];
   services: AttestationServiceConfig[];
   servicePayments: ServicePaymentRecord[];
   applications: AttestationApplicationRecord[];
@@ -24,10 +26,26 @@ interface LocalAttestationStore {
   auditLogs: ApplicationAuditLogRecord[];
 }
 
+const DEFAULT_CATEGORIES: DocumentCategoryRecord[] = [
+  {
+    id: 'cat-affidavits-attestations',
+    slug: 'affidavits-attestations',
+    title: 'AFFIDAVITS & ATTESTATIONS',
+    description:
+      'Access different affidavit and attestation services for your personal, educational and administrative needs.',
+    iconName: 'FileCheck2',
+    sortOrder: 1,
+    isActive: true,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  }
+];
+
 const DEFAULT_SERVICE: AttestationServiceConfig = {
   id: 'svc-attestation-01',
   slug: 'parent-guardian-attestation',
-  title: 'PARENT/GUARDIAN ATTESTATION LETTER',
+  categoryId: 'cat-affidavits-attestations',
+  title: 'Parent/Guardian Attestation Letter',
   description:
     'Official, professionally formatted Parent/Guardian Attestation Letter for university, polytechnic, college of education, scholarship, and institutional documentation across Nigeria and abroad.',
   requirements: [
@@ -42,9 +60,88 @@ const DEFAULT_SERVICE: AttestationServiceConfig = {
   estimatedMinutes: 5,
   feeNgn: 5000,
   currency: 'NGN',
+  iconName: 'FileText',
+  availabilityStatus: 'available',
+  sortOrder: 1,
   isActive: true,
   updatedAt: new Date().toISOString()
 };
+
+const DEFAULT_DOCUMENT_SERVICES: AttestationServiceConfig[] = [
+  DEFAULT_SERVICE,
+  {
+    id: 'svc-doc-age-02',
+    slug: 'declaration-of-age-affidavit',
+    categoryId: 'cat-affidavits-attestations',
+    title: 'Declaration of Age Affidavit',
+    description:
+      'Sworn statutory declaration of date and place of birth for academic admission, NYSC, and official clearance.',
+    requirements: [],
+    processingInfo: 'This document service is currently being configured by MenMex administrators.',
+    estimatedMinutes: 10,
+    feeNgn: 0,
+    currency: 'NGN',
+    iconName: 'CalendarCheck',
+    availabilityStatus: 'coming_soon',
+    sortOrder: 2,
+    isActive: true,
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'svc-doc-name-03',
+    slug: 'change-of-name-affidavit',
+    categoryId: 'cat-affidavits-attestations',
+    title: 'Change of Name Affidavit',
+    description:
+      'Official affidavit supporting formal name correction, rearrangement, or update across institutional records.',
+    requirements: [],
+    processingInfo: 'This document service is currently being configured by MenMex administrators.',
+    estimatedMinutes: 10,
+    feeNgn: 0,
+    currency: 'NGN',
+    iconName: 'BadgeCheck',
+    availabilityStatus: 'coming_soon',
+    sortOrder: 3,
+    isActive: true,
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'svc-doc-rel-04',
+    slug: 'proof-of-relationship-attestation',
+    categoryId: 'cat-affidavits-attestations',
+    title: 'Proof of Relationship Attestation',
+    description:
+      'Formal attestation confirming family, next-of-kin, or sponsorship relationship for scholarships and administrative checks.',
+    requirements: [],
+    processingInfo: 'This document service is currently being configured by MenMex administrators.',
+    estimatedMinutes: 10,
+    feeNgn: 0,
+    currency: 'NGN',
+    iconName: 'Users',
+    availabilityStatus: 'coming_soon',
+    sortOrder: 4,
+    isActive: true,
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'svc-doc-other-05',
+    slug: 'other-attestation-letters',
+    categoryId: 'cat-affidavits-attestations',
+    title: 'Other Attestation Letters',
+    description:
+      'Custom institutional, sponsorship, or personal attestation letters processed upon administrative configuration.',
+    requirements: [],
+    processingInfo: 'This document service is currently being configured by MenMex administrators.',
+    estimatedMinutes: 15,
+    feeNgn: 0,
+    currency: 'NGN',
+    iconName: 'Files',
+    availabilityStatus: 'coming_soon',
+    sortOrder: 5,
+    isActive: true,
+    updatedAt: new Date().toISOString()
+  }
+];
 
 const DEFAULT_TEMPLATE: AttestationTemplateRecord = {
   id: 'tpl-attestation-v1',
@@ -64,16 +161,37 @@ const DEFAULT_TEMPLATE: AttestationTemplateRecord = {
 
 const LOCAL_FILE = path.resolve(process.cwd(), 'data', 'attestation_db.json');
 
+function mergeServicesWithDefaults(existingServices: AttestationServiceConfig[]): AttestationServiceConfig[] {
+  const normalized: AttestationServiceConfig[] = existingServices.map((svc) => ({
+    ...svc,
+    categoryId: svc.categoryId || 'cat-affidavits-attestations',
+    iconName: svc.iconName || 'FileText',
+    availabilityStatus: svc.availabilityStatus || 'available',
+    sortOrder: typeof svc.sortOrder === 'number' ? svc.sortOrder : 1
+  }));
+  const existingSlugs = new Set(normalized.map((s) => s.slug));
+  for (const defSvc of DEFAULT_DOCUMENT_SERVICES) {
+    if (!existingSlugs.has(defSvc.slug)) {
+      normalized.push(defSvc);
+    }
+  }
+  return normalized.sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
+}
+
 function readLocalFile(): LocalAttestationStore {
   try {
     if (fs.existsSync(LOCAL_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(LOCAL_FILE, 'utf-8'));
+      const existingServices = Array.isArray(parsed.services) && parsed.services.length > 0
+        ? parsed.services
+        : [...DEFAULT_DOCUMENT_SERVICES];
       return {
         userProfiles: Array.isArray(parsed.userProfiles) ? parsed.userProfiles : [],
-        services:
-          Array.isArray(parsed.services) && parsed.services.length > 0
-            ? parsed.services
-            : [DEFAULT_SERVICE],
+        documentCategories:
+          Array.isArray(parsed.documentCategories) && parsed.documentCategories.length > 0
+            ? parsed.documentCategories
+            : [...DEFAULT_CATEGORIES],
+        services: mergeServicesWithDefaults(existingServices),
         servicePayments: Array.isArray(parsed.servicePayments) ? parsed.servicePayments : [],
         applications: Array.isArray(parsed.applications) ? parsed.applications : [],
         templates:
@@ -90,7 +208,8 @@ function readLocalFile(): LocalAttestationStore {
   }
   return {
     userProfiles: [],
-    services: [DEFAULT_SERVICE],
+    documentCategories: [...DEFAULT_CATEGORIES],
+    services: [...DEFAULT_DOCUMENT_SERVICES],
     servicePayments: [],
     applications: [],
     templates: [DEFAULT_TEMPLATE],
@@ -144,23 +263,51 @@ export class AttestationRepository {
       const sql = fs.readFileSync(migrationPath, 'utf-8');
       await this.pgPool.query(sql);
 
-      // Non-destructive seed for default service
+      // Non-destructive seed for default document categories
+      for (const cat of DEFAULT_CATEGORIES) {
+        await this.pgPool.query(
+          `INSERT INTO document_categories (id, slug, title, description, icon_name, sort_order, is_active, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+           ON CONFLICT (slug) DO NOTHING`,
+          [cat.id, cat.slug, cat.title, cat.description, cat.iconName, cat.sortOrder, cat.isActive]
+        );
+      }
+
+      // Non-destructive seed for document services
+      for (const svc of DEFAULT_DOCUMENT_SERVICES) {
+        await this.pgPool.query(
+          `INSERT INTO services (
+            id, slug, category_id, title, description, requirements, processing_info,
+            estimated_minutes, fee_ngn, currency, icon_name, availability_status, sort_order, is_active, updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13, $14, CURRENT_TIMESTAMP)
+          ON CONFLICT (slug) DO NOTHING`,
+          [
+            svc.id,
+            svc.slug,
+            svc.categoryId || 'cat-affidavits-attestations',
+            svc.title,
+            svc.description,
+            JSON.stringify(svc.requirements),
+            svc.processingInfo,
+            svc.estimatedMinutes,
+            svc.feeNgn,
+            svc.currency,
+            svc.iconName || 'FileText',
+            svc.availabilityStatus || 'available',
+            svc.sortOrder ?? 1,
+            svc.isActive
+          ]
+        );
+      }
+
+      // Ensure legacy parent-guardian-attestation row has category & availability populated cleanly
       await this.pgPool.query(
-        `INSERT INTO services (id, slug, title, description, requirements, processing_info, estimated_minutes, fee_ngn, currency, is_active, updated_at)
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, CURRENT_TIMESTAMP)
-         ON CONFLICT (slug) DO NOTHING`,
-        [
-          DEFAULT_SERVICE.id,
-          DEFAULT_SERVICE.slug,
-          DEFAULT_SERVICE.title,
-          DEFAULT_SERVICE.description,
-          JSON.stringify(DEFAULT_SERVICE.requirements),
-          DEFAULT_SERVICE.processingInfo,
-          DEFAULT_SERVICE.estimatedMinutes,
-          DEFAULT_SERVICE.feeNgn,
-          DEFAULT_SERVICE.currency,
-          DEFAULT_SERVICE.isActive
-        ]
+        `UPDATE services
+         SET category_id = COALESCE(category_id, 'cat-affidavits-attestations'),
+             availability_status = COALESCE(availability_status, 'available'),
+             icon_name = COALESCE(icon_name, 'FileText'),
+             sort_order = COALESCE(sort_order, 1)
+         WHERE slug = 'parent-guardian-attestation'`
       );
 
       // Non-destructive seed for default template
@@ -306,7 +453,210 @@ export class AttestationRepository {
     return [...this.localStore.userProfiles].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
-  // ==================== SERVICE CONFIG ====================
+  // ==================== DOCUMENT CATEGORIES & SERVICES CATALOG ====================
+
+  public async listDocumentCategories(includeInactive = false): Promise<DocumentCategoryRecord[]> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        includeInactive
+          ? 'SELECT * FROM document_categories ORDER BY sort_order ASC, created_at ASC'
+          : 'SELECT * FROM document_categories WHERE is_active = TRUE ORDER BY sort_order ASC, created_at ASC'
+      );
+      return res.rows.map(r => this.mapCategory(r));
+    }
+    return [...this.localStore.documentCategories]
+      .filter(c => includeInactive || c.isActive)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+
+  public async createDocumentCategory(cat: DocumentCategoryRecord): Promise<DocumentCategoryRecord> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `INSERT INTO document_categories (id, slug, title, description, icon_name, sort_order, is_active, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         RETURNING *`,
+        [
+          cat.id,
+          cat.slug,
+          cat.title,
+          cat.description,
+          cat.iconName,
+          cat.sortOrder,
+          cat.isActive,
+          cat.createdAt,
+          cat.updatedAt
+        ]
+      );
+      return this.mapCategory(res.rows[0]);
+    }
+    this.localStore.documentCategories.push(cat);
+    writeLocalFile(this.localStore);
+    return cat;
+  }
+
+  public async updateDocumentCategory(
+    id: string,
+    updates: Partial<Pick<DocumentCategoryRecord, 'title' | 'description' | 'iconName' | 'sortOrder' | 'isActive'>>
+  ): Promise<DocumentCategoryRecord | null> {
+    const now = new Date().toISOString();
+    if (this.pgPool) {
+      const existingRes = await this.pgPool.query('SELECT * FROM document_categories WHERE id = $1 LIMIT 1', [id]);
+      if (!existingRes.rows[0]) return null;
+      const existing = this.mapCategory(existingRes.rows[0]);
+      const res = await this.pgPool.query(
+        `UPDATE document_categories SET
+          title = $2,
+          description = $3,
+          icon_name = $4,
+          sort_order = $5,
+          is_active = $6,
+          updated_at = $7
+         WHERE id = $1
+         RETURNING *`,
+        [
+          id,
+          updates.title ?? existing.title,
+          updates.description ?? existing.description,
+          updates.iconName ?? existing.iconName,
+          updates.sortOrder !== undefined ? updates.sortOrder : existing.sortOrder,
+          updates.isActive !== undefined ? updates.isActive : existing.isActive,
+          now
+        ]
+      );
+      return res.rows[0] ? this.mapCategory(res.rows[0]) : null;
+    }
+    const idx = this.localStore.documentCategories.findIndex(c => c.id === id);
+    if (idx === -1) return null;
+    this.localStore.documentCategories[idx] = {
+      ...this.localStore.documentCategories[idx],
+      ...updates,
+      updatedAt: now
+    };
+    writeLocalFile(this.localStore);
+    return this.localStore.documentCategories[idx];
+  }
+
+  public async listDocumentServices(includeInactive = false): Promise<AttestationServiceConfig[]> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        includeInactive
+          ? 'SELECT * FROM services ORDER BY sort_order ASC, title ASC'
+          : 'SELECT * FROM services WHERE is_active = TRUE ORDER BY sort_order ASC, title ASC'
+      );
+      return res.rows.map(r => this.mapService(r));
+    }
+    return [...this.localStore.services]
+      .filter(s => includeInactive || s.isActive)
+      .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
+  }
+
+  public async createDocumentService(service: AttestationServiceConfig): Promise<AttestationServiceConfig> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `INSERT INTO services (
+          id, slug, category_id, title, description, requirements, processing_info,
+          estimated_minutes, fee_ngn, currency, icon_name, availability_status, sort_order, is_active, updated_at
+        ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+        RETURNING *`,
+        [
+          service.id,
+          service.slug,
+          service.categoryId || 'cat-affidavits-attestations',
+          service.title,
+          service.description,
+          JSON.stringify(service.requirements || []),
+          service.processingInfo || '',
+          service.estimatedMinutes || 5,
+          service.feeNgn || 0,
+          service.currency || 'NGN',
+          service.iconName || 'FileText',
+          service.availabilityStatus || 'coming_soon',
+          service.sortOrder ?? 10,
+          service.isActive,
+          service.updatedAt
+        ]
+      );
+      return this.mapService(res.rows[0]);
+    }
+    this.localStore.services.push(service);
+    writeLocalFile(this.localStore);
+    return service;
+  }
+
+  public async updateDocumentService(
+    id: string,
+    updates: Partial<
+      Pick<
+        AttestationServiceConfig,
+        | 'categoryId'
+        | 'title'
+        | 'description'
+        | 'requirements'
+        | 'processingInfo'
+        | 'estimatedMinutes'
+        | 'feeNgn'
+        | 'iconName'
+        | 'availabilityStatus'
+        | 'sortOrder'
+        | 'isActive'
+      >
+    >
+  ): Promise<AttestationServiceConfig | null> {
+    const now = new Date().toISOString();
+    if (this.pgPool) {
+      const existingRes = await this.pgPool.query('SELECT * FROM services WHERE id = $1 LIMIT 1', [id]);
+      if (!existingRes.rows[0]) return null;
+      const existing = this.mapService(existingRes.rows[0]);
+      const next: AttestationServiceConfig = {
+        ...existing,
+        ...updates,
+        updatedAt: now
+      };
+      const res = await this.pgPool.query(
+        `UPDATE services SET
+          category_id = $2,
+          title = $3,
+          description = $4,
+          requirements = $5::jsonb,
+          processing_info = $6,
+          estimated_minutes = $7,
+          fee_ngn = $8,
+          icon_name = $9,
+          availability_status = $10,
+          sort_order = $11,
+          is_active = $12,
+          updated_at = $13
+         WHERE id = $1
+         RETURNING *`,
+        [
+          id,
+          next.categoryId || 'cat-affidavits-attestations',
+          next.title,
+          next.description,
+          JSON.stringify(next.requirements || []),
+          next.processingInfo,
+          next.estimatedMinutes,
+          next.feeNgn,
+          next.iconName || 'FileText',
+          next.availabilityStatus || 'available',
+          next.sortOrder ?? 1,
+          next.isActive,
+          now
+        ]
+      );
+      return res.rows[0] ? this.mapService(res.rows[0]) : null;
+    }
+
+    const idx = this.localStore.services.findIndex(s => s.id === id);
+    if (idx === -1) return null;
+    this.localStore.services[idx] = {
+      ...this.localStore.services[idx],
+      ...updates,
+      updatedAt: now
+    };
+    writeLocalFile(this.localStore);
+    return this.localStore.services[idx];
+  }
 
   public async getAttestationService(): Promise<AttestationServiceConfig> {
     if (this.pgPool) {
@@ -993,17 +1343,35 @@ export class AttestationRepository {
     };
   }
 
-  private mapService(row: any): AttestationServiceConfig {
+  private mapCategory(row: any): DocumentCategoryRecord {
     return {
       id: row.id,
       slug: row.slug,
       title: row.title,
       description: row.description,
+      iconName: row.icon_name || 'FileCheck2',
+      sortOrder: Number(row.sort_order ?? 1),
+      isActive: Boolean(row.is_active),
+      createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
+      updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : new Date().toISOString()
+    };
+  }
+
+  private mapService(row: any): AttestationServiceConfig {
+    return {
+      id: row.id,
+      slug: row.slug,
+      categoryId: row.category_id || 'cat-affidavits-attestations',
+      title: row.title,
+      description: row.description,
       requirements: Array.isArray(row.requirements) ? row.requirements : [],
       processingInfo: row.processing_info,
       estimatedMinutes: Number(row.estimated_minutes || 5),
-      feeNgn: Number(row.fee_ngn || 5000),
+      feeNgn: Number(row.fee_ngn ?? 5000),
       currency: row.currency || 'NGN',
+      iconName: row.icon_name || 'FileText',
+      availabilityStatus: row.availability_status || 'available',
+      sortOrder: Number(row.sort_order ?? 1),
       isActive: Boolean(row.is_active),
       updatedAt: new Date(row.updated_at).toISOString()
     };

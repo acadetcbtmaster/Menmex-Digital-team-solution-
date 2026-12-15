@@ -9,7 +9,7 @@ export const Header: React.FC = () => {
   const navLinks = [
     { id: 'home', label: 'Home' },
     { id: 'services', label: 'Services' },
-    { id: 'attestation', label: 'Attestation' },
+    { id: 'document-services', label: 'Documents' },
     { id: 'education', label: 'Education' },
     { id: 'contact', label: 'Contact' }
   ];
@@ -17,7 +17,7 @@ export const Header: React.FC = () => {
   const allDrawerLinks = [
     { id: 'home', label: 'Home' },
     { id: 'services', label: 'Our Services' },
-    { id: 'attestation', label: 'Parent/Guardian Attestation' },
+    { id: 'document-services', label: 'Document Services' },
     { id: 'education', label: 'Educational Updates' },
     { id: 'projects', label: 'Projects' },
     { id: 'resources', label: 'Resources' },

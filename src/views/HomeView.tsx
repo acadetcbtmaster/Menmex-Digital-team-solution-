@@ -47,11 +47,11 @@ export const HomeView: React.FC = () => {
     {
       id: 'document-services',
       title: 'Document Services',
-      shortTag: 'Parent/Guardian Attestation',
-      description: 'Generate your verified Parent/Guardian Attestation Letter online.',
+      shortTag: 'Explore Documents',
+      description: 'Access affidavits, attestations, and verified student document categories.',
       icon: FileText,
       featured: true,
-      onClick: () => handleServiceCardClick('attestation')
+      onClick: () => handleServiceCardClick('document-services')
     },
     {
       id: 'admission-support',
