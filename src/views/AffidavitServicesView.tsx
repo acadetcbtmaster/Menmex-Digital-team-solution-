@@ -1527,11 +1527,11 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
           <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
             <button
               type="button"
-              onClick={() => goBack('document-services')}
+              onClick={() => goBack('document-category')}
               className="min-h-[44px] inline-flex items-center gap-2 text-sm font-semibold text-[#111827] hover:text-[#2563EB] cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Document Services</span>
+              <span>Affidavits &amp; Attestations</span>
             </button>
             <span className="text-xs font-mono-nums font-semibold text-[#2563EB]">
               {services.length} Affidavit Types

@@ -7,7 +7,7 @@ import {
   ServicePaymentRecord,
   ValidationReport
 } from '../types/attestation.ts';
-import type { AffidavitApplicationRecord, AffidavitPaymentRecord } from '../types/affidavit.ts';
+import type { AffidavitApplicationRecord, AffidavitPaymentRecord, AffidavitServiceRecord } from '../types/affidavit.ts';
 import { AttestationDocumentPreview } from '../components/AttestationDocumentPreview.tsx';
 import { DocumentServiceIcon } from '../components/DocumentServiceIcon.tsx';
 import { AffidavitServicesView } from './AffidavitServicesView.tsx';
@@ -38,6 +38,7 @@ import {
   GraduationCap,
   BookOpen,
   ExternalLink,
+  Search,
   X,
   Eye
 } from 'lucide-react';
@@ -123,6 +124,7 @@ export const StudentPortalView: React.FC = () => {
     refreshDocumentCatalog,
     postLoginTab,
     setPostLoginTab,
+    setSelectedAffidavitIdOrSlug,
     setEditingAffidavitAppId
   } = useApp();
 
@@ -154,6 +156,9 @@ export const StudentPortalView: React.FC = () => {
   // Student Data
   const [applications, setApplications] = useState<AttestationApplicationRecord[]>([]);
   const [affidavitApps, setAffidavitApps] = useState<AffidavitApplicationRecord[]>([]);
+  const [affidavitServicesList, setAffidavitServicesList] = useState<AffidavitServiceRecord[]>([]);
+  const [portalAffidavitSearch, setPortalAffidavitSearch] = useState('');
+  const [portalAffidavitGroup, setPortalAffidavitGroup] = useState('All');
   const [affidavitPayments, setAffidavitPayments] = useState<AffidavitPaymentRecord[]>([]);
   const [selectedAffidavitDetail, setSelectedAffidavitDetail] = useState<AffidavitApplicationRecord | null>(null);
   const [payments, setPayments] = useState<ServicePaymentRecord[]>([]);
@@ -231,6 +236,14 @@ export const StudentPortalView: React.FC = () => {
   useEffect(() => {
     loadServiceConfig();
     refreshDocumentCatalog();
+    fetch('/api/affidavits/services')
+      .then((res) => res.json())
+      .then((json) => {
+        if (json.success && Array.isArray(json.services)) {
+          setAffidavitServicesList(json.services);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -1393,46 +1406,17 @@ export const StudentPortalView: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {/* AFFIDAVIT SERVICES (37 Affidavit Types) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPortalTab('affidavit-services');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="text-left bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] rounded-2xl border-2 border-[#38BDF8] hover:border-[#2563EB] p-5 flex flex-col justify-between gap-4 shadow-sm transition-all cursor-pointer group"
-                >
-                  <div className="flex items-start gap-3.5">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-xs">
-                      <DocumentServiceIcon name="Scale" className="w-6 h-6" />
-                    </div>
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8]">
-                          AFFIDAVIT SERVICES
-                        </h2>
-                        <span className="text-[10px] font-bold uppercase text-emerald-700 bg-white border border-emerald-300 px-2 py-0.5 rounded-md">
-                          37 Types
-                        </span>
-                      </div>
-                      <p className="text-xs font-semibold text-[#1E293B] leading-relaxed">
-                        Browse all 37 affidavit types with searchable selection, payment protection, and saved profile reuse.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="pt-3 border-t border-sky-300/70 flex items-center justify-between text-xs font-extrabold text-[#1D4ED8]">
-                    <span className="font-mono-nums">37 Affidavit Types Available</span>
-                    <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                  </div>
-                </button>
-
                 {documentCategories.map((cat) => {
                   const catDocs = documentServices.filter(
                     (s) => (s.categoryId || 'cat-affidavits-attestations') === cat.id
                   );
-                  const availableCount = catDocs.filter(
-                    (s) => (s.availabilityStatus || 'available') === 'available'
+                  const baseAvailable = catDocs.filter(
+                    (s) => (s.availabilityStatus || 'available') === 'available' && s.isActive
                   ).length;
+                  const isAffidavitCat =
+                    cat.id === 'cat-affidavits-attestations' || cat.slug === 'affidavits-attestations';
+                  const affCount = affidavitServicesList.length || 37;
+                  const availableCount = isAffidavitCat ? baseAvailable + affCount : baseAvailable;
 
                   return (
                     <button
@@ -1450,16 +1434,27 @@ export const StudentPortalView: React.FC = () => {
                           <DocumentServiceIcon name={cat.iconName} className="w-6 h-6" />
                         </div>
                         <div className="min-w-0 space-y-1">
-                          <h2 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8]">
-                            {cat.title}
-                          </h2>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8]">
+                              {cat.title}
+                            </h2>
+                            {isAffidavitCat && (
+                              <span className="text-[10px] font-bold uppercase text-emerald-700 bg-white border border-emerald-300 px-2 py-0.5 rounded-md">
+                                {availableCount} Available
+                              </span>
+                            )}
+                          </div>
                           <p className="text-xs font-semibold text-[#1E293B] leading-relaxed">
-                            {cat.description}
+                            {isAffidavitCat
+                              ? `${cat.description} Includes Parent/Guardian Attestation and all ${affCount} official affidavit types.`
+                              : cat.description}
                           </p>
                         </div>
                       </div>
                       <div className="pt-3 border-t border-sky-300/70 flex items-center justify-between text-xs font-extrabold text-[#1D4ED8]">
-                        <span className="font-mono-nums">{availableCount} Available · {catDocs.length} Total</span>
+                        <span className="font-mono-nums">
+                          {availableCount} Available · {catDocs.length + (isAffidavitCat ? affCount : 0)} Total
+                        </span>
                         <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                       </div>
                     </button>
@@ -1477,15 +1472,15 @@ export const StudentPortalView: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setPortalTab('services');
-                    setServicesDrillMode('document-categories');
+                    setServicesDrillMode('document-list');
                   }}
                   className="min-h-[40px] inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#111827] hover:text-[#2563EB] cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
-                  <span>Document Services</span>
+                  <span>Affidavits &amp; Attestations</span>
                 </button>
                 <span className="text-xs font-mono-nums font-semibold text-[#2563EB]">
-                  37 Affidavit Types
+                  {affidavitServicesList.length || 37} Affidavit Types
                 </span>
               </div>
               <AffidavitServicesView
@@ -1503,9 +1498,27 @@ export const StudentPortalView: React.FC = () => {
               {(() => {
                 const activeCategory =
                   documentCategories.find((c) => c.id === portalDocCategoryId) || documentCategories[0];
+                const isAffidavitCat =
+                  activeCategory?.id === 'cat-affidavits-attestations' ||
+                  activeCategory?.slug === 'affidavits-attestations';
                 const docsInCat = documentServices.filter(
                   (s) => (s.categoryId || 'cat-affidavits-attestations') === (activeCategory?.id || 'cat-affidavits-attestations')
                 );
+                const affidavitGroups = [
+                  'All',
+                  ...Array.from(new Set(affidavitServicesList.map((s) => s.categoryGroup))).filter(Boolean)
+                ];
+                const q = portalAffidavitSearch.trim().toLowerCase();
+                const filteredPortalAffidavits = affidavitServicesList.filter((svc) => {
+                  const matchGrp = portalAffidavitGroup === 'All' || svc.categoryGroup === portalAffidavitGroup;
+                  const matchSearch =
+                    !q ||
+                    svc.title.toLowerCase().includes(q) ||
+                    svc.description.toLowerCase().includes(q) ||
+                    svc.categoryGroup.toLowerCase().includes(q) ||
+                    String(svc.numberOrder) === q;
+                  return matchGrp && matchSearch;
+                });
 
                 return (
                   <>
@@ -1536,6 +1549,7 @@ export const StudentPortalView: React.FC = () => {
                       </div>
                     </div>
 
+                    {/* Existing Attestation & Document Options */}
                     <div className="space-y-3">
                       {docsInCat.map((svc) => {
                         const status = svc.availabilityStatus || 'available';
@@ -1609,6 +1623,106 @@ export const StudentPortalView: React.FC = () => {
                         );
                       })}
                     </div>
+
+                    {/* Merged 37 Official Affidavit Types */}
+                    {isAffidavitCat && affidavitServicesList.length > 0 && (
+                      <div className="pt-4 border-t border-[#E5E7EB] space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h2 className="text-sm sm:text-base font-extrabold text-[#111827] uppercase tracking-wider">
+                              Official Affidavit Services ({affidavitServicesList.length} Types)
+                            </h2>
+                            <p className="text-xs text-slate-600">
+                              Select any affidavit below to pay and unlock its tailored form with saved profile reuse.
+                            </p>
+                          </div>
+                          <span className="text-xs font-mono-nums font-bold text-[#2563EB]">
+                            Showing {filteredPortalAffidavits.length} of {affidavitServicesList.length}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                          <div className="md:col-span-8 relative">
+                            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                            <input
+                              type="search"
+                              value={portalAffidavitSearch}
+                              onChange={(e) => setPortalAffidavitSearch(e.target.value)}
+                              placeholder="Search all 37 affidavit types (e.g., Age, Name, Sponsorship, Loss)..."
+                              className="w-full min-h-[44px] pl-10 pr-4 py-2 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl focus:border-[#2563EB] focus:outline-hidden text-[#111827]"
+                            />
+                          </div>
+                          <div className="md:col-span-4">
+                            <select
+                              value={portalAffidavitGroup}
+                              onChange={(e) => setPortalAffidavitGroup(e.target.value)}
+                              className="w-full min-h-[44px] px-3 py-2 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl focus:border-[#2563EB] focus:outline-hidden text-[#111827]"
+                            >
+                              {affidavitGroups.map((grp) => (
+                                <option key={grp} value={grp}>
+                                  {grp === 'All' ? 'All Affidavit Categories' : grp}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        {filteredPortalAffidavits.length === 0 ? (
+                          <div className="rounded-2xl bg-[#EFF6FF]/40 border border-[#E5E7EB] p-6 text-center text-xs text-slate-600">
+                            No matching affidavit service found. Try clearing your search filter.
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                            {filteredPortalAffidavits.map((svc) => (
+                              <button
+                                type="button"
+                                key={svc.id}
+                                onClick={() => {
+                                  setSelectedAffidavitIdOrSlug(svc.slug);
+                                  setPortalTab('affidavit-services');
+                                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                                }}
+                                className="w-full text-left rounded-2xl bg-gradient-to-br from-[#BAE6FD]/85 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 flex flex-col justify-between gap-3 shadow-sm transition-all cursor-pointer group"
+                              >
+                                <div className="flex items-start gap-3">
+                                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white font-mono-nums text-xs font-extrabold flex items-center justify-center shrink-0 shadow-xs">
+                                    {String(svc.numberOrder).padStart(2, '0')}
+                                  </div>
+                                  <div className="min-w-0 space-y-1 flex-1">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#1D4ED8] block">
+                                        {svc.categoryGroup}
+                                      </span>
+                                      <span className="text-[11px] font-mono-nums font-extrabold text-[#1D4ED8] bg-white border border-sky-200 px-2 py-0.5 rounded-md">
+                                        {svc.paymentRequired && svc.feeNgn > 0
+                                          ? `₦${Number(svc.feeNgn).toLocaleString()}`
+                                          : 'Free'}
+                                      </span>
+                                    </div>
+                                    <h3 className="text-sm font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8] leading-snug">
+                                      {svc.title}
+                                    </h3>
+                                    <p className="text-xs font-semibold text-[#1E293B] leading-relaxed line-clamp-2">
+                                      {svc.description}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="pt-2 border-t border-sky-300/70 flex items-center justify-between text-xs">
+                                  <span className="text-[#1E293B] font-semibold font-mono-nums">
+                                    {(svc.fields || []).length} questions · {svc.requiredDocumentTypes.length} doc slots
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 font-extrabold text-[#1D4ED8]">
+                                    <span>Apply</span>
+                                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                                  </span>
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </>
                 );
               })()}

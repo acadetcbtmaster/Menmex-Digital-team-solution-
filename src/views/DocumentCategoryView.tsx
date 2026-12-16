@@ -1,22 +1,25 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { DocumentServiceIcon } from '../components/DocumentServiceIcon.tsx';
 import { AttestationServiceConfig } from '../types/attestation.ts';
-import { ArrowLeft, ChevronRight, Clock, Lock } from 'lucide-react';
+import type { AffidavitServiceRecord } from '../types/affidavit.ts';
+import { ArrowLeft, ArrowRight, ChevronRight, Clock, Loader2, Lock, Search } from 'lucide-react';
 
 export const DocumentCategoryView: React.FC = () => {
   const {
     documentCategories,
     documentServices,
     selectedDocumentCategoryId,
+    setSelectedAffidavitIdOrSlug,
     setActiveTab,
     goBack,
     refreshDocumentCatalog
   } = useApp();
 
-  useEffect(() => {
-    refreshDocumentCatalog();
-  }, []);
+  const [affidavitServices, setAffidavitServices] = useState<AffidavitServiceRecord[]>([]);
+  const [loadingAffidavits, setLoadingAffidavits] = useState<boolean>(false);
+  const [affidavitSearch, setAffidavitSearch] = useState<string>('');
+  const [affidavitGroupFilter, setAffidavitGroupFilter] = useState<string>('All');
 
   const category =
     documentCategories.find((c) => c.id === selectedDocumentCategoryId) ||
@@ -29,9 +32,49 @@ export const DocumentCategoryView: React.FC = () => {
       iconName: 'FileCheck2'
     };
 
+  const isAffidavitsAttestationsCategory =
+    category.id === 'cat-affidavits-attestations' || category.slug === 'affidavits-attestations';
+
+  useEffect(() => {
+    refreshDocumentCatalog();
+  }, []);
+
+  useEffect(() => {
+    if (!isAffidavitsAttestationsCategory) return;
+    setLoadingAffidavits(true);
+    fetch('/api/affidavits/services')
+      .then((res) => res.json())
+      .then((json) => {
+        if (json.success && Array.isArray(json.services)) {
+          setAffidavitServices(json.services);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoadingAffidavits(false));
+  }, [isAffidavitsAttestationsCategory]);
+
   const categoryServices = documentServices.filter(
     (s) => (s.categoryId || 'cat-affidavits-attestations') === category.id
   );
+
+  const affidavitCategoryGroups = useMemo(() => {
+    const groups = Array.from(new Set(affidavitServices.map((s) => s.categoryGroup))).filter(Boolean);
+    return ['All', ...groups];
+  }, [affidavitServices]);
+
+  const filteredAffidavits = useMemo(() => {
+    const q = affidavitSearch.trim().toLowerCase();
+    return affidavitServices.filter((svc) => {
+      const matchGroup = affidavitGroupFilter === 'All' || svc.categoryGroup === affidavitGroupFilter;
+      const matchQuery =
+        !q ||
+        svc.title.toLowerCase().includes(q) ||
+        svc.description.toLowerCase().includes(q) ||
+        svc.categoryGroup.toLowerCase().includes(q) ||
+        String(svc.numberOrder) === q;
+      return matchGroup && matchQuery;
+    });
+  }, [affidavitServices, affidavitSearch, affidavitGroupFilter]);
 
   const handleDocumentClick = (svc: AttestationServiceConfig) => {
     const status = svc.availabilityStatus || 'available';
@@ -48,9 +91,18 @@ export const DocumentCategoryView: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleAffidavitClick = (svc: AffidavitServiceRecord) => {
+    setSelectedAffidavitIdOrSlug(svc.slug);
+    setActiveTab('affidavit-services');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const totalServicesCount =
+    categoryServices.length + (isAffidavitsAttestationsCategory ? affidavitServices.length : 0);
+
   return (
     <div className="bg-white text-[#111827] py-6 sm:py-10 min-h-[70vh]">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-6">
         {/* Mobile-App Style Back Bar */}
         <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
           <button
@@ -61,7 +113,9 @@ export const DocumentCategoryView: React.FC = () => {
             <ArrowLeft className="w-4 h-4" />
             <span>Document Services</span>
           </button>
-          <span className="text-xs font-medium text-slate-500">Category</span>
+          <span className="text-xs font-mono-nums font-semibold text-[#2563EB]">
+            {totalServicesCount} Total Services
+          </span>
         </div>
 
         {/* Category Header Card */}
@@ -79,11 +133,11 @@ export const DocumentCategoryView: React.FC = () => {
           </div>
         </div>
 
-        {/* Document List */}
+        {/* Existing Attestation & Document Services List */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-500 uppercase tracking-wider">
-              Available & Upcoming Documents
+              Attestation &amp; Special Document Services
             </h2>
             <span className="text-xs text-slate-500 font-mono-nums">
               {categoryServices.length} Services
@@ -91,8 +145,8 @@ export const DocumentCategoryView: React.FC = () => {
           </div>
 
           {categoryServices.length === 0 ? (
-            <div className="rounded-2xl bg-[#EFF6FF]/40 border border-[#E5E7EB] p-8 text-center text-sm text-slate-600">
-              No document services have been added to this category yet.
+            <div className="rounded-2xl bg-[#EFF6FF]/40 border border-[#E5E7EB] p-6 text-center text-sm text-slate-600">
+              No attestation services have been added to this section yet.
             </div>
           ) : (
             <div className="space-y-3">
@@ -178,6 +232,108 @@ export const DocumentCategoryView: React.FC = () => {
             </div>
           )}
         </div>
+
+        {/* Merged 37 Official Affidavit Types Section */}
+        {isAffidavitsAttestationsCategory && (
+          <div className="pt-4 border-t border-[#E5E7EB] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm sm:text-base font-extrabold text-[#111827] uppercase tracking-wider">
+                  Official Affidavit Services ({affidavitServices.length || 37} Types)
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Select any affidavit below to pay and unlock its tailored application form with saved profile reuse.
+                </p>
+              </div>
+              <span className="text-xs font-mono-nums font-bold text-[#2563EB]">
+                Showing {filteredAffidavits.length} of {affidavitServices.length}
+              </span>
+            </div>
+
+            {/* Search & Category Group Filter */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+              <div className="md:col-span-8 relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={affidavitSearch}
+                  onChange={(e) => setAffidavitSearch(e.target.value)}
+                  placeholder="Search any of the 37 affidavit types (e.g., Change of Name, Age, Loss of Phone, Sponsorship)..."
+                  className="w-full min-h-[46px] pl-10 pr-4 py-2.5 text-sm bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden text-[#111827]"
+                />
+              </div>
+              <div className="md:col-span-4">
+                <select
+                  value={affidavitGroupFilter}
+                  onChange={(e) => setAffidavitGroupFilter(e.target.value)}
+                  className="w-full min-h-[46px] px-3.5 py-2.5 text-sm bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden text-[#111827]"
+                >
+                  {affidavitCategoryGroups.map((grp) => (
+                    <option key={grp} value={grp}>
+                      {grp === 'All' ? 'All Affidavit Categories' : grp}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {loadingAffidavits ? (
+              <div className="py-10 text-center text-sm text-slate-500 flex items-center justify-center gap-2">
+                <Loader2 className="w-5 h-5 animate-spin text-[#2563EB]" />
+                <span>Loading 37 affidavit types...</span>
+              </div>
+            ) : filteredAffidavits.length === 0 ? (
+              <div className="rounded-2xl bg-[#EFF6FF]/40 border border-[#E5E7EB] p-6 text-center text-xs text-slate-600">
+                No matching affidavit found. Clear your search filter to see all {affidavitServices.length} types.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+                {filteredAffidavits.map((svc) => (
+                  <button
+                    type="button"
+                    key={svc.id}
+                    onClick={() => handleAffidavitClick(svc)}
+                    className="w-full text-left rounded-2xl bg-gradient-to-br from-[#BAE6FD]/85 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 sm:p-5 flex flex-col justify-between gap-3.5 shadow-sm transition-all cursor-pointer group"
+                  >
+                    <div className="flex items-start gap-3.5">
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white font-mono-nums text-xs font-extrabold flex items-center justify-center shrink-0 shadow-xs">
+                        {String(svc.numberOrder).padStart(2, '0')}
+                      </div>
+                      <div className="min-w-0 space-y-1 flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#1D4ED8] block">
+                            {svc.categoryGroup}
+                          </span>
+                          <span className="text-[11px] font-mono-nums font-extrabold text-[#1D4ED8] bg-white border border-sky-200 px-2 py-0.5 rounded-md">
+                            {svc.paymentRequired && svc.feeNgn > 0
+                              ? `₦${Number(svc.feeNgn).toLocaleString()}`
+                              : 'Free'}
+                          </span>
+                        </div>
+                        <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8] leading-snug">
+                          {svc.title}
+                        </h3>
+                        <p className="text-xs font-semibold text-[#1E293B] leading-relaxed line-clamp-2">
+                          {svc.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="pt-2.5 border-t border-sky-300/70 flex items-center justify-between text-xs">
+                      <span className="text-[#1E293B] font-semibold font-mono-nums">
+                        {(svc.fields || []).length} tailored questions · {svc.requiredDocumentTypes.length} doc slots
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-extrabold text-[#1D4ED8]">
+                        <span>Apply</span>
+                        <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
