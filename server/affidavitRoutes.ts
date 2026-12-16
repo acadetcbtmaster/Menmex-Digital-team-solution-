@@ -71,6 +71,26 @@ function resolveConfinedPath(relativePath: string): string {
   return resolved;
 }
 
+function getBaseUrl(req: import('express').Request): string {
+  if (process.env.APP_URL && /^https?:\/\//.test(process.env.APP_URL)) {
+    return process.env.APP_URL.replace(/\/$/, '');
+  }
+  const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'https';
+  const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.headers.host || 'localhost:3000';
+  return `${proto}://${host}`;
+}
+
+function getPaystackGatewayInfo() {
+  const secretKey = process.env.PAYSTACK_SECRET_KEY?.trim() || '';
+  const publicKey = process.env.PAYSTACK_PUBLIC_KEY?.trim() || '';
+  return {
+    provider: 'paystack',
+    name: 'Paystack (Nigeria)',
+    configured: secretKey.length > 8,
+    publicKey
+  };
+}
+
 export function registerAffidavitRoutes(
   app: Express,
   affidavitRepo: AffidavitRepository,
@@ -101,7 +121,7 @@ export function registerAffidavitRoutes(
             String(s.numberOrder).includes(search)
         );
       }
-      res.json({ success: true, total: services.length, services });
+      res.json({ success: true, total: services.length, services, gateway: getPaystackGatewayInfo() });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err?.message || 'Unable to load affidavit catalogue.' });
     }
@@ -113,9 +133,252 @@ export function registerAffidavitRoutes(
       if (!service || !service.isActive) {
         return res.status(404).json({ success: false, message: 'Affidavit service not found.' });
       }
-      res.json({ success: true, service });
+      res.json({ success: true, service, gateway: getPaystackGatewayInfo() });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err?.message || 'Unable to load affidavit details.' });
+    }
+  });
+
+  // 1B. Affidavit Paystack Payments (Pay Before Form Access)
+  app.get('/api/affidavits/payments', requireStudent, async (req: AuthenticatedRequest, res) => {
+    try {
+      const payments = await affidavitRepo.listPaymentsByUser(req.auth!.userId);
+      res.json({ success: true, payments });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to load affidavit payments.' });
+    }
+  });
+
+  app.get('/api/affidavits/payments/available/:serviceId', requireStudent, async (req: AuthenticatedRequest, res) => {
+    try {
+      const service = await affidavitRepo.getServiceByIdOrSlug(req.params.serviceId);
+      if (!service || !service.isActive) {
+        return res.status(404).json({ success: false, message: 'Affidavit service not found or inactive.' });
+      }
+
+      const requiresPayment = Boolean(service.paymentRequired) && Number(service.feeNgn || 0) > 0;
+      if (!requiresPayment) {
+        return res.json({
+          success: true,
+          unlocked: true,
+          paymentRequired: false,
+          feeNgn: 0,
+          payment: null,
+          gateway: getPaystackGatewayInfo()
+        });
+      }
+
+      const availablePayment = await affidavitRepo.findAvailableVerifiedPaymentForService(req.auth!.userId, service.id);
+      res.json({
+        success: true,
+        unlocked: Boolean(availablePayment),
+        paymentRequired: true,
+        feeNgn: Number(service.feeNgn || 0),
+        payment: availablePayment,
+        gateway: getPaystackGatewayInfo()
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to check affidavit payment status.' });
+    }
+  });
+
+  app.post('/api/affidavits/payments/initialize', requireStudent, async (req: AuthenticatedRequest, res) => {
+    try {
+      const serviceIdOrSlug = String(req.body?.affidavitServiceId || '').trim();
+      if (!serviceIdOrSlug) {
+        return res.status(400).json({ success: false, message: 'Affidavit service ID is required.' });
+      }
+
+      const service = await affidavitRepo.getServiceByIdOrSlug(serviceIdOrSlug);
+      if (!service || !service.isActive) {
+        return res.status(404).json({ success: false, message: 'Selected affidavit service is invalid or inactive.' });
+      }
+
+      const requiresPayment = Boolean(service.paymentRequired) && Number(service.feeNgn || 0) > 0;
+      if (!requiresPayment) {
+        return res.json({
+          success: true,
+          alreadyUnlocked: true,
+          paymentRequired: false,
+          payment: null
+        });
+      }
+
+      // Guard against duplicate payment if customer already paid and hasn't used it yet
+      const existingPaid = await affidavitRepo.findAvailableVerifiedPaymentForService(req.auth!.userId, service.id);
+      if (existingPaid) {
+        return res.json({
+          success: true,
+          alreadyUnlocked: true,
+          paymentRequired: true,
+          payment: existingPaid,
+          reference: existingPaid.reference,
+          amountNgn: existingPaid.amountNgn,
+          amountKobo: existingPaid.amountKobo
+        });
+      }
+
+      const secretKey = process.env.PAYSTACK_SECRET_KEY?.trim();
+      if (!secretKey) {
+        return res.status(503).json({
+          success: false,
+          code: 'GATEWAY_NOT_CONFIGURED',
+          message:
+            'Paystack payment gateway keys (PAYSTACK_SECRET_KEY and PAYSTACK_PUBLIC_KEY) are not configured on the server yet. Please configure them in Render Environment Variables.'
+        });
+      }
+
+      const user = await attestationRepo.findUserById(req.auth!.userId);
+      if (!user) {
+        return res.status(404).json({ success: false, message: 'Customer account not found.' });
+      }
+
+      const amountNgn = Math.max(100, Number(service.feeNgn || 5000));
+      const amountKobo = amountNgn * 100;
+      const reference = `PAY-AFF-${new Date().getFullYear()}-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+      const paymentId = `aff-pay-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+      const now = new Date().toISOString();
+
+      await affidavitRepo.createPayment({
+        id: paymentId,
+        userId: user.id,
+        affidavitServiceId: service.id,
+        affidavitTitle: service.title,
+        reference,
+        gateway: 'paystack',
+        amountKobo,
+        amountNgn,
+        currency: 'NGN',
+        status: 'pending',
+        applicationId: null,
+        gatewayResponse: null,
+        verifiedAt: null,
+        createdAt: now
+      });
+
+      const callbackUrl = `${getBaseUrl(req)}/?affidavit_payment_ref=${encodeURIComponent(reference)}&affidavit_service=${encodeURIComponent(service.slug)}`;
+
+      const paystackRes = await fetch('https://api.paystack.co/transaction/initialize', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${secretKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          email: user.email,
+          amount: amountKobo,
+          currency: 'NGN',
+          reference,
+          callback_url: callbackUrl,
+          metadata: {
+            userId: user.id,
+            affidavitServiceId: service.id,
+            affidavitTitle: service.title,
+            studentName: user.fullName
+          }
+        })
+      });
+
+      const paystackJson = (await paystackRes.json()) as any;
+      if (!paystackRes.ok || !paystackJson?.status || !paystackJson?.data?.authorization_url) {
+        await affidavitRepo.updatePaymentStatus(paymentId, 'failed', paystackJson || { error: 'Initialize failed' });
+        return res.status(502).json({
+          success: false,
+          message: paystackJson?.message || 'Unable to initialize Paystack transaction.'
+        });
+      }
+
+      res.json({
+        success: true,
+        alreadyUnlocked: false,
+        reference,
+        amountNgn,
+        amountKobo,
+        authorizationUrl: paystackJson.data.authorization_url,
+        accessCode: paystackJson.data.access_code,
+        publicKey: process.env.PAYSTACK_PUBLIC_KEY || ''
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Payment initialization failed.' });
+    }
+  });
+
+  app.post('/api/affidavits/payments/verify', requireStudent, async (req: AuthenticatedRequest, res) => {
+    try {
+      const secretKey = process.env.PAYSTACK_SECRET_KEY?.trim();
+      if (!secretKey) {
+        return res.status(503).json({
+          success: false,
+          message: 'Paystack verification secret key is not configured on the server.'
+        });
+      }
+
+      const reference = String(req.body?.reference || '').trim().slice(0, 100);
+      if (!reference) {
+        return res.status(400).json({ success: false, message: 'Payment reference is required.' });
+      }
+
+      const payment = await affidavitRepo.findPaymentByReference(reference);
+      if (!payment) {
+        return res.status(404).json({ success: false, message: 'Affidavit payment reference not found.' });
+      }
+      if (payment.userId !== req.auth!.userId && req.auth!.role !== 'admin') {
+        return res.status(403).json({ success: false, message: 'You are not authorized to verify this payment.' });
+      }
+
+      if (payment.status === 'verified') {
+        if (payment.applicationId) {
+          return res.status(400).json({
+            success: false,
+            message: 'This payment reference has already been used for a submitted affidavit application.'
+          });
+        }
+        return res.json({
+          success: true,
+          message: 'Payment already verified. Affidavit application form unlocked.',
+          payment
+        });
+      }
+
+      const verifyRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${secretKey}`
+        }
+      });
+
+      const verifyJson = (await verifyRes.json()) as any;
+      const txData = verifyJson?.data;
+      const isPaid =
+        verifyRes.ok &&
+        verifyJson?.status === true &&
+        txData?.status === 'success' &&
+        txData?.reference === payment.reference &&
+        txData?.currency === 'NGN' &&
+        Number(txData?.amount || 0) >= payment.amountKobo;
+
+      if (!isPaid) {
+        await affidavitRepo.updatePaymentStatus(payment.id, 'failed', verifyJson);
+        return res.status(400).json({
+          success: false,
+          message: txData?.gateway_response || verifyJson?.message || 'Payment verification failed on Paystack.'
+        });
+      }
+
+      const updatedPayment = await affidavitRepo.updatePaymentStatus(payment.id, 'verified', {
+        paystackId: txData.id,
+        channel: txData.channel,
+        paidAt: txData.paid_at,
+        gatewayResponse: txData.gateway_response
+      });
+
+      res.json({
+        success: true,
+        message: 'Payment verified successfully. Affidavit application form unlocked.',
+        payment: updatedPayment
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Server-side payment verification error.' });
     }
   });
 
@@ -300,7 +563,9 @@ export function registerAffidavitRoutes(
         customerInfo,
         answers,
         documentIds,
-        declarationConfirmed
+        declarationConfirmed,
+        paymentReference,
+        paymentId
       } = req.body || {};
 
       if (!affidavitServiceId || !declarationConfirmed) {
@@ -313,6 +578,33 @@ export function registerAffidavitRoutes(
       const service = await affidavitRepo.getServiceByIdOrSlug(String(affidavitServiceId));
       if (!service || !service.isActive) {
         return res.status(404).json({ success: false, message: 'Selected affidavit type is invalid or inactive.' });
+      }
+
+      // STRICT SERVER-SIDE PAYMENT GATE: Verify paid & unconsumed Paystack transaction when payment is required
+      const requiresPayment = Boolean(service.paymentRequired) && Number(service.feeNgn || 0) > 0;
+      let verifiedPayment = null;
+      if (requiresPayment) {
+        if (paymentReference) {
+          verifiedPayment = await affidavitRepo.findPaymentByReference(String(paymentReference));
+        } else if (paymentId) {
+          verifiedPayment = await affidavitRepo.findPaymentById(String(paymentId));
+        } else {
+          verifiedPayment = await affidavitRepo.findAvailableVerifiedPaymentForService(userId, service.id);
+        }
+
+        if (
+          !verifiedPayment ||
+          verifiedPayment.userId !== userId ||
+          verifiedPayment.affidavitServiceId !== service.id ||
+          verifiedPayment.status !== 'verified' ||
+          Boolean(verifiedPayment.applicationId)
+        ) {
+          return res.status(402).json({
+            success: false,
+            code: 'PAYMENT_REQUIRED',
+            message: `Verified Paystack payment (₦${Number(service.feeNgn).toLocaleString()}) is required before submitting ${service.title}.`
+          });
+        }
       }
 
       const customerSnapshot = customerInfo || {};
@@ -357,7 +649,9 @@ export function registerAffidavitRoutes(
         answers: normalizedAnswers,
         documentIds: allDocIds,
         declarationConfirmed: Boolean(declarationConfirmed),
-        actorName: user?.fullName || req.auth!.name
+        actorName: user?.fullName || req.auth!.name,
+        paymentId: verifiedPayment?.id || null,
+        paymentReference: verifiedPayment?.reference || null
       });
 
       if (notifyHook) {
@@ -434,6 +728,17 @@ export function registerAffidavitRoutes(
       res.json({ success: true, services });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err?.message || 'Failed to load affidavit catalogue.' });
+    }
+  });
+
+  app.put('/api/admin/affidavits/services/bulk-pricing', requireAdmin, async (req, res) => {
+    try {
+      const feeNgn = Math.max(0, Number(req.body?.feeNgn ?? 5000));
+      const paymentRequired = Boolean(req.body?.paymentRequired ?? true);
+      const services = await affidavitRepo.bulkUpdatePricing(feeNgn, paymentRequired);
+      res.json({ success: true, services });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to bulk update affidavit fees.' });
     }
   });
 

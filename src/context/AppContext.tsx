@@ -53,6 +53,8 @@ interface AppContextType {
   studentToken: string | null;
   pendingPaymentRef: string | null;
   setPendingPaymentRef: (ref: string | null) => void;
+  pendingAffidavitPaymentRef: string | null;
+  setPendingAffidavitPaymentRef: (ref: string | null) => void;
   studentLogin: (email: string, password: string) => Promise<{ success: boolean; message?: string }>;
   studentRegister: (payload: {
     fullName: string;
@@ -176,6 +178,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [studentUser, setStudentUser] = useState<UserProfileRecord | null>(null);
   const [studentToken, setStudentToken] = useState<string | null>(null);
   const [pendingPaymentRef, setPendingPaymentRef] = useState<string | null>(null);
+  const [pendingAffidavitPaymentRef, setPendingAffidavitPaymentRef] = useState<string | null>(null);
 
   const setActiveTab = (nextTab: string) => {
     setActiveTabState((prev) => {
@@ -313,8 +316,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.removeItem('menmex_admin_user');
 
     const params = new URLSearchParams(window.location.search);
-    const payRef = params.get('attestation_payment_ref') || params.get('reference');
-    if (payRef) {
+    const affPayRef = params.get('affidavit_payment_ref');
+    const affServiceSlug = params.get('affidavit_service');
+    const rawRef = params.get('reference');
+    const payRef = params.get('attestation_payment_ref') || (rawRef && !rawRef.startsWith('PAY-AFF-') ? rawRef : null);
+    const resolvedAffRef = affPayRef || (rawRef && rawRef.startsWith('PAY-AFF-') ? rawRef : null);
+
+    if (resolvedAffRef) {
+      setPendingAffidavitPaymentRef(resolvedAffRef);
+      if (affServiceSlug) {
+        setSelectedAffidavitIdOrSlug(affServiceSlug);
+      }
+      setActiveTab('affidavit-services');
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (payRef) {
       setPendingPaymentRef(payRef);
       setActiveTab('student-portal');
       window.history.replaceState({}, document.title, window.location.pathname);
@@ -837,6 +852,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         studentToken,
         pendingPaymentRef,
         setPendingPaymentRef,
+        pendingAffidavitPaymentRef,
+        setPendingAffidavitPaymentRef,
         studentLogin,
         studentRegister,
         studentLogout,

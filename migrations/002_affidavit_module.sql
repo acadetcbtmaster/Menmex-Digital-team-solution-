@@ -85,15 +85,40 @@ CREATE TABLE IF NOT EXISTS affidavit_applications (
   correction_note TEXT,
   rejection_reason TEXT,
   final_document_id TEXT,
+  payment_id TEXT,
+  payment_reference TEXT,
   submitted_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+ALTER TABLE affidavit_applications ADD COLUMN IF NOT EXISTS payment_id TEXT;
+ALTER TABLE affidavit_applications ADD COLUMN IF NOT EXISTS payment_reference TEXT;
+
 CREATE INDEX IF NOT EXISTS idx_affidavit_apps_user ON affidavit_applications (user_id);
 CREATE INDEX IF NOT EXISTS idx_affidavit_apps_service ON affidavit_applications (affidavit_service_id);
 CREATE INDEX IF NOT EXISTS idx_affidavit_apps_status ON affidavit_applications (status);
 CREATE INDEX IF NOT EXISTS idx_affidavit_apps_ref ON affidavit_applications (reference_number);
+
+CREATE TABLE IF NOT EXISTS affidavit_payments (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+  affidavit_service_id TEXT NOT NULL REFERENCES affidavit_services(id) ON DELETE CASCADE,
+  reference TEXT NOT NULL UNIQUE,
+  gateway TEXT NOT NULL DEFAULT 'paystack',
+  amount_kobo INTEGER NOT NULL CHECK (amount_kobo >= 0),
+  amount_ngn INTEGER NOT NULL CHECK (amount_ngn >= 0),
+  currency TEXT NOT NULL DEFAULT 'NGN',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'verified', 'failed')),
+  application_id TEXT REFERENCES affidavit_applications(id) ON DELETE SET NULL,
+  gateway_response JSONB,
+  verified_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_affidavit_payments_user ON affidavit_payments (user_id);
+CREATE INDEX IF NOT EXISTS idx_affidavit_payments_service ON affidavit_payments (affidavit_service_id);
+CREATE INDEX IF NOT EXISTS idx_affidavit_payments_ref ON affidavit_payments (reference);
 
 CREATE TABLE IF NOT EXISTS affidavit_application_answers (
   id TEXT PRIMARY KEY,

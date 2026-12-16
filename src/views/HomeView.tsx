@@ -175,31 +175,31 @@ export const HomeView: React.FC = () => {
         <button
           type="button"
           onClick={() => handleNavigate('attestation')}
-          className="w-full mb-6 text-left rounded-2xl bg-[#EFF6FF] hover:bg-blue-100/60 border border-[#38BDF8]/40 p-5 sm:p-6 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+          className="w-full mb-6 text-left rounded-2xl bg-gradient-to-r from-[#BAE6FD] via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] p-5 sm:p-6 flex items-center justify-between gap-4 shadow-sm transition-all cursor-pointer group"
         >
           <div className="flex items-center gap-4 min-w-0">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] flex items-center justify-center text-white shrink-0">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] flex items-center justify-center text-white shrink-0 shadow-xs">
               <FileText className="w-6 h-6" />
             </div>
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#1D4ED8]">
                 <span>Available Now</span>
               </div>
-              <h3 className="text-base sm:text-lg font-bold text-[#111827] truncate">
+              <h3 className="text-base sm:text-lg font-extrabold text-[#0F172A] truncate">
                 Parent/Guardian Attestation Letter
               </h3>
-              <p className="text-xs sm:text-sm text-slate-600 mt-0.5 line-clamp-1">
-                Apply, verify payment, and download your official A4 PDF document.
+              <p className="text-xs sm:text-sm font-semibold text-[#1E293B] mt-0.5 line-clamp-1">
+                Pay fee, complete attestation form, and download your official A4 PDF document.
               </p>
             </div>
           </div>
 
-          <div className="w-10 h-10 rounded-full bg-white border border-[#E5E7EB] flex items-center justify-center text-[#2563EB] shrink-0 group-hover:translate-x-0.5 transition-transform">
+          <div className="w-10 h-10 rounded-full bg-white border-2 border-[#38BDF8] flex items-center justify-center text-[#2563EB] shrink-0 group-hover:translate-x-0.5 transition-transform">
             <ArrowRight className="w-5 h-5" />
           </div>
         </button>
 
-        {/* 4 Concise Service Cards */}
+        {/* 4 Concise Bold Sky-Blue Service Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           {serviceCategories.map((svc) => {
             const Icon = svc.icon;
@@ -208,23 +208,23 @@ export const HomeView: React.FC = () => {
                 type="button"
                 key={svc.id}
                 onClick={svc.onClick}
-                className="text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-5 flex flex-col justify-between gap-5 transition-colors cursor-pointer group"
+                className="text-left bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:via-[#DBEAFE] hover:to-[#E0F2FE] rounded-2xl border-2 border-[#38BDF8] hover:border-[#2563EB] p-5 flex flex-col justify-between gap-5 shadow-sm transition-all cursor-pointer group"
               >
                 <div className="space-y-3.5">
-                  <div className="w-11 h-11 rounded-xl bg-[#EFF6FF] flex items-center justify-center text-[#2563EB]">
-                    <Icon className="w-5 h-5" />
+                  <div className="w-12 h-12 rounded-xl bg-white border-2 border-[#38BDF8]/70 flex items-center justify-center text-[#2563EB] shadow-xs">
+                    <Icon className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-[#111827] group-hover:text-[#2563EB] transition-colors">
+                    <h3 className="text-base sm:text-lg font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8] transition-colors">
                       {svc.title}
                     </h3>
-                    <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                    <p className="text-xs sm:text-[13px] font-semibold text-[#1E293B] mt-1.5 leading-relaxed">
                       {svc.description}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-3 border-t border-[#E5E7EB] text-xs font-semibold text-[#2563EB]">
+                <div className="flex items-center justify-between pt-3 border-t-2 border-[#38BDF8]/40 text-xs font-extrabold text-[#1D4ED8]">
                   <span>{svc.shortTag}</span>
                   <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                 </div>

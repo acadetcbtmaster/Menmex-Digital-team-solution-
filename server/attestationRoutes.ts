@@ -169,7 +169,8 @@ function getBaseUrl(req: Request): string {
 export function registerAttestationRoutes(
   app: Express,
   repo: AttestationRepository,
-  notifyAdminHook?: (subject: string, fullName: string, phone: string, email: string, message: string) => Promise<void>
+  notifyAdminHook?: (subject: string, fullName: string, phone: string, email: string, message: string) => Promise<void>,
+  onExtraPaystackSuccess?: (reference: string, eventData: any) => Promise<void>
 ) {
   // ==================== PUBLIC SERVICE CONFIG ====================
 
@@ -618,10 +619,13 @@ export function registerAttestationRoutes(
 
       const event = req.body;
       if (event?.event === 'charge.success' && event?.data?.reference) {
-        const payment = await repo.findPaymentByReference(String(event.data.reference));
+        const ref = String(event.data.reference);
+        const payment = await repo.findPaymentByReference(ref);
         if (payment && payment.status !== 'verified' && Number(event.data.amount || 0) >= payment.amountKobo) {
           await repo.updatePaymentStatus(payment.id, 'verified', event.data);
           await ensureApplicationCreatedForPayment(repo, payment.id, payment.userId, payment.serviceId);
+        } else if (onExtraPaystackSuccess) {
+          await onExtraPaystackSuccess(ref, event.data);
         }
       }
       res.status(200).json({ received: true });

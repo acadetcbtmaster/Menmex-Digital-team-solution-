@@ -1,5 +1,19 @@
 {
-  "userProfiles": [],
+  "userProfiles": [
+    {
+      "id": "usr-1797428287240-08abb630",
+      "fullName": "Test Verifier",
+      "email": "verify_1797428287219@example.com",
+      "phoneNumber": "08030000000",
+      "passwordHash": "2abf368696c975e16b6c260456d027b0:f3f26bffd5b859e2452d6e1058a36f00df96ef39ac46a7be56ad09df71250a4df890389f4ce2a5c9e3c5b731e94ddcc933e464b3d582e60b12876a44c6d2391f",
+      "emailVerified": false,
+      "emailVerificationToken": "bbc1620d554011f1d6f1bb6330d91c0d485d3f3238d69178",
+      "profilePhotoUrl": "",
+      "role": "student",
+      "createdAt": "2026-12-16T13:38:07.240Z",
+      "updatedAt": "2026-12-16T13:38:07.240Z"
+    }
+  ],
   "documentCategories": [
     {
       "id": "cat-affidavits-attestations",
@@ -125,6 +139,17 @@
   "reviews": [],
   "generatedDocuments": [],
   "auditLogs": [
+    {
+      "id": "log-1797428287311-b88506",
+      "applicationId": null,
+      "userId": "usr-1797428287240-08abb630",
+      "actorRole": "student",
+      "action": "student_registered",
+      "details": {
+        "email": "verify_1797428287219@example.com"
+      },
+      "createdAt": "2026-12-16T13:38:07.240Z"
+    },
     {
       "id": "log-1797425687598-b1876b",
       "applicationId": null,

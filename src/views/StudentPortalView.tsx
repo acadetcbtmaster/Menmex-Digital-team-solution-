@@ -7,7 +7,7 @@ import {
   ServicePaymentRecord,
   ValidationReport
 } from '../types/attestation.ts';
-import type { AffidavitApplicationRecord } from '../types/affidavit.ts';
+import type { AffidavitApplicationRecord, AffidavitPaymentRecord } from '../types/affidavit.ts';
 import { AttestationDocumentPreview } from '../components/AttestationDocumentPreview.tsx';
 import { DocumentServiceIcon } from '../components/DocumentServiceIcon.tsx';
 import { AffidavitServicesView } from './AffidavitServicesView.tsx';
@@ -154,6 +154,7 @@ export const StudentPortalView: React.FC = () => {
   // Student Data
   const [applications, setApplications] = useState<AttestationApplicationRecord[]>([]);
   const [affidavitApps, setAffidavitApps] = useState<AffidavitApplicationRecord[]>([]);
+  const [affidavitPayments, setAffidavitPayments] = useState<AffidavitPaymentRecord[]>([]);
   const [selectedAffidavitDetail, setSelectedAffidavitDetail] = useState<AffidavitApplicationRecord | null>(null);
   const [payments, setPayments] = useState<ServicePaymentRecord[]>([]);
   const [loadingPortal, setLoadingPortal] = useState(false);
@@ -206,17 +207,20 @@ export const StudentPortalView: React.FC = () => {
     if (!studentUser) return;
     setLoadingPortal(true);
     try {
-      const [appsRes, payRes, affRes] = await Promise.all([
+      const [appsRes, payRes, affRes, affPayRes] = await Promise.all([
         authFetch('/api/student/applications'),
         authFetch('/api/student/payments'),
-        authFetch('/api/affidavits/applications')
+        authFetch('/api/affidavits/applications'),
+        authFetch('/api/affidavits/payments')
       ]);
       const appsJson = await appsRes.json();
       const payJson = await payRes.json();
       const affJson = await affRes.json();
+      const affPayJson = await affPayRes.json();
       if (appsJson.success) setApplications(appsJson.applications || []);
       if (payJson.success) setPayments(payJson.payments || []);
       if (affJson.success) setAffidavitApps(affJson.applications || []);
+      if (affPayJson.success) setAffidavitPayments(affPayJson.payments || []);
     } catch {
       // ignore
     } finally {
@@ -386,6 +390,35 @@ export const StudentPortalView: React.FC = () => {
       }
     } catch {
       setPortalBanner({ type: 'error', message: 'Network error verifying payment.' });
+    } finally {
+      setPaymentProcessing(false);
+    }
+  };
+
+  const verifyAffidavitPaymentFromHistory = async (reference: string) => {
+    setPaymentProcessing(true);
+    setPortalBanner({ type: 'info', message: `Verifying affidavit payment ${reference} with Paystack...` });
+    try {
+      const res = await authFetch('/api/affidavits/payments/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference })
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        await loadStudentWorkspace();
+        setPortalBanner({
+          type: 'success',
+          message: 'Affidavit payment verified! Open Affidavit Services to complete and submit your form.'
+        });
+      } else {
+        setPortalBanner({
+          type: 'error',
+          message: json.message || 'Server could not verify affidavit payment.'
+        });
+      }
+    } catch {
+      setPortalBanner({ type: 'error', message: 'Network error verifying affidavit payment.' });
     } finally {
       setPaymentProcessing(false);
     }
@@ -1073,12 +1106,12 @@ export const StudentPortalView: React.FC = () => {
                   <button
                     type="button"
                     onClick={startOrContinueAttestation}
-                    className="bg-white hover:bg-[#EFF6FF]/60 border border-[#E5E7EB] hover:border-[#38BDF8] rounded-2xl p-3.5 sm:p-4 text-center flex flex-col items-center justify-center gap-2 transition-colors cursor-pointer min-h-[92px]"
+                    className="bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] rounded-2xl p-3.5 sm:p-4 text-center flex flex-col items-center justify-center gap-2 shadow-sm transition-all cursor-pointer min-h-[92px]"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shadow-xs">
                       <FilePlus2 className="w-5 h-5" />
                     </div>
-                    <span className="text-[11px] sm:text-xs font-bold text-[#111827] leading-tight">
+                    <span className="text-[11px] sm:text-xs font-extrabold text-[#0F172A] leading-tight">
                       New Application
                     </span>
                   </button>
@@ -1086,12 +1119,12 @@ export const StudentPortalView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => switchSection('applications')}
-                    className="bg-white hover:bg-[#EFF6FF]/60 border border-[#E5E7EB] hover:border-[#38BDF8] rounded-2xl p-3.5 sm:p-4 text-center flex flex-col items-center justify-center gap-2 transition-colors cursor-pointer min-h-[92px]"
+                    className="bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] rounded-2xl p-3.5 sm:p-4 text-center flex flex-col items-center justify-center gap-2 shadow-sm transition-all cursor-pointer min-h-[92px]"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shadow-xs">
                       <Layers className="w-5 h-5" />
                     </div>
-                    <span className="text-[11px] sm:text-xs font-bold text-[#111827] leading-tight">
+                    <span className="text-[11px] sm:text-xs font-extrabold text-[#0F172A] leading-tight">
                       My Applications
                     </span>
                   </button>
@@ -1099,12 +1132,12 @@ export const StudentPortalView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => switchSection('documents')}
-                    className="bg-white hover:bg-[#EFF6FF]/60 border border-[#E5E7EB] hover:border-[#38BDF8] rounded-2xl p-3.5 sm:p-4 text-center flex flex-col items-center justify-center gap-2 transition-colors cursor-pointer min-h-[92px]"
+                    className="bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] rounded-2xl p-3.5 sm:p-4 text-center flex flex-col items-center justify-center gap-2 shadow-sm transition-all cursor-pointer min-h-[92px]"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shadow-xs">
                       <Download className="w-5 h-5" />
                     </div>
-                    <span className="text-[11px] sm:text-xs font-bold text-[#111827] leading-tight">
+                    <span className="text-[11px] sm:text-xs font-extrabold text-[#0F172A] leading-tight">
                       My Documents
                     </span>
                   </button>
@@ -1135,24 +1168,24 @@ export const StudentPortalView: React.FC = () => {
                       setServicesDrillMode('document-categories');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="w-full text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-4 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+                    className="w-full text-left bg-gradient-to-br from-[#BAE6FD]/85 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] rounded-2xl border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 flex items-center justify-between gap-4 shadow-sm transition-all cursor-pointer group"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
+                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-xs">
                         <FileText className="w-6 h-6" />
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-sm sm:text-base font-bold text-[#111827] group-hover:text-[#2563EB]">
+                          <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8]">
                             Document Services
                           </h3>
                         </div>
-                        <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">
+                        <p className="text-xs font-semibold text-[#1E293B] mt-0.5 line-clamp-1">
                           Explore affidavits, attestation letters & verified student documents.
                         </p>
                       </div>
                     </div>
-                    <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-[#2563EB] shrink-0" />
+                    <ChevronRight className="w-5 h-5 text-[#1D4ED8] shrink-0" />
                   </button>
 
                   {/* Admission Support */}
@@ -1162,44 +1195,44 @@ export const StudentPortalView: React.FC = () => {
                       setSelectedServiceForEnquiry('Online Consultancy');
                       setActiveTab('consultancy');
                     }}
-                    className="w-full text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-4 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+                    className="w-full text-left bg-gradient-to-br from-[#BAE6FD]/85 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] rounded-2xl border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 flex items-center justify-between gap-4 shadow-sm transition-all cursor-pointer group"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
+                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-xs">
                         <GraduationCap className="w-6 h-6" />
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-sm sm:text-base font-bold text-[#111827] group-hover:text-[#2563EB]">
+                        <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8]">
                           Admission Support
                         </h3>
-                        <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">
+                        <p className="text-xs font-semibold text-[#1E293B] mt-0.5 line-clamp-1">
                           Guidance, JAMB/screening support and consultancy tickets.
                         </p>
                       </div>
                     </div>
-                    <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-[#2563EB] shrink-0" />
+                    <ChevronRight className="w-5 h-5 text-[#1D4ED8] shrink-0" />
                   </button>
 
                   {/* Educational Information & Resources */}
                   <button
                     type="button"
                     onClick={() => setActiveTab('education')}
-                    className="w-full text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-4 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+                    className="w-full text-left bg-gradient-to-br from-[#BAE6FD]/85 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] rounded-2xl border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 flex items-center justify-between gap-4 shadow-sm transition-all cursor-pointer group"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
+                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-xs">
                         <BookOpen className="w-6 h-6" />
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-sm sm:text-base font-bold text-[#111827] group-hover:text-[#2563EB]">
+                        <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8]">
                           Educational Information & Updates
                         </h3>
-                        <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">
+                        <p className="text-xs font-semibold text-[#1E293B] mt-0.5 line-clamp-1">
                           Read verified JAMB, scholarship and academic bulletins.
                         </p>
                       </div>
                     </div>
-                    <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-[#2563EB] shrink-0" />
+                    <ChevronRight className="w-5 h-5 text-[#1D4ED8] shrink-0" />
                   </button>
                 </div>
               </section>
@@ -1282,26 +1315,26 @@ export const StudentPortalView: React.FC = () => {
                   setServicesDrillMode('document-categories');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className="w-full text-left rounded-3xl bg-[#EFF6FF] hover:bg-blue-100/60 border border-[#38BDF8]/40 p-5 sm:p-6 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+                className="w-full text-left rounded-3xl bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] p-5 sm:p-6 flex items-center justify-between gap-4 shadow-sm transition-all cursor-pointer group"
               >
                 <div className="flex items-start gap-4 min-w-0">
-                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-xs">
                     <FileText className="w-6 h-6" />
                   </div>
                   <div className="space-y-1 min-w-0">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#1D4ED8]">
                       Service Category
                     </span>
-                    <h2 className="text-base sm:text-lg font-extrabold text-[#111827] group-hover:text-[#2563EB]">
+                    <h2 className="text-base sm:text-lg font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8]">
                       Document Services
                     </h2>
-                    <p className="text-xs text-slate-600 max-w-xl">
+                    <p className="text-xs font-semibold text-[#1E293B] max-w-xl">
                       Explore and access the documents you need, all in one place.
                     </p>
                   </div>
                 </div>
 
-                <div className="w-10 h-10 rounded-full bg-white border border-[#E5E7EB] text-[#2563EB] flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
+                <div className="w-10 h-10 rounded-full bg-white border-2 border-[#38BDF8] text-[#1D4ED8] flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
                   <ChevronRight className="w-5 h-5" />
                 </div>
               </button>
@@ -1316,20 +1349,20 @@ export const StudentPortalView: React.FC = () => {
                       setSelectedServiceForEnquiry(svc.title);
                       setActiveTab('consultancy');
                     }}
-                    className="text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-4 flex items-center justify-between gap-3 transition-colors cursor-pointer group"
+                    className="text-left bg-gradient-to-br from-[#BAE6FD]/85 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] rounded-2xl border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 flex items-center justify-between gap-3 shadow-sm transition-all cursor-pointer group"
                   >
                     <div className="min-w-0">
-                      <span className="text-[11px] font-bold text-[#2563EB]">
+                      <span className="text-[11px] font-extrabold text-[#1D4ED8]">
                         Dept {svc.departmentCode}
                       </span>
-                      <h3 className="text-sm font-bold text-[#111827] group-hover:text-[#2563EB] truncate">
+                      <h3 className="text-sm font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8] truncate">
                         {svc.title}
                       </h3>
-                      <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">
+                      <p className="text-xs font-semibold text-[#1E293B] mt-0.5 line-clamp-1">
                         {svc.tagline || svc.description}
                       </p>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#2563EB] shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-[#1D4ED8] shrink-0" />
                   </button>
                 ))}
               </div>
@@ -1367,27 +1400,27 @@ export const StudentPortalView: React.FC = () => {
                     setPortalTab('affidavit-services');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-5 flex flex-col justify-between gap-4 transition-colors cursor-pointer group"
+                  className="text-left bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] rounded-2xl border-2 border-[#38BDF8] hover:border-[#2563EB] p-5 flex flex-col justify-between gap-4 shadow-sm transition-all cursor-pointer group"
                 >
                   <div className="flex items-start gap-3.5">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-xs">
                       <DocumentServiceIcon name="Scale" className="w-6 h-6" />
                     </div>
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-sm sm:text-base font-extrabold text-[#111827] group-hover:text-[#2563EB]">
+                        <h2 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8]">
                           AFFIDAVIT SERVICES
                         </h2>
-                        <span className="text-[10px] font-bold uppercase text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                        <span className="text-[10px] font-bold uppercase text-emerald-700 bg-white border border-emerald-300 px-2 py-0.5 rounded-md">
                           37 Types
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        Browse all 37 affidavit types with searchable selection, saved customer profile reuse, and supporting uploads.
+                      <p className="text-xs font-semibold text-[#1E293B] leading-relaxed">
+                        Browse all 37 affidavit types with searchable selection, payment protection, and saved profile reuse.
                       </p>
                     </div>
                   </div>
-                  <div className="pt-3 border-t border-[#E5E7EB] flex items-center justify-between text-xs font-semibold text-[#2563EB]">
+                  <div className="pt-3 border-t border-sky-300/70 flex items-center justify-between text-xs font-extrabold text-[#1D4ED8]">
                     <span className="font-mono-nums">37 Affidavit Types Available</span>
                     <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                   </div>
@@ -1410,22 +1443,22 @@ export const StudentPortalView: React.FC = () => {
                         setServicesDrillMode('document-list');
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
-                      className="text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-5 flex flex-col justify-between gap-4 transition-colors cursor-pointer group"
+                      className="text-left bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] rounded-2xl border-2 border-[#38BDF8] hover:border-[#2563EB] p-5 flex flex-col justify-between gap-4 shadow-sm transition-all cursor-pointer group"
                     >
                       <div className="flex items-start gap-3.5">
-                        <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
+                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-xs">
                           <DocumentServiceIcon name={cat.iconName} className="w-6 h-6" />
                         </div>
                         <div className="min-w-0 space-y-1">
-                          <h2 className="text-sm sm:text-base font-extrabold text-[#111827] group-hover:text-[#2563EB]">
+                          <h2 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8]">
                             {cat.title}
                           </h2>
-                          <p className="text-xs text-slate-600 leading-relaxed">
+                          <p className="text-xs font-semibold text-[#1E293B] leading-relaxed">
                             {cat.description}
                           </p>
                         </div>
                       </div>
-                      <div className="pt-3 border-t border-[#E5E7EB] flex items-center justify-between text-xs font-semibold text-[#2563EB]">
+                      <div className="pt-3 border-t border-sky-300/70 flex items-center justify-between text-xs font-extrabold text-[#1D4ED8]">
                         <span className="font-mono-nums">{availableCount} Available · {catDocs.length} Total</span>
                         <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                       </div>
@@ -1523,28 +1556,28 @@ export const StudentPortalView: React.FC = () => {
                                   });
                                 }
                               }}
-                              className="w-full text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-4 sm:p-5 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+                              className="w-full text-left bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] rounded-2xl border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 sm:p-5 flex items-center justify-between gap-4 shadow-sm transition-all cursor-pointer group"
                             >
                               <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-                                <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
+                                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-xs">
                                   <DocumentServiceIcon name={svc.iconName} className="w-6 h-6" />
                                 </div>
                                 <div className="min-w-0 space-y-1">
                                   <div className="flex flex-wrap items-center gap-2">
-                                    <h3 className="text-sm sm:text-base font-bold text-[#111827] group-hover:text-[#2563EB]">
+                                    <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8]">
                                       {svc.title}
                                     </h3>
-                                    <span className="text-[11px] font-bold uppercase text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                                    <span className="text-[11px] font-bold uppercase text-emerald-700 bg-white border border-emerald-300 px-2 py-0.5 rounded-md">
                                       Available
                                     </span>
                                   </div>
-                                  <p className="text-xs text-slate-600 line-clamp-2">{svc.description}</p>
-                                  <div className="text-xs font-bold text-[#2563EB] font-mono-nums">
+                                  <p className="text-xs font-semibold text-[#1E293B] line-clamp-2">{svc.description}</p>
+                                  <div className="text-xs font-extrabold text-[#1D4ED8] font-mono-nums">
                                     Fee: ₦{Number(svc.feeNgn ?? 5000).toLocaleString()} · ≈ {svc.estimatedMinutes || 5} mins
                                   </div>
                                 </div>
                               </div>
-                              <ChevronRight className="w-5 h-5 text-[#2563EB] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                              <ChevronRight className="w-5 h-5 text-[#1D4ED8] shrink-0 group-hover:translate-x-0.5 transition-transform" />
                             </button>
                           );
                         }
@@ -1554,24 +1587,24 @@ export const StudentPortalView: React.FC = () => {
                           <div
                             key={svc.id}
                             aria-disabled="true"
-                            className="w-full text-left bg-slate-50/70 rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 flex items-center justify-between gap-4 opacity-85"
+                            className="w-full text-left bg-[#E0F2FE]/55 rounded-2xl border-2 border-[#7DD3FC]/70 p-4 sm:p-5 flex items-center justify-between gap-4 opacity-90"
                           >
                             <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-                              <div className="w-12 h-12 rounded-2xl bg-white border border-[#E5E7EB] text-slate-400 flex items-center justify-center shrink-0">
+                              <div className="w-12 h-12 rounded-2xl bg-white border border-sky-200 text-[#0284C7] flex items-center justify-center shrink-0">
                                 <DocumentServiceIcon name={svc.iconName} className="w-6 h-6" />
                               </div>
                               <div className="min-w-0 space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <h3 className="text-sm sm:text-base font-bold text-[#111827]">{svc.title}</h3>
-                                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 bg-white border border-[#E5E7EB] px-2 py-0.5 rounded-md">
+                                  <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A]">{svc.title}</h3>
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1D4ED8] bg-white border border-sky-200 px-2 py-0.5 rounded-md">
                                     <Clock className="w-3 h-3 text-[#2563EB]" />
                                     <span>{label}</span>
                                   </span>
                                 </div>
-                                <p className="text-xs text-slate-500 line-clamp-2">{svc.description}</p>
+                                <p className="text-xs font-semibold text-[#1E293B] line-clamp-2">{svc.description}</p>
                               </div>
                             </div>
-                            <Lock className="w-4 h-4 text-slate-300 shrink-0" />
+                            <Lock className="w-4 h-4 text-[#0284C7] shrink-0" />
                           </div>
                         );
                       })}
@@ -2669,75 +2702,108 @@ export const StudentPortalView: React.FC = () => {
           )}
 
           {/* ================= 6. PAYMENT HISTORY ================= */}
-          {portalTab === 'payments' && (
-            <div className="bg-white rounded-3xl border border-[#E5E7EB] p-5 sm:p-6 space-y-4">
-              <div>
-                <h1 className="text-xl font-extrabold text-[#111827]">Payment History</h1>
-                <p className="text-xs text-slate-600">
-                  Server-verified Paystack payments linked to your account.
-                </p>
-              </div>
+          {portalTab === 'payments' && (() => {
+            const combinedPayments = [
+              ...payments.map((p) => ({
+                id: p.id,
+                kind: 'attestation' as const,
+                serviceTitle: 'Parent/Guardian Attestation',
+                reference: p.reference,
+                gateway: p.gateway,
+                amountNgn: p.amountNgn,
+                status: p.status,
+                createdAt: p.createdAt
+              })),
+              ...affidavitPayments.map((p) => ({
+                id: p.id,
+                kind: 'affidavit' as const,
+                serviceTitle: p.affidavitTitle || 'Affidavit Service',
+                reference: p.reference,
+                gateway: p.gateway,
+                amountNgn: p.amountNgn,
+                status: p.status,
+                createdAt: p.createdAt
+              }))
+            ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-              {payments.length === 0 ? (
-                <div className="p-8 text-center bg-[#EFF6FF]/50 rounded-2xl border border-[#E5E7EB] text-xs text-slate-600">
-                  No payment records found on your account yet.
+            return (
+              <div className="bg-white rounded-3xl border border-[#E5E7EB] p-5 sm:p-6 space-y-4">
+                <div>
+                  <h1 className="text-xl font-extrabold text-[#111827]">Payment History</h1>
+                  <p className="text-xs text-slate-600">
+                    Server-verified Paystack payments for Attestation and Affidavit services linked to your account.
+                  </p>
                 </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr className="border-b border-[#E5E7EB] text-slate-500 bg-[#EFF6FF]/60 font-semibold">
-                        <th className="py-3 px-3">Reference</th>
-                        <th className="py-3 px-3">Gateway</th>
-                        <th className="py-3 px-3 text-right">Amount</th>
-                        <th className="py-3 px-3">Status</th>
-                        <th className="py-3 px-3">Date</th>
-                        <th className="py-3 px-3 text-right">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#E5E7EB] font-mono-nums">
-                      {payments.map((p) => (
-                        <tr key={p.id} className="hover:bg-[#EFF6FF]/30">
-                          <td className="py-3 px-3 font-bold text-[#111827]">{p.reference}</td>
-                          <td className="py-3 px-3 capitalize font-sans">{p.gateway}</td>
-                          <td className="py-3 px-3 text-right font-bold text-[#111827]">
-                            ₦{p.amountNgn.toLocaleString()}
-                          </td>
-                          <td className="py-3 px-3 font-sans">
-                            <span
-                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                                p.status === 'verified'
-                                  ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                                  : p.status === 'failed'
-                                    ? 'text-rose-700 bg-rose-50 border-rose-200'
-                                    : 'text-amber-700 bg-amber-50 border-amber-200'
-                              }`}
-                            >
-                              {p.status}
-                            </span>
-                          </td>
-                          <td className="py-3 px-3 text-slate-500">
-                            {new Date(p.createdAt).toLocaleDateString()}
-                          </td>
-                          <td className="py-3 px-3 text-right font-sans">
-                            {p.status === 'pending' && (
-                              <button
-                                type="button"
-                                onClick={() => verifyPaymentReference(p.reference)}
-                                className="px-3 py-1 bg-[#2563EB] text-white rounded-lg font-semibold cursor-pointer"
-                              >
-                                Verify
-                              </button>
-                            )}
-                          </td>
+
+                {combinedPayments.length === 0 ? (
+                  <div className="p-8 text-center bg-[#EFF6FF]/50 rounded-2xl border border-[#E5E7EB] text-xs text-slate-600">
+                    No payment records found on your account yet.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="border-b border-[#E5E7EB] text-slate-500 bg-[#EFF6FF]/60 font-semibold">
+                          <th className="py-3 px-3">Service</th>
+                          <th className="py-3 px-3">Reference</th>
+                          <th className="py-3 px-3">Gateway</th>
+                          <th className="py-3 px-3 text-right">Amount</th>
+                          <th className="py-3 px-3">Status</th>
+                          <th className="py-3 px-3">Date</th>
+                          <th className="py-3 px-3 text-right">Action</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
+                      </thead>
+                      <tbody className="divide-y divide-[#E5E7EB] font-mono-nums">
+                        {combinedPayments.map((p) => (
+                          <tr key={p.id} className="hover:bg-[#EFF6FF]/30">
+                            <td className="py-3 px-3 font-sans font-semibold text-[#111827]">
+                              {p.serviceTitle}
+                            </td>
+                            <td className="py-3 px-3 font-bold text-[#111827]">{p.reference}</td>
+                            <td className="py-3 px-3 capitalize font-sans">{p.gateway}</td>
+                            <td className="py-3 px-3 text-right font-bold text-[#111827]">
+                              ₦{p.amountNgn.toLocaleString()}
+                            </td>
+                            <td className="py-3 px-3 font-sans">
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                                  p.status === 'verified'
+                                    ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                                    : p.status === 'failed'
+                                      ? 'text-rose-700 bg-rose-50 border-rose-200'
+                                      : 'text-amber-700 bg-amber-50 border-amber-200'
+                                }`}
+                              >
+                                {p.status}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-slate-500">
+                              {new Date(p.createdAt).toLocaleDateString()}
+                            </td>
+                            <td className="py-3 px-3 text-right font-sans">
+                              {p.status === 'pending' && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    p.kind === 'affidavit'
+                                      ? verifyAffidavitPaymentFromHistory(p.reference)
+                                      : verifyPaymentReference(p.reference)
+                                  }
+                                  className="px-3 py-1 bg-[#2563EB] text-white rounded-lg font-semibold cursor-pointer"
+                                >
+                                  Verify
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* ================= 7. PERSONAL PROFILE ================= */}
           {portalTab === 'profile' && (
@@ -2867,7 +2933,7 @@ export const StudentPortalView: React.FC = () => {
                 >
                   <span className="inline-flex items-center gap-2.5">
                     <CreditCard className="w-4 h-4 text-[#2563EB]" />
-                    <span>Payment History ({payments.length})</span>
+                    <span>Payment History ({payments.length + affidavitPayments.length})</span>
                   </span>
                   <ChevronRight className="w-4 h-4 text-slate-400" />
                 </button>

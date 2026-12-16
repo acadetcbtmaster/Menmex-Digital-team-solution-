@@ -88,6 +88,9 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
   const [editingService, setEditingService] = useState<AffidavitServiceRecord | null>(null);
   const [editingFields, setEditingFields] = useState<AffidavitFieldConfig[]>([]);
   const [savingService, setSavingService] = useState(false);
+  const [bulkFeeNgn, setBulkFeeNgn] = useState<number>(5000);
+  const [bulkPaymentRequired, setBulkPaymentRequired] = useState<boolean>(true);
+  const [savingBulkPricing, setSavingBulkPricing] = useState(false);
 
   useEffect(() => {
     setSubTab(initialTab);
@@ -327,6 +330,44 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
     }
   };
 
+  const handleBulkPricingUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingBulkPricing(true);
+    setBanner(null);
+    try {
+      const res = await authFetch(
+        '/api/admin/affidavits/services/bulk-pricing',
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            feeNgn: Math.max(0, Number(bulkFeeNgn || 0)),
+            paymentRequired: bulkPaymentRequired
+          })
+        },
+        'admin'
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setBanner({ type: 'error', message: json.message || 'Failed to update bulk pricing.' });
+        return;
+      }
+      if (Array.isArray(json.services)) {
+        setServices(json.services);
+      } else {
+        await loadServices();
+      }
+      setBanner({
+        type: 'success',
+        message: `Updated all ${services.length || 37} affidavits to ₦${Number(bulkFeeNgn || 0).toLocaleString()} (${bulkPaymentRequired ? 'Payment Required' : 'Free Access'}).`
+      });
+    } catch {
+      setBanner({ type: 'error', message: 'Network error applying bulk pricing.' });
+    } finally {
+      setSavingBulkPricing(false);
+    }
+  };
+
   const filteredCatalogue = services.filter((s) => {
     const q = catalogueSearch.trim().toLowerCase();
     return (
@@ -490,7 +531,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
                 <div className="p-4 rounded-2xl bg-[#EFF6FF]/60 border border-[#E5E7EB]">
                   <span className="text-slate-500 block">Reference Number</span>
                   <span className="font-mono-nums font-extrabold text-sm text-[#2563EB]">
@@ -501,6 +542,12 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                   <span className="text-slate-500 block">Affidavit Type</span>
                   <span className="font-extrabold text-sm text-[#111827]">
                     {selectedApp.affidavitTitleSnapshot}
+                  </span>
+                </div>
+                <div className="p-4 rounded-2xl bg-[#EFF6FF]/60 border border-[#E5E7EB]">
+                  <span className="text-slate-500 block">Paystack Reference</span>
+                  <span className="font-mono-nums font-bold text-[#111827]">
+                    {selectedApp.paymentReference || 'None / Waived'}
                   </span>
                 </div>
                 <div className="p-4 rounded-2xl bg-[#EFF6FF]/60 border border-[#E5E7EB]">
@@ -822,7 +869,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                   <div>
                     <label className="block font-semibold text-[#111827] mb-1">Fee (NGN)</label>
                     <input
@@ -835,7 +882,20 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                       className="w-full min-h-[42px] px-3 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl font-mono-nums focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
                     />
                   </div>
-                  <div className="flex flex-col justify-end pb-2">
+                  <div className="pb-2">
+                    <label className="inline-flex items-center gap-2 font-semibold text-[#111827] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={editingService.paymentRequired}
+                        onChange={(e) =>
+                          setEditingService({ ...editingService, paymentRequired: e.target.checked })
+                        }
+                        className="accent-[#2563EB]"
+                      />
+                      <span>Require Payment First</span>
+                    </label>
+                  </div>
+                  <div className="pb-2">
                     <label className="inline-flex items-center gap-2 font-semibold text-[#111827] cursor-pointer">
                       <input
                         type="checkbox"
@@ -1057,6 +1117,48 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
             </form>
           ) : (
             <div className="space-y-4">
+              {/* Bulk Fee Update Bar */}
+              <form
+                onSubmit={handleBulkPricingUpdate}
+                className="bg-[#EFF6FF]/70 rounded-2xl border border-sky-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
+              >
+                <div>
+                  <strong className="text-[#111827] block">Bulk Affidavit Fee &amp; Payment Gate</strong>
+                  <span className="text-slate-600">
+                    Update all {services.length || 37} affidavit types in one click, or edit individual fees below.
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-[#111827]">₦</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={bulkFeeNgn}
+                      onChange={(e) => setBulkFeeNgn(Number(e.target.value || 0))}
+                      className="w-28 min-h-[38px] px-2.5 py-1.5 bg-white border border-[#E5E7EB] rounded-xl font-mono-nums font-bold focus:border-[#2563EB] focus:outline-hidden"
+                    />
+                  </div>
+                  <label className="inline-flex items-center gap-1.5 font-semibold text-[#111827] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={bulkPaymentRequired}
+                      onChange={(e) => setBulkPaymentRequired(e.target.checked)}
+                      className="accent-[#2563EB]"
+                    />
+                    <span>Require Payment</span>
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={savingBulkPricing}
+                    className="min-h-[38px] px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {savingBulkPricing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>Apply to All 37</span>
+                  </button>
+                </div>
+              </form>
+
               <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="relative flex-1">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1088,7 +1190,12 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                       </div>
                       <p className="text-[11px] text-slate-500">
                         {svc.categoryGroup} · {(svc.fields || []).length} fields ·{' '}
-                        {svc.isActive ? 'Active' : 'Hidden'}
+                        <span className="font-mono-nums font-semibold text-[#2563EB]">
+                          {svc.paymentRequired && svc.feeNgn > 0
+                            ? `₦${Number(svc.feeNgn).toLocaleString()} (Paid Gate)`
+                            : 'Free'}
+                        </span>{' '}
+                        · {svc.isActive ? 'Active' : 'Hidden'}
                       </p>
                     </div>
                     <button

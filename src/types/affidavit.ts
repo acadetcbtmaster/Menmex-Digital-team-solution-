@@ -136,6 +136,25 @@ export interface AffidavitStatusHistoryRecord {
   createdAt: string;
 }
 
+export type AffidavitPaymentStatus = 'pending' | 'verified' | 'failed';
+
+export interface AffidavitPaymentRecord {
+  id: string;
+  userId: string;
+  affidavitServiceId: string;
+  affidavitTitle?: string;
+  reference: string;
+  gateway: 'paystack';
+  amountKobo: number;
+  amountNgn: number;
+  currency: 'NGN';
+  status: AffidavitPaymentStatus;
+  applicationId?: string | null;
+  gatewayResponse?: Record<string, unknown> | null;
+  verifiedAt?: string | null;
+  createdAt: string;
+}
+
 export interface AffidavitApplicationRecord {
   id: string;
   referenceNumber: string;
@@ -143,6 +162,8 @@ export interface AffidavitApplicationRecord {
   affidavitServiceId: string;
   affidavitTitleSnapshot: string;
   status: AffidavitStatus;
+  paymentId?: string | null;
+  paymentReference?: string | null;
   customerInfoSnapshot: Partial<CustomerAffidavitProfile>;
   declarationConfirmed: boolean;
   adminNotes: string;

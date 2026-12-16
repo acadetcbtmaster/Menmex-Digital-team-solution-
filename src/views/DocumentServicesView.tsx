@@ -71,32 +71,32 @@ export const DocumentServicesView: React.FC = () => {
                 setActiveTab('affidavit-services');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="w-full text-left rounded-3xl bg-white hover:bg-[#EFF6FF]/50 border border-[#E5E7EB] hover:border-[#38BDF8] p-6 flex flex-col justify-between gap-5 transition-colors cursor-pointer group"
+              className="w-full text-left rounded-3xl bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] p-6 flex flex-col justify-between gap-5 shadow-sm transition-all cursor-pointer group"
             >
               <div className="flex items-start gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] flex items-center justify-center text-white shrink-0">
+                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] flex items-center justify-center text-white shrink-0 shadow-xs">
                   <DocumentServiceIcon name="Scale" className="w-7 h-7" />
                 </div>
                 <div className="space-y-1.5 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base sm:text-lg font-extrabold text-[#111827] group-hover:text-[#2563EB] transition-colors">
+                    <h3 className="text-base sm:text-lg font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8] transition-colors">
                       AFFIDAVIT SERVICES
                     </h3>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 bg-white border border-emerald-300 px-2 py-0.5 rounded-md">
                       37 Types
                     </span>
                   </div>
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    Browse all 37 official affidavit types, apply with dynamic requirements, reuse your customer profile, and upload supporting documents.
+                  <p className="text-xs sm:text-sm font-semibold text-[#1E293B] leading-relaxed">
+                    Browse all 37 official affidavit types, pay fee to unlock application form, reuse your customer profile, and upload supporting documents.
                   </p>
                 </div>
               </div>
 
-              <div className="pt-3.5 border-t border-[#E5E7EB] flex items-center justify-between gap-3 text-xs">
-                <span className="font-semibold text-[#2563EB] font-mono-nums">
+              <div className="pt-3.5 border-t-2 border-[#38BDF8]/40 flex items-center justify-between gap-3 text-xs">
+                <span className="font-extrabold text-[#1D4ED8] font-mono-nums">
                   37 Affidavit Types Active
                 </span>
-                <span className="inline-flex items-center gap-1 font-bold text-[#2563EB]">
+                <span className="inline-flex items-center gap-1 font-extrabold text-[#1D4ED8]">
                   <span>Browse & Apply</span>
                   <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                 </span>
@@ -113,25 +113,25 @@ export const DocumentServicesView: React.FC = () => {
                   type="button"
                   key={cat.id}
                   onClick={() => handleOpenCategory(cat.id)}
-                  className="w-full text-left rounded-3xl bg-white hover:bg-[#EFF6FF]/50 border border-[#E5E7EB] hover:border-[#38BDF8] p-6 flex flex-col justify-between gap-5 transition-colors cursor-pointer group"
+                  className="w-full text-left rounded-3xl bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] p-6 flex flex-col justify-between gap-5 shadow-sm transition-all cursor-pointer group"
                 >
                   <div className="flex items-start gap-4">
-                    <div className="w-14 h-14 rounded-2xl bg-[#EFF6FF] border border-sky-200/80 flex items-center justify-center text-[#2563EB] shrink-0">
+                    <div className="w-14 h-14 rounded-2xl bg-white border-2 border-[#38BDF8]/70 flex items-center justify-center text-[#2563EB] shrink-0 shadow-xs">
                       <DocumentServiceIcon name={cat.iconName} className="w-7 h-7" />
                     </div>
                     <div className="space-y-1.5 min-w-0 flex-1">
-                      <h3 className="text-base sm:text-lg font-extrabold text-[#111827] group-hover:text-[#2563EB] transition-colors">
+                      <h3 className="text-base sm:text-lg font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8] transition-colors">
                         {cat.title}
                       </h3>
-                      <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                      <p className="text-xs sm:text-sm font-semibold text-[#1E293B] leading-relaxed">
                         {cat.description}
                       </p>
                     </div>
                   </div>
 
-                  <div className="pt-3.5 border-t border-[#E5E7EB] flex items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-2 text-slate-600 font-mono-nums">
-                      <span className="font-semibold text-[#2563EB]">
+                  <div className="pt-3.5 border-t-2 border-[#38BDF8]/40 flex items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2 text-[#1E293B] font-bold font-mono-nums">
+                      <span className="font-extrabold text-[#1D4ED8]">
                         {availableCount} Available
                       </span>
                       {comingSoonCount > 0 && (
@@ -141,7 +141,7 @@ export const DocumentServicesView: React.FC = () => {
                         </>
                       )}
                     </div>
-                    <span className="inline-flex items-center gap-1 font-bold text-[#2563EB]">
+                    <span className="inline-flex items-center gap-1 font-extrabold text-[#1D4ED8]">
                       <span>Open</span>
                       <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                     </span>

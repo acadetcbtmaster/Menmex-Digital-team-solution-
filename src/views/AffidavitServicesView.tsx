@@ -4,6 +4,7 @@ import type {
   AffidavitApplicationRecord,
   AffidavitDocumentRecord,
   AffidavitFieldConfig,
+  AffidavitPaymentRecord,
   AffidavitServiceRecord,
   CommonCustomerFieldKey,
   CustomerAffidavitProfile
@@ -14,6 +15,7 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
+  CreditCard,
   Download,
   Edit3,
   FileCheck2,
@@ -74,6 +76,28 @@ function getProfileValue(profile: Partial<CustomerAffidavitProfile>, key: Common
   return String((profile as any)[key] || '');
 }
 
+function loadAffidavitPaystackScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const win = window as any;
+    if (win.PaystackPop) {
+      resolve(true);
+      return;
+    }
+    const existing = document.querySelector('script[src="https://js.paystack.co/v1/inline.js"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(Boolean((window as any).PaystackPop)));
+      existing.addEventListener('error', () => resolve(false));
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://js.paystack.co/v1/inline.js';
+    script.async = true;
+    script.onload = () => resolve(Boolean((window as any).PaystackPop));
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFinishedPortal?: () => void }> = ({
   embeddedInPortal = false,
   onFinishedPortal
@@ -87,7 +111,9 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
     setSelectedAffidavitIdOrSlug,
     editingAffidavitAppId,
     setEditingAffidavitAppId,
-    setPostLoginTab
+    setPostLoginTab,
+    pendingAffidavitPaymentRef,
+    setPendingAffidavitPaymentRef
   } = useApp();
 
   // Catalog state
@@ -95,6 +121,16 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
+
+  // Gateway & payment gate state
+  const [gatewayConfigured, setGatewayConfigured] = useState(false);
+  const [paystackPublicKey, setPaystackPublicKey] = useState('');
+  const [checkingPayment, setCheckingPayment] = useState(false);
+  const [paymentRequired, setPaymentRequired] = useState(false);
+  const [verifiedPayment, setVerifiedPayment] = useState<AffidavitPaymentRecord | null>(null);
+  const [paymentProcessing, setPaymentProcessing] = useState(false);
+  const [verifyingRefInput, setVerifyingRefInput] = useState('');
+  const [paymentStatusNotice, setPaymentStatusNotice] = useState<string | null>(null);
 
   // Selected service & wizard state
   const [selectedService, setSelectedService] = useState<AffidavitServiceRecord | null>(null);
@@ -125,6 +161,10 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
       const json = await res.json();
       if (json.success && Array.isArray(json.services)) {
         setServices(json.services);
+      }
+      if (json.gateway) {
+        setGatewayConfigured(Boolean(json.gateway.configured));
+        setPaystackPublicKey(json.gateway.publicKey || '');
       }
     } catch {
       setErrorBanner('Could not load Affidavit Services catalogue. Please refresh.');
@@ -217,8 +257,145 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
     });
   }, [services, searchTerm, categoryFilter]);
 
+  const checkAvailablePayment = async (svc: AffidavitServiceRecord) => {
+    const svcRequiresPay = Boolean(svc.paymentRequired) && Number(svc.feeNgn || 0) > 0;
+    setPaymentRequired(svcRequiresPay);
+    if (!studentUser || !svcRequiresPay) {
+      setVerifiedPayment(null);
+      return;
+    }
+    setCheckingPayment(true);
+    try {
+      const res = await authFetch(`/api/affidavits/payments/available/${svc.id}`);
+      const json = await res.json();
+      if (json.gateway) {
+        setGatewayConfigured(Boolean(json.gateway.configured));
+        setPaystackPublicKey(json.gateway.publicKey || '');
+      }
+      if (json.success) {
+        setPaymentRequired(Boolean(json.paymentRequired));
+        setVerifiedPayment(json.unlocked && json.payment ? json.payment : null);
+      }
+    } catch {
+      // keep fallback state
+    } finally {
+      setCheckingPayment(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!selectedService || !studentUser || editingAffidavitAppId) {
+      return;
+    }
+    checkAvailablePayment(selectedService);
+  }, [selectedService?.id, studentUser?.id, editingAffidavitAppId]);
+
+  const verifyAffidavitPaymentReference = async (reference: string) => {
+    setErrorBanner(null);
+    setPaymentStatusNotice(`Verifying payment reference ${reference} with Paystack...`);
+    setPaymentProcessing(true);
+    try {
+      const res = await authFetch('/api/affidavits/payments/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference })
+      });
+      const json = await res.json();
+      if (res.ok && json.success && json.payment) {
+        setVerifiedPayment(json.payment);
+        setPaymentStatusNotice(null);
+        if (!selectedService && json.payment.affidavitServiceId) {
+          const matched = services.find((s) => s.id === json.payment.affidavitServiceId);
+          if (matched) setSelectedService(matched);
+        }
+      } else {
+        setPaymentStatusNotice(null);
+        setErrorBanner(json.message || 'Server could not verify this Paystack payment reference.');
+      }
+    } catch {
+      setPaymentStatusNotice(null);
+      setErrorBanner('Network error verifying affidavit payment.');
+    } finally {
+      setPaymentProcessing(false);
+    }
+  };
+
+  useEffect(() => {
+    if (studentUser && pendingAffidavitPaymentRef && !loadingCatalog) {
+      const ref = pendingAffidavitPaymentRef;
+      setPendingAffidavitPaymentRef(null);
+      verifyAffidavitPaymentReference(ref);
+    }
+  }, [studentUser?.id, pendingAffidavitPaymentRef, loadingCatalog]);
+
+  const handleInitiateAffidavitPayment = async () => {
+    if (!selectedService) return;
+    setErrorBanner(null);
+    setPaymentStatusNotice(null);
+    setPaymentProcessing(true);
+    try {
+      const res = await authFetch('/api/affidavits/payments/initialize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ affidavitServiceId: selectedService.id })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setErrorBanner(json.message || 'Could not initialize Paystack payment.');
+        setPaymentProcessing(false);
+        return;
+      }
+
+      if (json.alreadyUnlocked) {
+        setVerifiedPayment(json.payment || null);
+        setPaymentProcessing(false);
+        return;
+      }
+
+      setVerifyingRefInput(json.reference || '');
+      const pubKey = json.publicKey || paystackPublicKey;
+      const scriptReady = pubKey ? await loadAffidavitPaystackScript() : false;
+      const paystackPop = (window as any).PaystackPop;
+
+      if (scriptReady && paystackPop && pubKey && studentUser) {
+        const handler = paystackPop.setup({
+          key: pubKey,
+          email: studentUser.email,
+          amount: json.amountKobo,
+          ref: json.reference,
+          currency: 'NGN',
+          callback: () => {
+            verifyAffidavitPaymentReference(json.reference);
+          },
+          onClose: () => {
+            setPaymentProcessing(false);
+            setPaymentStatusNotice(
+              `Payment window closed. Reference: ${json.reference}. If you completed payment, click "Verify Payment" below.`
+            );
+          }
+        });
+        handler.openIframe();
+      } else if (json.authorizationUrl) {
+        setPaymentProcessing(false);
+        setPaymentStatusNotice(
+          `Payment initialized (Reference: ${json.reference}). Complete payment on Paystack, then click "Verify Payment".`
+        );
+        window.open(json.authorizationUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        setPaymentProcessing(false);
+        setErrorBanner('Paystack checkout session did not return a payment link.');
+      }
+    } catch {
+      setErrorBanner('Network error starting Paystack payment.');
+      setPaymentProcessing(false);
+    }
+  };
+
   const handleSelectAffidavit = (svc: AffidavitServiceRecord) => {
     setErrorBanner(null);
+    setPaymentStatusNotice(null);
+    setVerifiedPayment(null);
+    setVerifyingRefInput('');
     setSubmittedApp(null);
     setEditingAffidavitAppId(null);
     setAnswersMap({});
@@ -421,7 +598,9 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
           customerInfo,
           answers: answersPayload,
           documentIds: docIds,
-          declarationConfirmed
+          declarationConfirmed,
+          paymentId: verifiedPayment?.id || null,
+          paymentReference: verifiedPayment?.reference || null
         })
       });
       const json = await res.json();
@@ -431,6 +610,8 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
       }
 
       setSubmittedApp(json.application);
+      setVerifiedPayment(null);
+      setVerifyingRefInput('');
       setEditingAffidavitAppId(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -620,7 +801,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
               </div>
               <div className="space-y-1.5 max-w-md mx-auto">
                 <h2 className="text-lg font-extrabold text-[#111827]">
-                  Sign In to Apply & Reuse Your Profile
+                  Sign In to Pay &amp; Access Form
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600">
                   Your personal information and uploaded documents are stored privately in your MenMex account and automatically reused for future affidavit requests.
@@ -637,8 +818,115 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                 </button>
               </div>
             </div>
+          ) : !editingAffidavitAppId && checkingPayment ? (
+            <div className="bg-white rounded-3xl border border-[#E5E7EB] p-8 text-center flex items-center justify-center gap-2.5 text-sm text-slate-600">
+              <Loader2 className="w-5 h-5 animate-spin text-[#2563EB]" />
+              <span>Checking payment status for {selectedService.title}...</span>
+            </div>
+          ) : !editingAffidavitAppId && paymentRequired && !verifiedPayment ? (
+            /* PAYMENT GATE: PAY BEFORE FORM ACCESS */
+            <div className="bg-white rounded-3xl border-2 border-[#38BDF8] p-6 sm:p-8 space-y-6">
+              <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-4">
+                <div>
+                  <span className="text-xs font-extrabold text-[#2563EB] uppercase tracking-wider">
+                    Payment Required · Step 1 Before Form Access
+                  </span>
+                  <h2 className="text-xl font-extrabold text-[#0F172A] mt-0.5">
+                    Unlock {selectedService.title} Form
+                  </h2>
+                </div>
+                <CreditCard className="w-7 h-7 text-[#2563EB] shrink-0" />
+              </div>
+
+              <p className="text-xs sm:text-sm text-slate-700 font-medium">
+                Complete the affidavit processing fee via Paystack. The application form unlocks immediately once your payment is verified on our server.
+              </p>
+
+              <div className="p-5 rounded-2xl bg-gradient-to-br from-[#BAE6FD]/80 via-[#E0F2FE] to-[#EFF6FF] border-2 border-[#38BDF8] flex items-center justify-between">
+                <div>
+                  <span className="text-xs font-bold text-[#1E293B] block">Official Processing Fee</span>
+                  <span className="text-2xl sm:text-3xl font-extrabold text-[#1D4ED8] font-mono-nums">
+                    ₦{Number(selectedService.feeNgn || 5000).toLocaleString()}
+                  </span>
+                </div>
+                <div className="text-right text-xs text-[#1E293B]">
+                  <span className="block font-extrabold text-[#0F172A]">Paystack Secured</span>
+                  <span className="font-semibold">Card · Transfer · USSD</span>
+                </div>
+              </div>
+
+              {!gatewayConfigured && (
+                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+                  <strong>Paystack API Keys Needed on Server:</strong>
+                  <p>
+                    Configure <code className="font-mono-nums">PAYSTACK_SECRET_KEY</code> and{' '}
+                    <code className="font-mono-nums">PAYSTACK_PUBLIC_KEY</code> in your server environment variables to process online payments.
+                  </p>
+                </div>
+              )}
+
+              {errorBanner && (
+                <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-700 flex items-center gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                  <span>{errorBanner}</span>
+                </div>
+              )}
+
+              {paymentStatusNotice && (
+                <div className="p-3.5 rounded-2xl bg-[#EFF6FF] border border-sky-200 text-xs sm:text-sm text-[#1D4ED8] font-semibold flex items-center gap-2.5">
+                  <Info className="w-4 h-4 shrink-0" />
+                  <span>{paymentStatusNotice}</span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={paymentProcessing || !selectedService.isActive}
+                onClick={handleInitiateAffidavitPayment}
+                className="w-full min-h-[50px] py-3 px-6 rounded-2xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {paymentProcessing ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Lock className="w-4 h-4" />
+                )}
+                <span>Pay ₦{Number(selectedService.feeNgn || 5000).toLocaleString()} &amp; Unlock Form</span>
+              </button>
+
+              <div className="pt-4 border-t border-[#E5E7EB] space-y-2.5">
+                <span className="text-xs font-bold text-[#111827] block">
+                  Already paid? Verify Reference:
+                </span>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={verifyingRefInput}
+                    onChange={(e) => setVerifyingRefInput(e.target.value)}
+                    placeholder="PAY-AFF-2026-..."
+                    className="flex-1 min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl text-xs font-mono-nums focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={paymentProcessing || !verifyingRefInput.trim()}
+                    onClick={() => verifyAffidavitPaymentReference(verifyingRefInput.trim())}
+                    className="min-h-[44px] px-5 py-2 bg-[#111827] hover:bg-slate-800 text-white text-xs font-bold rounded-xl cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  >
+                    Verify Payment
+                  </button>
+                </div>
+              </div>
+            </div>
           ) : (
             <div className="space-y-5">
+              {verifiedPayment && (
+                <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-semibold flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>Payment Verified · Form Unlocked</span>
+                  </span>
+                  <span className="font-mono-nums font-bold">{verifiedPayment.reference}</span>
+                </div>
+              )}
               {/* Stepper */}
               <div className="grid grid-cols-4 gap-2">
                 {[
@@ -1325,30 +1613,37 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                 type="button"
                 key={svc.id}
                 onClick={() => handleSelectAffidavit(svc)}
-                className="w-full text-left rounded-2xl bg-white hover:bg-[#EFF6FF]/50 border border-[#E5E7EB] hover:border-[#38BDF8] p-4 sm:p-5 flex flex-col justify-between gap-3.5 transition-colors cursor-pointer group"
+                className="w-full text-left rounded-2xl bg-gradient-to-br from-[#BAE6FD]/85 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 sm:p-5 flex flex-col justify-between gap-3.5 shadow-sm transition-all cursor-pointer group"
               >
                 <div className="flex items-start gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] border border-sky-200/80 text-[#2563EB] font-mono-nums text-xs font-extrabold flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white font-mono-nums text-xs font-extrabold flex items-center justify-center shrink-0 shadow-xs">
                     {String(svc.numberOrder).padStart(2, '0')}
                   </div>
                   <div className="min-w-0 space-y-1 flex-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB] block">
-                      {svc.categoryGroup}
-                    </span>
-                    <h2 className="text-sm sm:text-base font-extrabold text-[#111827] group-hover:text-[#2563EB] leading-snug">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#1D4ED8] block">
+                        {svc.categoryGroup}
+                      </span>
+                      <span className="text-[11px] font-mono-nums font-extrabold text-[#1D4ED8] bg-white border border-sky-200 px-2 py-0.5 rounded-md">
+                        {svc.paymentRequired && svc.feeNgn > 0
+                          ? `₦${Number(svc.feeNgn).toLocaleString()}`
+                          : 'Free'}
+                      </span>
+                    </div>
+                    <h2 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8] leading-snug">
                       {svc.title}
                     </h2>
-                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
+                    <p className="text-xs font-semibold text-[#1E293B] leading-relaxed line-clamp-2">
                       {svc.description}
                     </p>
                   </div>
                 </div>
 
-                <div className="pt-2.5 border-t border-[#E5E7EB] flex items-center justify-between text-xs">
-                  <span className="text-slate-500 font-mono-nums">
+                <div className="pt-2.5 border-t border-sky-300/70 flex items-center justify-between text-xs">
+                  <span className="text-[#1E293B] font-semibold font-mono-nums">
                     {(svc.fields || []).length} tailored questions · {svc.requiredDocumentTypes.length} doc slots
                   </span>
-                  <span className="inline-flex items-center gap-1 font-bold text-[#2563EB]">
+                  <span className="inline-flex items-center gap-1 font-extrabold text-[#1D4ED8]">
                     <span>Apply</span>
                     <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                   </span>

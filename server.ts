@@ -816,23 +816,33 @@ app.post('/api/reset-data', async (_req, res) => {
 });
 
 // Mount Parent/Guardian Attestation Module Routes
-registerAttestationRoutes(app, attestationRepo, async (subject, fullName, phone, email, message) => {
-  const db = readDatabase();
-  await dispatchAutomatedNotifications(
-    {
-      type: 'enquiry',
-      referenceNumber: subject,
-      fullName,
-      phone,
-      email,
-      serviceCategory: 'Parent/Guardian Attestation',
-      subject,
-      message
-    },
-    db
-  );
-  await saveDatabase(db);
-});
+registerAttestationRoutes(
+  app,
+  attestationRepo,
+  async (subject, fullName, phone, email, message) => {
+    const db = readDatabase();
+    await dispatchAutomatedNotifications(
+      {
+        type: 'enquiry',
+        referenceNumber: subject,
+        fullName,
+        phone,
+        email,
+        serviceCategory: 'Parent/Guardian Attestation',
+        subject,
+        message
+      },
+      db
+    );
+    await saveDatabase(db);
+  },
+  async (reference, eventData) => {
+    const affPay = await affidavitRepo.findPaymentByReference(reference);
+    if (affPay && affPay.status !== 'verified' && Number(eventData?.amount || 0) >= affPay.amountKobo) {
+      await affidavitRepo.updatePaymentStatus(affPay.id, 'verified', eventData);
+    }
+  }
+);
 
 // Mount Affidavit Services Module Routes
 registerAffidavitRoutes(app, affidavitRepo, attestationRepo, async (subject, fullName, phone, email, message) => {

@@ -820,8 +820,8 @@ export const AFFIDAVIT_CATALOG_SEED: AffidavitServiceRecord[] = RAW_SEEDS.map((r
     requiredDocumentTypes: raw.docs,
     requiresPassportPhoto: Boolean(raw.requiresPassportPhoto),
     requiresSignature: Boolean(raw.requiresSignature),
-    feeNgn: 0,
-    paymentRequired: false,
+    feeNgn: 5000,
+    paymentRequired: true,
     isActive: true,
     updatedAt: new Date().toISOString(),
     fields

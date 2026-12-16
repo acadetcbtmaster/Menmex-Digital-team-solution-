@@ -7,6 +7,8 @@ import type {
   AffidavitApplicationRecord,
   AffidavitDocumentRecord,
   AffidavitFieldConfig,
+  AffidavitPaymentRecord,
+  AffidavitPaymentStatus,
   AffidavitServiceRecord,
   AffidavitStatus,
   AffidavitStatusHistoryRecord,
@@ -21,6 +23,8 @@ interface LocalAffidavitStore {
   answers: AffidavitAnswerRecord[];
   documents: AffidavitDocumentRecord[];
   statusHistory: AffidavitStatusHistoryRecord[];
+  payments: AffidavitPaymentRecord[];
+  pricingMigratedV2?: boolean;
 }
 
 export class AffidavitRepository {
@@ -52,7 +56,9 @@ export class AffidavitRepository {
       applications: [],
       answers: [],
       documents: [],
-      statusHistory: []
+      statusHistory: [],
+      payments: [],
+      pricingMigratedV2: true
     };
   }
 
@@ -68,7 +74,15 @@ export class AffidavitRepository {
         const existingServices: AffidavitServiceRecord[] = Array.isArray(raw.services) ? raw.services : [];
         const existingFields: AffidavitFieldConfig[] = Array.isArray(raw.fieldConfigs) ? raw.fieldConfigs : [];
 
-        const svcMap = new Map(existingServices.map((s) => [s.id, s]));
+        const shouldUpgradeSeedPricing = !raw.pricingMigratedV2;
+        const svcMap = new Map(
+          existingServices.map((s) => {
+            if (shouldUpgradeSeedPricing && Number(s.feeNgn || 0) === 0 && !s.paymentRequired) {
+              return [s.id, { ...s, feeNgn: 5000, paymentRequired: true }];
+            }
+            return [s.id, s];
+          })
+        );
         for (const seedSvc of seeded.services) {
           if (!svcMap.has(seedSvc.id)) {
             svcMap.set(seedSvc.id, seedSvc);
@@ -82,15 +96,21 @@ export class AffidavitRepository {
           }
         }
 
-        return {
+        const migrated: LocalAffidavitStore = {
           customerProfiles: Array.isArray(raw.customerProfiles) ? raw.customerProfiles : [],
           services: Array.from(svcMap.values()).sort((a, b) => a.numberOrder - b.numberOrder),
           fieldConfigs: Array.from(fldMap.values()).sort((a, b) => a.sortOrder - b.sortOrder),
           applications: Array.isArray(raw.applications) ? raw.applications : [],
           answers: Array.isArray(raw.answers) ? raw.answers : [],
           documents: Array.isArray(raw.documents) ? raw.documents : [],
-          statusHistory: Array.isArray(raw.statusHistory) ? raw.statusHistory : []
+          statusHistory: Array.isArray(raw.statusHistory) ? raw.statusHistory : [],
+          payments: Array.isArray(raw.payments) ? raw.payments : [],
+          pricingMigratedV2: true
         };
+        if (shouldUpgradeSeedPricing) {
+          this.saveLocalStore(migrated);
+        }
+        return migrated;
       }
     } catch (err) {
       console.warn('[AFFIDAVIT_DB] Could not load local store, initializing defaults:', err);
@@ -130,10 +150,19 @@ export class AffidavitRepository {
     }
 
     try {
+      const preCheck = await this.pool.query("SELECT to_regclass('public.affidavit_payments') AS existing");
+      const paymentsTableExisted = Boolean(preCheck.rows?.[0]?.existing);
+
       const migrationPath = path.resolve(process.cwd(), 'migrations', '002_affidavit_module.sql');
       if (fs.existsSync(migrationPath)) {
         const sql = fs.readFileSync(migrationPath, 'utf-8');
         await this.pool.query(sql);
+      }
+
+      if (!paymentsTableExisted) {
+        await this.pool.query(
+          'UPDATE affidavit_services SET fee_ngn = 5000, payment_required = TRUE WHERE fee_ngn = 0 AND payment_required = FALSE'
+        );
       }
 
       for (const svc of AFFIDAVIT_CATALOG_SEED) {
@@ -403,6 +432,33 @@ export class AffidavitRepository {
       this.saveLocalStore();
     }
     return await this.getServiceByIdOrSlug(id);
+  }
+
+  public async bulkUpdatePricing(feeNgn: number, paymentRequired: boolean): Promise<AffidavitServiceRecord[]> {
+    const cleanFee = Math.max(0, Math.round(Number(feeNgn) || 0));
+    const reqPayment = Boolean(paymentRequired) && cleanFee > 0;
+
+    if (this.pool) {
+      try {
+        await this.pool.query(
+          'UPDATE affidavit_services SET fee_ngn = $1, payment_required = $2, updated_at = CURRENT_TIMESTAMP',
+          [cleanFee, reqPayment]
+        );
+        return await this.listServices(true);
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    const now = new Date().toISOString();
+    this.store.services = this.store.services.map((s) => ({
+      ...s,
+      feeNgn: cleanFee,
+      paymentRequired: reqPayment,
+      updatedAt: now
+    }));
+    this.saveLocalStore();
+    return await this.listServices(true);
   }
 
   public async replaceServiceFields(
@@ -711,6 +767,222 @@ export class AffidavitRepository {
     this.saveLocalStore();
   }
 
+  private mapPaymentRow(row: any): AffidavitPaymentRecord {
+    return {
+      id: row.id,
+      userId: row.user_id ?? row.userId,
+      affidavitServiceId: row.affidavit_service_id ?? row.affidavitServiceId,
+      affidavitTitle: row.affidavit_title ?? row.affidavitTitle ?? undefined,
+      reference: row.reference,
+      gateway: 'paystack',
+      amountKobo: Number(row.amount_kobo ?? row.amountKobo ?? 0),
+      amountNgn: Number(row.amount_ngn ?? row.amountNgn ?? 0),
+      currency: 'NGN',
+      status: row.status,
+      applicationId: row.application_id ?? row.applicationId ?? null,
+      gatewayResponse: row.gateway_response ?? row.gatewayResponse ?? null,
+      verifiedAt:
+        row.verified_at instanceof Date ? row.verified_at.toISOString() : (row.verified_at ?? row.verifiedAt ?? null),
+      createdAt:
+        row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at ?? row.createdAt ?? '')
+    };
+  }
+
+  public async createPayment(payment: AffidavitPaymentRecord): Promise<AffidavitPaymentRecord> {
+    if (this.pool) {
+      try {
+        await this.pool.query(
+          `INSERT INTO affidavit_payments (
+            id, user_id, affidavit_service_id, reference, gateway,
+            amount_kobo, amount_ngn, currency, status, application_id, gateway_response, verified_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          [
+            payment.id,
+            payment.userId,
+            payment.affidavitServiceId,
+            payment.reference,
+            payment.gateway,
+            payment.amountKobo,
+            payment.amountNgn,
+            payment.currency,
+            payment.status,
+            payment.applicationId || null,
+            payment.gatewayResponse ? JSON.stringify(payment.gatewayResponse) : null,
+            payment.verifiedAt || null
+          ]
+        );
+        return (await this.findPaymentById(payment.id)) || payment;
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    this.store.payments.unshift(payment);
+    this.saveLocalStore();
+    return payment;
+  }
+
+  public async findPaymentById(id: string): Promise<AffidavitPaymentRecord | null> {
+    if (this.pool) {
+      try {
+        const res = await this.pool.query(
+          `SELECT p.*, s.title AS affidavit_title
+           FROM affidavit_payments p
+           LEFT JOIN affidavit_services s ON s.id = p.affidavit_service_id
+           WHERE p.id = $1 LIMIT 1`,
+          [id]
+        );
+        if (res.rows.length === 0) return null;
+        return this.mapPaymentRow(res.rows[0]);
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+    const found = this.store.payments.find((p) => p.id === id);
+    if (!found) return null;
+    const svc = this.store.services.find((s) => s.id === found.affidavitServiceId);
+    return { ...found, affidavitTitle: found.affidavitTitle || svc?.title };
+  }
+
+  public async findPaymentByReference(reference: string): Promise<AffidavitPaymentRecord | null> {
+    const clean = reference.trim();
+    if (this.pool) {
+      try {
+        const res = await this.pool.query(
+          `SELECT p.*, s.title AS affidavit_title
+           FROM affidavit_payments p
+           LEFT JOIN affidavit_services s ON s.id = p.affidavit_service_id
+           WHERE p.reference = $1 LIMIT 1`,
+          [clean]
+        );
+        if (res.rows.length === 0) return null;
+        return this.mapPaymentRow(res.rows[0]);
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+    const found = this.store.payments.find((p) => p.reference === clean);
+    if (!found) return null;
+    const svc = this.store.services.find((s) => s.id === found.affidavitServiceId);
+    return { ...found, affidavitTitle: found.affidavitTitle || svc?.title };
+  }
+
+  public async updatePaymentStatus(
+    paymentId: string,
+    status: AffidavitPaymentStatus,
+    gatewayResponse?: Record<string, unknown> | null
+  ): Promise<AffidavitPaymentRecord | null> {
+    const verifiedAt = status === 'verified' ? new Date().toISOString() : null;
+    if (this.pool) {
+      try {
+        await this.pool.query(
+          `UPDATE affidavit_payments SET
+            status = $2,
+            gateway_response = COALESCE($3, gateway_response),
+            verified_at = COALESCE($4, verified_at)
+           WHERE id = $1`,
+          [paymentId, status, gatewayResponse ? JSON.stringify(gatewayResponse) : null, verifiedAt]
+        );
+        return await this.findPaymentById(paymentId);
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    const idx = this.store.payments.findIndex((p) => p.id === paymentId);
+    if (idx === -1) return null;
+    this.store.payments[idx] = {
+      ...this.store.payments[idx],
+      status,
+      gatewayResponse: gatewayResponse !== undefined ? gatewayResponse : this.store.payments[idx].gatewayResponse,
+      verifiedAt: verifiedAt || this.store.payments[idx].verifiedAt
+    };
+    this.saveLocalStore();
+    return await this.findPaymentById(paymentId);
+  }
+
+  public async findAvailableVerifiedPaymentForService(
+    userId: string,
+    affidavitServiceId: string
+  ): Promise<AffidavitPaymentRecord | null> {
+    if (this.pool) {
+      try {
+        const res = await this.pool.query(
+          `SELECT p.*, s.title AS affidavit_title
+           FROM affidavit_payments p
+           LEFT JOIN affidavit_services s ON s.id = p.affidavit_service_id
+           WHERE p.user_id = $1
+             AND p.affidavit_service_id = $2
+             AND p.status = 'verified'
+             AND (p.application_id IS NULL OR p.application_id = '')
+           ORDER BY p.verified_at DESC NULLS LAST, p.created_at DESC
+           LIMIT 1`,
+          [userId, affidavitServiceId]
+        );
+        if (res.rows.length === 0) return null;
+        return this.mapPaymentRow(res.rows[0]);
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    const match = this.store.payments.find(
+      (p) =>
+        p.userId === userId &&
+        p.affidavitServiceId === affidavitServiceId &&
+        p.status === 'verified' &&
+        !p.applicationId
+    );
+    if (!match) return null;
+    const svc = this.store.services.find((s) => s.id === match.affidavitServiceId);
+    return { ...match, affidavitTitle: match.affidavitTitle || svc?.title };
+  }
+
+  public async linkPaymentToApplication(paymentId: string, applicationId: string): Promise<void> {
+    if (this.pool) {
+      try {
+        await this.pool.query('UPDATE affidavit_payments SET application_id = $2 WHERE id = $1', [
+          paymentId,
+          applicationId
+        ]);
+        return;
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    const idx = this.store.payments.findIndex((p) => p.id === paymentId);
+    if (idx !== -1) {
+      this.store.payments[idx].applicationId = applicationId;
+      this.saveLocalStore();
+    }
+  }
+
+  public async listPaymentsByUser(userId: string): Promise<AffidavitPaymentRecord[]> {
+    if (this.pool) {
+      try {
+        const res = await this.pool.query(
+          `SELECT p.*, s.title AS affidavit_title
+           FROM affidavit_payments p
+           LEFT JOIN affidavit_services s ON s.id = p.affidavit_service_id
+           WHERE p.user_id = $1
+           ORDER BY p.created_at DESC`,
+          [userId]
+        );
+        return res.rows.map((r) => this.mapPaymentRow(r));
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    return this.store.payments
+      .filter((p) => p.userId === userId)
+      .map((p) => {
+        const svc = this.store.services.find((s) => s.id === p.affidavitServiceId);
+        return { ...p, affidavitTitle: p.affidavitTitle || svc?.title };
+      });
+  }
+
   public async createApplication(params: {
     userId: string;
     service: AffidavitServiceRecord;
@@ -719,12 +991,14 @@ export class AffidavitRepository {
     documentIds: string[];
     declarationConfirmed: boolean;
     actorName: string;
+    paymentId?: string | null;
+    paymentReference?: string | null;
   }): Promise<AffidavitApplicationRecord> {
     const id = `aff-app-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
     const year = new Date().getFullYear();
     const referenceNumber = `AFF-${year}-${String(Math.floor(100000 + Math.random() * 900000))}`;
     const now = new Date().toISOString();
-    const initialStatus: AffidavitStatus = params.service.paymentRequired ? 'Awaiting Payment' : 'Pending Review';
+    const initialStatus: AffidavitStatus = 'Pending Review';
 
     const answerRecords: AffidavitAnswerRecord[] = params.answers.map((a, idx) => ({
       id: `${id}-ans-${idx + 1}`,
@@ -750,8 +1024,8 @@ export class AffidavitRepository {
           `INSERT INTO affidavit_applications (
             id, reference_number, user_id, affidavit_service_id, affidavit_title_snapshot,
             status, customer_info_snapshot, declaration_confirmed, admin_notes,
-            submitted_at, created_at, updated_at
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+            payment_id, payment_reference, submitted_at, created_at, updated_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'',$9,$10,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
           [
             id,
             referenceNumber,
@@ -760,7 +1034,9 @@ export class AffidavitRepository {
             params.service.title,
             initialStatus,
             JSON.stringify(params.customerInfoSnapshot),
-            params.declarationConfirmed
+            params.declarationConfirmed,
+            params.paymentId || null,
+            params.paymentReference || null
           ]
         );
 
@@ -773,6 +1049,9 @@ export class AffidavitRepository {
         }
 
         await this.linkDocumentsToApplication(params.documentIds, id, params.userId);
+        if (params.paymentId) {
+          await this.linkPaymentToApplication(params.paymentId, id);
+        }
 
         await this.pool.query(
           `INSERT INTO affidavit_status_history (id, application_id, status, changed_by_id, changed_by_name, note)
@@ -794,6 +1073,8 @@ export class AffidavitRepository {
       affidavitServiceId: params.service.id,
       affidavitTitleSnapshot: params.service.title,
       status: initialStatus,
+      paymentId: params.paymentId || null,
+      paymentReference: params.paymentReference || null,
       customerInfoSnapshot: params.customerInfoSnapshot,
       declarationConfirmed: params.declarationConfirmed,
       adminNotes: '',
@@ -808,6 +1089,9 @@ export class AffidavitRepository {
     this.store.applications.unshift(appRecord);
     this.store.answers.push(...answerRecords);
     await this.linkDocumentsToApplication(params.documentIds, id, params.userId);
+    if (params.paymentId) {
+      await this.linkPaymentToApplication(params.paymentId, id);
+    }
     this.store.statusHistory.unshift(historyEntry);
     this.saveLocalStore();
 
@@ -909,6 +1193,8 @@ export class AffidavitRepository {
       affidavitServiceId: row.affidavit_service_id ?? row.affidavitServiceId,
       affidavitTitleSnapshot: row.affidavit_title_snapshot ?? row.affidavitTitleSnapshot,
       status: row.status,
+      paymentId: row.payment_id ?? row.paymentId ?? null,
+      paymentReference: row.payment_reference ?? row.paymentReference ?? null,
       customerInfoSnapshot: row.customer_info_snapshot ?? row.customerInfoSnapshot ?? {},
       declarationConfirmed: Boolean(row.declaration_confirmed ?? row.declarationConfirmed),
       adminNotes: row.admin_notes ?? row.adminNotes ?? '',

@@ -106,31 +106,31 @@ export const DocumentCategoryView: React.FC = () => {
                       type="button"
                       key={svc.id}
                       onClick={() => handleDocumentClick(svc)}
-                      className="w-full text-left rounded-2xl bg-white hover:bg-[#EFF6FF]/50 border border-[#E5E7EB] hover:border-[#38BDF8] p-4 sm:p-5 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+                      className="w-full text-left rounded-2xl bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 sm:p-5 flex items-center justify-between gap-4 shadow-sm transition-all cursor-pointer group"
                     >
                       <div className="flex items-start sm:items-center gap-4 min-w-0">
-                        <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] border border-sky-200/80 text-[#2563EB] flex items-center justify-center shrink-0">
+                        <div className="w-12 h-12 rounded-2xl bg-white border-2 border-[#38BDF8]/70 text-[#2563EB] flex items-center justify-center shrink-0">
                           <DocumentServiceIcon name={svc.iconName} className="w-6 h-6" />
                         </div>
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-sm sm:text-base font-extrabold text-[#111827] group-hover:text-[#2563EB] transition-colors">
+                            <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8] transition-colors">
                               {svc.title}
                             </h3>
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                            <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800 bg-white border border-emerald-300 px-2 py-0.5 rounded-md">
                               Available
                             </span>
                           </div>
-                          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed line-clamp-2">
+                          <p className="text-xs sm:text-sm font-semibold text-[#1E293B] leading-relaxed line-clamp-2">
                             {svc.description}
                           </p>
-                          <div className="text-xs font-semibold text-[#2563EB] font-mono-nums">
+                          <div className="text-xs font-extrabold text-[#1D4ED8] font-mono-nums">
                             Processing Fee: ₦{Number(svc.feeNgn || 0).toLocaleString()} · ≈ {svc.estimatedMinutes || 5} mins
                           </div>
                         </div>
                       </div>
 
-                      <div className="w-10 h-10 rounded-full bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0 group-hover:bg-[#2563EB] group-hover:text-white transition-colors">
+                      <div className="w-10 h-10 rounded-full bg-white border-2 border-[#38BDF8] text-[#2563EB] flex items-center justify-center shrink-0 group-hover:bg-[#2563EB] group-hover:text-white group-hover:border-[#2563EB] transition-colors">
                         <ChevronRight className="w-5 h-5" />
                       </div>
                     </button>
@@ -143,33 +143,33 @@ export const DocumentCategoryView: React.FC = () => {
                   <div
                     key={svc.id}
                     aria-disabled="true"
-                    className="w-full text-left rounded-2xl bg-slate-50/70 border border-[#E5E7EB] p-4 sm:p-5 flex items-center justify-between gap-4 opacity-85"
+                    className="w-full text-left rounded-2xl bg-[#EFF6FF]/90 border-2 border-[#BAE6FD] p-4 sm:p-5 flex items-center justify-between gap-4 opacity-90"
                   >
                     <div className="flex items-start sm:items-center gap-4 min-w-0">
-                      <div className="w-12 h-12 rounded-2xl bg-white border border-[#E5E7EB] text-slate-400 flex items-center justify-center shrink-0">
+                      <div className="w-12 h-12 rounded-2xl bg-white border border-[#BAE6FD] text-slate-500 flex items-center justify-center shrink-0">
                         <DocumentServiceIcon name={svc.iconName} className="w-6 h-6" />
                       </div>
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-sm sm:text-base font-bold text-[#111827]">
+                          <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A]">
                             {svc.title}
                           </h3>
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 bg-white border border-[#E5E7EB] px-2 py-0.5 rounded-md">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1D4ED8] bg-white border border-[#BAE6FD] px-2 py-0.5 rounded-md">
                             {status === 'unavailable' ? (
-                              <Lock className="w-3 h-3 text-slate-400" />
+                              <Lock className="w-3 h-3 text-slate-500" />
                             ) : (
                               <Clock className="w-3 h-3 text-[#2563EB]" />
                             )}
                             <span>{statusLabel}</span>
                           </span>
                         </div>
-                        <p className="text-xs sm:text-sm text-slate-500 leading-relaxed line-clamp-2">
+                        <p className="text-xs sm:text-sm font-semibold text-slate-700 leading-relaxed line-clamp-2">
                           {svc.description}
                         </p>
                       </div>
                     </div>
 
-                    <div className="w-10 h-10 rounded-full bg-white border border-[#E5E7EB] text-slate-300 flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-full bg-white border border-[#BAE6FD] text-slate-400 flex items-center justify-center shrink-0">
                       <Lock className="w-4 h-4" />
                     </div>
                   </div>
