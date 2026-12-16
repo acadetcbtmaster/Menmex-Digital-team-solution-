@@ -9,7 +9,8 @@ import {
   Files,
   ShieldCheck,
   FolderOpen,
-  ScrollText
+  ScrollText,
+  Scale
 } from 'lucide-react';
 
 interface DocumentServiceIconProps {
@@ -22,6 +23,8 @@ export const DocumentServiceIcon: React.FC<DocumentServiceIconProps> = ({
   className = 'w-6 h-6'
 }) => {
   switch (name) {
+    case 'Scale':
+      return <Scale className={className} />;
     case 'FileCheck2':
       return <FileCheck2 className={className} />;
     case 'Award':

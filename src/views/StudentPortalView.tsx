@@ -7,8 +7,10 @@ import {
   ServicePaymentRecord,
   ValidationReport
 } from '../types/attestation.ts';
+import type { AffidavitApplicationRecord } from '../types/affidavit.ts';
 import { AttestationDocumentPreview } from '../components/AttestationDocumentPreview.tsx';
 import { DocumentServiceIcon } from '../components/DocumentServiceIcon.tsx';
+import { AffidavitServicesView } from './AffidavitServicesView.tsx';
 import {
   User,
   FileText,
@@ -101,7 +103,7 @@ function compressProfileImage(file: File): Promise<string> {
   });
 }
 
-type PortalSection = 'home' | 'services' | 'applications' | 'documents' | 'apply' | 'payments' | 'profile';
+type PortalSection = 'home' | 'services' | 'affidavit-services' | 'applications' | 'documents' | 'apply' | 'payments' | 'profile';
 
 export const StudentPortalView: React.FC = () => {
   const {
@@ -118,7 +120,10 @@ export const StudentPortalView: React.FC = () => {
     setSelectedServiceForEnquiry,
     documentCategories,
     documentServices,
-    refreshDocumentCatalog
+    refreshDocumentCatalog,
+    postLoginTab,
+    setPostLoginTab,
+    setEditingAffidavitAppId
   } = useApp();
 
   // Auth View State
@@ -148,6 +153,8 @@ export const StudentPortalView: React.FC = () => {
 
   // Student Data
   const [applications, setApplications] = useState<AttestationApplicationRecord[]>([]);
+  const [affidavitApps, setAffidavitApps] = useState<AffidavitApplicationRecord[]>([]);
+  const [selectedAffidavitDetail, setSelectedAffidavitDetail] = useState<AffidavitApplicationRecord | null>(null);
   const [payments, setPayments] = useState<ServicePaymentRecord[]>([]);
   const [loadingPortal, setLoadingPortal] = useState(false);
   const [portalBanner, setPortalBanner] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
@@ -199,14 +206,17 @@ export const StudentPortalView: React.FC = () => {
     if (!studentUser) return;
     setLoadingPortal(true);
     try {
-      const [appsRes, payRes] = await Promise.all([
+      const [appsRes, payRes, affRes] = await Promise.all([
         authFetch('/api/student/applications'),
-        authFetch('/api/student/payments')
+        authFetch('/api/student/payments'),
+        authFetch('/api/affidavits/applications')
       ]);
       const appsJson = await appsRes.json();
       const payJson = await payRes.json();
+      const affJson = await affRes.json();
       if (appsJson.success) setApplications(appsJson.applications || []);
       if (payJson.success) setPayments(payJson.payments || []);
+      if (affJson.success) setAffidavitApps(affJson.applications || []);
     } catch {
       // ignore
     } finally {
@@ -226,6 +236,10 @@ export const StudentPortalView: React.FC = () => {
       setProfilePhoto(studentUser.profilePhotoUrl || '');
       setStudentFullName((prev) => prev || studentUser.fullName);
       loadStudentWorkspace();
+      if (postLoginTab === 'affidavit-services') {
+        setPortalTab('affidavit-services');
+        setPostLoginTab(null);
+      }
     }
   }, [studentUser?.id]);
 
@@ -1346,6 +1360,39 @@ export const StudentPortalView: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {/* AFFIDAVIT SERVICES (37 Affidavit Types) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPortalTab('affidavit-services');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="text-left bg-white hover:bg-[#EFF6FF]/40 rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-5 flex flex-col justify-between gap-4 transition-colors cursor-pointer group"
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0">
+                      <DocumentServiceIcon name="Scale" className="w-6 h-6" />
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-sm sm:text-base font-extrabold text-[#111827] group-hover:text-[#2563EB]">
+                          AFFIDAVIT SERVICES
+                        </h2>
+                        <span className="text-[10px] font-bold uppercase text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                          37 Types
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 leading-relaxed">
+                        Browse all 37 affidavit types with searchable selection, saved customer profile reuse, and supporting uploads.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="pt-3 border-t border-[#E5E7EB] flex items-center justify-between text-xs font-semibold text-[#2563EB]">
+                    <span className="font-mono-nums">37 Affidavit Types Available</span>
+                    <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                  </div>
+                </button>
+
                 {documentCategories.map((cat) => {
                   const catDocs = documentServices.filter(
                     (s) => (s.categoryId || 'cat-affidavits-attestations') === cat.id
@@ -1386,6 +1433,35 @@ export const StudentPortalView: React.FC = () => {
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {/* ================= 2B. EMBEDDED AFFIDAVIT SERVICES ================= */}
+          {portalTab === 'affidavit-services' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPortalTab('services');
+                    setServicesDrillMode('document-categories');
+                  }}
+                  className="min-h-[40px] inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#111827] hover:text-[#2563EB] cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Document Services</span>
+                </button>
+                <span className="text-xs font-mono-nums font-semibold text-[#2563EB]">
+                  37 Affidavit Types
+                </span>
+              </div>
+              <AffidavitServicesView
+                embeddedInPortal
+                onFinishedPortal={() => {
+                  loadStudentWorkspace();
+                  setPortalTab('applications');
+                }}
+              />
             </div>
           )}
 
@@ -1752,6 +1828,228 @@ export const StudentPortalView: React.FC = () => {
                   })}
                 </div>
               )}
+
+              {/* Customer Affidavit Applications Section */}
+              <div className="pt-4 border-t border-[#E5E7EB] space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-extrabold text-[#111827]">My Affidavit Applications ({affidavitApps.length})</h2>
+                    <p className="text-xs text-slate-600">
+                      Track submitted affidavits across all stages, edit correction requests, and download final processed documents.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPortalTab('affidavit-services');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="min-h-[40px] px-4 py-2 rounded-xl bg-[#EFF6FF] hover:bg-blue-100/70 text-[#2563EB] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer self-start"
+                  >
+                    <FilePlus2 className="w-3.5 h-3.5" />
+                    <span>Browse 37 Affidavits</span>
+                  </button>
+                </div>
+
+                {selectedAffidavitDetail ? (
+                  <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 sm:p-6 space-y-5">
+                    <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3.5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAffidavitDetail(null)}
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2563EB] cursor-pointer"
+                      >
+                        <ArrowLeft className="w-4 h-4" />
+                        <span>Back to Affidavit List</span>
+                      </button>
+                      <span className="px-3 py-1 rounded-full border border-sky-200 bg-[#EFF6FF] text-[#2563EB] text-xs font-bold">
+                        {selectedAffidavitDetail.status}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      <div className="p-3 rounded-xl bg-[#EFF6FF]/60 border border-[#E5E7EB]">
+                        <span className="text-slate-500 block">Reference</span>
+                        <span className="font-mono-nums font-bold text-[#111827]">{selectedAffidavitDetail.referenceNumber}</span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-[#EFF6FF]/60 border border-[#E5E7EB]">
+                        <span className="text-slate-500 block">Affidavit Type</span>
+                        <span className="font-bold text-[#111827]">{selectedAffidavitDetail.affidavitTitleSnapshot}</span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-[#EFF6FF]/60 border border-[#E5E7EB]">
+                        <span className="text-slate-500 block">Submitted</span>
+                        <span className="font-mono-nums font-bold text-[#111827]">
+                          {new Date(selectedAffidavitDetail.submittedAt || selectedAffidavitDetail.createdAt).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+
+                    {selectedAffidavitDetail.correctionNote && (
+                      <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                        <strong className="block mb-0.5">Correction Requested by Admin:</strong>
+                        {selectedAffidavitDetail.correctionNote}
+                      </div>
+                    )}
+
+                    {selectedAffidavitDetail.rejectionReason && (
+                      <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                        <strong className="block mb-0.5">Rejection Reason:</strong>
+                        {selectedAffidavitDetail.rejectionReason}
+                      </div>
+                    )}
+
+                    <div className="space-y-2 text-xs">
+                      <h3 className="font-bold text-[#2563EB] uppercase">Submitted Affidavit Responses</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {(selectedAffidavitDetail.answers || []).map((ans) => (
+                          <div key={ans.id} className="p-3 rounded-xl bg-slate-50 border border-[#E5E7EB]">
+                            <span className="text-slate-500 block">{ans.fieldLabel}</span>
+                            <span className="font-semibold text-[#111827] whitespace-pre-wrap">{ans.fieldValue || '—'}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {selectedAffidavitDetail.statusHistory && selectedAffidavitDetail.statusHistory.length > 0 && (
+                      <div className="space-y-2 text-xs border-t border-[#E5E7EB] pt-3">
+                        <h3 className="font-bold text-slate-500 uppercase">Status Timeline</h3>
+                        <ul className="space-y-1.5">
+                          {selectedAffidavitDetail.statusHistory.map((h) => (
+                            <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 text-slate-600">
+                              <span>
+                                <strong className="text-[#111827]">{h.status}</strong> — {h.note}
+                              </span>
+                              <span className="font-mono-nums text-[11px]">{new Date(h.createdAt).toLocaleString()}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-2.5 pt-2 border-t border-[#E5E7EB]">
+                      {selectedAffidavitDetail.status === 'Correction Required' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingAffidavitAppId(selectedAffidavitDetail.id);
+                            setSelectedAffidavitDetail(null);
+                            setPortalTab('affidavit-services');
+                          }}
+                          className="min-h-[42px] px-4 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit & Resubmit Application</span>
+                        </button>
+                      )}
+                      {selectedAffidavitDetail.finalDocument && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const doc = selectedAffidavitDetail.finalDocument!;
+                            const res = await authFetch(`/api/affidavits/documents/${doc.id}/download`);
+                            if (res.ok) {
+                              const blob = await res.blob();
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              a.download = doc.originalFileName;
+                              document.body.appendChild(a);
+                              a.click();
+                              a.remove();
+                              setTimeout(() => URL.revokeObjectURL(url), 4000);
+                            }
+                          }}
+                          className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Download Processed Document</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : affidavitApps.length === 0 ? (
+                  <div className="bg-white rounded-2xl border border-[#E5E7EB] p-6 text-center text-xs text-slate-600">
+                    No affidavit applications submitted yet. Click <strong>Browse 37 Affidavits</strong> above to get started.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {affidavitApps.map((app) => (
+                      <div key={app.id} className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-bold text-[#111827]">{app.affidavitTitleSnapshot}</span>
+                              <span className="font-mono-nums text-xs font-bold text-[#2563EB] bg-[#EFF6FF] px-2 py-0.5 rounded-md">
+                                {app.referenceNumber}
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-500 font-mono-nums mt-0.5">
+                              Submitted {new Date(app.submittedAt || app.createdAt).toLocaleDateString()}
+                            </div>
+                          </div>
+                          <span className="self-start sm:self-center px-3 py-1 rounded-full border border-sky-200 bg-[#EFF6FF] text-[#2563EB] text-xs font-semibold">
+                            {app.status}
+                          </span>
+                        </div>
+                        {app.status === 'Correction Required' && app.correctionNote && (
+                          <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                            <strong>Correction Needed:</strong> {app.correctionNote}
+                          </div>
+                        )}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E7EB]">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedAffidavitDetail(app)}
+                            className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] text-xs font-semibold text-[#111827] inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-[#2563EB]" />
+                            <span>View Details</span>
+                          </button>
+                          <div className="flex flex-wrap gap-2">
+                            {app.status === 'Correction Required' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingAffidavitAppId(app.id);
+                                  setPortalTab('affidavit-services');
+                                }}
+                                className="min-h-[38px] px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                <span>Fix & Resubmit</span>
+                              </button>
+                            )}
+                            {app.finalDocument && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const doc = app.finalDocument!;
+                                  const res = await authFetch(`/api/affidavits/documents/${doc.id}/download`);
+                                  if (res.ok) {
+                                    const blob = await res.blob();
+                                    const url = URL.createObjectURL(blob);
+                                    const a = document.createElement('a');
+                                    a.href = url;
+                                    a.download = doc.originalFileName;
+                                    document.body.appendChild(a);
+                                    a.click();
+                                    a.remove();
+                                    setTimeout(() => URL.revokeObjectURL(url), 4000);
+                                  }
+                                }}
+                                className="min-h-[38px] px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                <span>Download Processed File</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -1761,18 +2059,18 @@ export const StudentPortalView: React.FC = () => {
               <div>
                 <h1 className="text-xl font-extrabold text-[#111827]">My Documents</h1>
                 <p className="text-xs sm:text-sm text-slate-600">
-                  Download your administrator-approved official attestation PDF letters.
+                  Download your administrator-approved official attestation PDF letters and processed affidavits.
                 </p>
               </div>
 
-              {approvedDocuments.length === 0 ? (
+              {approvedDocuments.length === 0 && affidavitApps.filter((a) => Boolean(a.finalDocument)).length === 0 ? (
                 <div className="bg-white rounded-3xl border border-[#E5E7EB] p-8 text-center space-y-3">
                   <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center mx-auto">
                     <FileCheck2 className="w-6 h-6" />
                   </div>
-                  <div className="text-base font-bold text-[#111827]">No approved PDFs ready yet</div>
+                  <div className="text-base font-bold text-[#111827]">No approved documents ready yet</div>
                   <p className="text-xs text-slate-600 max-w-md mx-auto">
-                    Once your submitted Parent/Guardian Attestation application passes validation and administrator approval, your A4 PDF will appear here.
+                    Once your submitted Parent/Guardian Attestation or Affidavit application is verified and completed, your downloadable file will appear here.
                   </p>
                   <button
                     type="button"
@@ -1819,6 +2117,55 @@ export const StudentPortalView: React.FC = () => {
                       </button>
                     </div>
                   ))}
+
+                  {affidavitApps
+                    .filter((a) => Boolean(a.finalDocument))
+                    .map((app) => (
+                      <div
+                        key={app.id}
+                        className="bg-white rounded-2xl border border-[#E5E7EB] p-5 flex flex-col justify-between gap-4"
+                      >
+                        <div className="flex items-start gap-3.5">
+                          <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                            <FileCheck2 className="w-6 h-6" />
+                          </div>
+                          <div className="min-w-0 space-y-1">
+                            <div className="text-xs font-mono-nums font-bold text-[#2563EB]">
+                              {app.referenceNumber} · {app.status}
+                            </div>
+                            <h3 className="text-sm font-bold text-[#111827] truncate">
+                              {app.affidavitTitleSnapshot}
+                            </h3>
+                            <p className="text-xs text-slate-600 truncate">
+                              {app.finalDocument?.originalFileName}
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const doc = app.finalDocument!;
+                            const res = await authFetch(`/api/affidavits/documents/${doc.id}/download`);
+                            if (res.ok) {
+                              const blob = await res.blob();
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              a.download = doc.originalFileName;
+                              document.body.appendChild(a);
+                              a.click();
+                              a.remove();
+                              setTimeout(() => URL.revokeObjectURL(url), 4000);
+                            }
+                          }}
+                          className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                          <Download className="w-4 h-4" />
+                          <span>Download Processed Affidavit</span>
+                        </button>
+                      </div>
+                    ))}
                 </div>
               )}
             </div>

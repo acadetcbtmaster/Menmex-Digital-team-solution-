@@ -33,6 +33,12 @@ interface AppContextType {
   documentServices: AttestationServiceConfig[];
   selectedDocumentCategoryId: string;
   setSelectedDocumentCategoryId: (id: string) => void;
+  selectedAffidavitIdOrSlug: string | null;
+  setSelectedAffidavitIdOrSlug: (idOrSlug: string | null) => void;
+  editingAffidavitAppId: string | null;
+  setEditingAffidavitAppId: (id: string | null) => void;
+  postLoginTab: string | null;
+  setPostLoginTab: (tab: string | null) => void;
   refreshDocumentCatalog: () => Promise<void>;
   selectedArticle: EducationalArticle | null;
   setSelectedArticle: (article: EducationalArticle | null) => void;
@@ -159,6 +165,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ]);
   const [documentServices, setDocumentServices] = useState<AttestationServiceConfig[]>([]);
   const [selectedDocumentCategoryId, setSelectedDocumentCategoryId] = useState<string>('cat-affidavits-attestations');
+  const [selectedAffidavitIdOrSlug, setSelectedAffidavitIdOrSlug] = useState<string | null>(null);
+  const [editingAffidavitAppId, setEditingAffidavitAppId] = useState<string | null>(null);
+  const [postLoginTab, setPostLoginTab] = useState<string | null>(null);
   const [selectedArticle, setSelectedArticle] = useState<EducationalArticle | null>(null);
   const [selectedServiceForEnquiry, setSelectedServiceForEnquiry] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -809,6 +818,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         documentServices,
         selectedDocumentCategoryId,
         setSelectedDocumentCategoryId,
+        selectedAffidavitIdOrSlug,
+        setSelectedAffidavitIdOrSlug,
+        editingAffidavitAppId,
+        setEditingAffidavitAppId,
+        postLoginTab,
+        setPostLoginTab,
         refreshDocumentCatalog,
         selectedArticle,
         setSelectedArticle,

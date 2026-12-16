@@ -1,0 +1,1363 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useApp } from '../context/AppContext.tsx';
+import type {
+  AffidavitApplicationRecord,
+  AffidavitDocumentRecord,
+  AffidavitFieldConfig,
+  AffidavitServiceRecord,
+  CommonCustomerFieldKey,
+  CustomerAffidavitProfile
+} from '../types/affidavit.ts';
+import {
+  ArrowLeft,
+  ArrowRight,
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Download,
+  Edit3,
+  FileCheck2,
+  FileText,
+  Info,
+  Loader2,
+  Lock,
+  Search,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  UserCheck
+} from 'lucide-react';
+
+interface CustomerFieldMeta {
+  key: CommonCustomerFieldKey;
+  label: string;
+  type: 'text' | 'date' | 'select' | 'tel' | 'email' | 'textarea';
+  placeholder?: string;
+  required?: boolean;
+  options?: string[];
+  colSpan?: 2;
+}
+
+const CUSTOMER_FIELD_DEFINITIONS: Record<CommonCustomerFieldKey, CustomerFieldMeta> = {
+  firstName: { key: 'firstName', label: 'First Name', type: 'text', placeholder: 'Enter first name', required: true },
+  middleName: { key: 'middleName', label: 'Middle Name (Optional)', type: 'text', placeholder: 'Optional middle name', required: false },
+  surname: { key: 'surname', label: 'Surname / Last Name', type: 'text', placeholder: 'Enter surname', required: true },
+  dateOfBirth: { key: 'dateOfBirth', label: 'Date of Birth', type: 'date', required: true },
+  gender: { key: 'gender', label: 'Gender', type: 'select', options: ['Male', 'Female', 'Other'], required: true },
+  maritalStatus: { key: 'maritalStatus', label: 'Marital Status', type: 'select', options: ['Single', 'Married', 'Divorced', 'Widowed'], required: true },
+  occupation: { key: 'occupation', label: 'Occupation / Profession', type: 'text', placeholder: 'e.g., Student / Engineer / Trader', required: true },
+  phoneNumber: { key: 'phoneNumber', label: 'Phone Number', type: 'tel', placeholder: 'e.g., 08031234567', required: true },
+  email: { key: 'email', label: 'Email Address', type: 'email', placeholder: 'applicant@example.com', required: true },
+  residentialAddress: { key: 'residentialAddress', label: 'Current Residential Address', type: 'textarea', placeholder: 'House number, street, city, state', required: true, colSpan: 2 },
+  nationality: { key: 'nationality', label: 'Nationality', type: 'text', placeholder: 'e.g., Nigerian', required: true },
+  stateOfOrigin: { key: 'stateOfOrigin', label: 'State of Origin', type: 'text', placeholder: 'e.g., Kogi State', required: true },
+  lga: { key: 'lga', label: 'Local Government Area (LGA)', type: 'text', placeholder: 'e.g., Lokoja', required: true },
+  townOfOrigin: { key: 'townOfOrigin', label: 'Town / Village of Origin', type: 'text', placeholder: 'Enter hometown', required: true },
+  idType: { key: 'idType', label: 'Identification Type', type: 'select', options: ['NIN', 'National Voter Card', 'Driver Licence', 'International Passport', 'Student ID'], required: true },
+  idNumber: { key: 'idNumber', label: 'Identification Number', type: 'text', placeholder: 'Enter ID number', required: true },
+  passportPhoto: { key: 'passportPhoto', label: 'Passport Photograph', type: 'text', required: false },
+  signature: { key: 'signature', label: 'Applicant Signature Specimen', type: 'text', required: false }
+};
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read selected file.'));
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.readAsDataURL(file);
+  });
+}
+
+function getProfileValue(profile: Partial<CustomerAffidavitProfile>, key: CommonCustomerFieldKey): string {
+  if (key === 'passportPhoto') return profile.passportPhotoDocId || '';
+  if (key === 'signature') return profile.signatureDocId || '';
+  return String((profile as any)[key] || '');
+}
+
+export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFinishedPortal?: () => void }> = ({
+  embeddedInPortal = false,
+  onFinishedPortal
+}) => {
+  const {
+    studentUser,
+    authFetch,
+    goBack,
+    setActiveTab,
+    selectedAffidavitIdOrSlug,
+    setSelectedAffidavitIdOrSlug,
+    editingAffidavitAppId,
+    setEditingAffidavitAppId,
+    setPostLoginTab
+  } = useApp();
+
+  // Catalog state
+  const [services, setServices] = useState<AffidavitServiceRecord[]>([]);
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('All');
+
+  // Selected service & wizard state
+  const [selectedService, setSelectedService] = useState<AffidavitServiceRecord | null>(null);
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
+  const [profileLoadedFromSaved, setProfileLoadedFromSaved] = useState(false);
+
+  const [customerInfo, setCustomerInfo] = useState<Partial<CustomerAffidavitProfile>>({
+    nationality: 'Nigerian',
+    idType: 'NIN'
+  });
+  const [answersMap, setAnswersMap] = useState<Record<string, string>>({});
+  const [uploadedDocs, setUploadedDocs] = useState<AffidavitDocumentRecord[]>([]);
+  const [declarationConfirmed, setDeclarationConfirmed] = useState(false);
+
+  const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+  const [savingStep, setSavingStep] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [submittedApp, setSubmittedApp] = useState<AffidavitApplicationRecord | null>(null);
+
+  const passportInputRef = useRef<HTMLInputElement>(null);
+  const signatureInputRef = useRef<HTMLInputElement>(null);
+
+  const loadCatalogue = async () => {
+    setLoadingCatalog(true);
+    try {
+      const res = await fetch('/api/affidavits/services');
+      const json = await res.json();
+      if (json.success && Array.isArray(json.services)) {
+        setServices(json.services);
+      }
+    } catch {
+      setErrorBanner('Could not load Affidavit Services catalogue. Please refresh.');
+    } finally {
+      setLoadingCatalog(false);
+    }
+  };
+
+  useEffect(() => {
+    loadCatalogue();
+  }, []);
+
+  // Load saved customer profile whenever authenticated
+  useEffect(() => {
+    if (!studentUser) return;
+    (async () => {
+      try {
+        const res = await authFetch('/api/affidavits/customer-profile');
+        const json = await res.json();
+        if (json.success && json.profile) {
+          setCustomerInfo(json.profile);
+          const hasSaved = Boolean(json.profile.surname || json.profile.residentialAddress || json.profile.idNumber);
+          setProfileLoadedFromSaved(hasSaved);
+        }
+      } catch {
+        // ignore
+      }
+    })();
+  }, [studentUser?.id]);
+
+  // Auto-open pre-selected affidavit (e.g., returning from login) or Correction Required edit mode
+  useEffect(() => {
+    if (loadingCatalog || services.length === 0) return;
+
+    if (editingAffidavitAppId && studentUser) {
+      (async () => {
+        try {
+          const res = await authFetch(`/api/affidavits/applications/${editingAffidavitAppId}`);
+          const json = await res.json();
+          if (json.success && json.application) {
+            const app: AffidavitApplicationRecord = json.application;
+            const svc = services.find((s) => s.id === app.affidavitServiceId) || null;
+            if (svc) {
+              setSelectedService(svc);
+              setCustomerInfo(app.customerInfoSnapshot || {});
+              const nextAns: Record<string, string> = {};
+              for (const a of app.answers || []) {
+                nextAns[a.fieldKey] = a.fieldValue;
+              }
+              setAnswersMap(nextAns);
+              setUploadedDocs((app.documents || []).filter((d) => !d.isFinalProcessed));
+              setDeclarationConfirmed(Boolean(app.declarationConfirmed));
+              setWizardStep(1);
+            }
+          }
+        } catch {
+          // ignore
+        }
+      })();
+      return;
+    }
+
+    if (selectedAffidavitIdOrSlug) {
+      const match = services.find(
+        (s) => s.id === selectedAffidavitIdOrSlug || s.slug === selectedAffidavitIdOrSlug
+      );
+      if (match) {
+        setSelectedService(match);
+        setSelectedAffidavitIdOrSlug(null);
+      }
+    }
+  }, [loadingCatalog, services, selectedAffidavitIdOrSlug, editingAffidavitAppId, studentUser?.id]);
+
+  const categoryGroups = useMemo(() => {
+    const groups = Array.from(new Set(services.map((s) => s.categoryGroup))).filter(Boolean);
+    return ['All', ...groups];
+  }, [services]);
+
+  const filteredServices = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return services.filter((svc) => {
+      const matchGroup = categoryFilter === 'All' || svc.categoryGroup === categoryFilter;
+      const matchQuery =
+        !q ||
+        svc.title.toLowerCase().includes(q) ||
+        svc.description.toLowerCase().includes(q) ||
+        svc.categoryGroup.toLowerCase().includes(q) ||
+        String(svc.numberOrder) === q;
+      return matchGroup && matchQuery;
+    });
+  }, [services, searchTerm, categoryFilter]);
+
+  const handleSelectAffidavit = (svc: AffidavitServiceRecord) => {
+    setErrorBanner(null);
+    setSubmittedApp(null);
+    setEditingAffidavitAppId(null);
+    setAnswersMap({});
+    setUploadedDocs([]);
+    setDeclarationConfirmed(false);
+    setWizardStep(1);
+    setSelectedService(svc);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleRequireLoginThenResume = (svc: AffidavitServiceRecord) => {
+    setSelectedAffidavitIdOrSlug(svc.slug);
+    setPostLoginTab('affidavit-services');
+    setActiveTab('student-portal');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const applicableCustomerFields: CustomerFieldMeta[] = useMemo(() => {
+    if (!selectedService) return [];
+    return selectedService.requiredCustomerFields
+      .filter((k) => k !== 'passportPhoto' && k !== 'signature')
+      .map((k) => CUSTOMER_FIELD_DEFINITIONS[k])
+      .filter(Boolean);
+  }, [selectedService]);
+
+  const showPassportUploader = Boolean(
+    selectedService &&
+      (selectedService.requiresPassportPhoto || selectedService.requiredCustomerFields.includes('passportPhoto'))
+  );
+  const showSignatureUploader = Boolean(
+    selectedService &&
+      (selectedService.requiresSignature || selectedService.requiredCustomerFields.includes('signature'))
+  );
+
+  const handleUploadFile = async (file: File, documentCategory: string, assignToProfile?: 'passportPhoto' | 'signature') => {
+    setErrorBanner(null);
+    const allowedTypes = ['image/jpeg', 'image/png', 'application/pdf'];
+    if (!allowedTypes.includes(file.type)) {
+      setErrorBanner('Only JPG, PNG, and PDF files are permitted.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorBanner(`"${file.name}" exceeds the 5MB maximum file limit.`);
+      return;
+    }
+
+    setUploadingKey(documentCategory);
+    try {
+      const fileBase64 = await readFileAsBase64(file);
+      const res = await authFetch('/api/affidavits/documents/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          applicationId: editingAffidavitAppId || null,
+          documentCategory,
+          fileName: file.name,
+          mimeType: file.type,
+          fileBase64
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success || !json.document) {
+        setErrorBanner(json.message || 'Upload failed.');
+        return;
+      }
+
+      const uploaded: AffidavitDocumentRecord = json.document;
+      setUploadedDocs((prev) => [uploaded, ...prev]);
+
+      if (assignToProfile === 'passportPhoto') {
+        const nextProfile = { ...customerInfo, passportPhotoDocId: uploaded.id };
+        setCustomerInfo(nextProfile);
+        await authFetch('/api/affidavits/customer-profile', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ passportPhotoDocId: uploaded.id })
+        });
+      } else if (assignToProfile === 'signature') {
+        const nextProfile = { ...customerInfo, signatureDocId: uploaded.id };
+        setCustomerInfo(nextProfile);
+        await authFetch('/api/affidavits/customer-profile', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ signatureDocId: uploaded.id })
+        });
+      }
+    } catch (err: any) {
+      setErrorBanner(err?.message || 'Network error uploading document.');
+    } finally {
+      setUploadingKey(null);
+    }
+  };
+
+  const handleDeleteDocument = async (docId: string) => {
+    try {
+      await authFetch(`/api/affidavits/documents/${docId}`, { method: 'DELETE' });
+      setUploadedDocs((prev) => prev.filter((d) => d.id !== docId));
+      if (customerInfo.passportPhotoDocId === docId) {
+        setCustomerInfo((prev) => ({ ...prev, passportPhotoDocId: null }));
+      }
+      if (customerInfo.signatureDocId === docId) {
+        setCustomerInfo((prev) => ({ ...prev, signatureDocId: null }));
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSecurePreviewDownload = async (doc: AffidavitDocumentRecord, inline = false) => {
+    try {
+      const res = await authFetch(`/api/affidavits/documents/${doc.id}/download${inline ? '?inline=1' : ''}`);
+      if (!res.ok) {
+        setErrorBanner('Unable to access document securely.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = doc.originalFileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch {
+      setErrorBanner('Download failed.');
+    }
+  };
+
+  const validateAndContinueStep1 = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorBanner(null);
+
+    for (const meta of applicableCustomerFields) {
+      if (meta.required && !getProfileValue(customerInfo, meta.key).trim()) {
+        setErrorBanner(`Please complete required field: ${meta.label}`);
+        return;
+      }
+    }
+
+    setSavingStep(true);
+    try {
+      await authFetch('/api/affidavits/customer-profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(customerInfo)
+      });
+      setWizardStep(2);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      setErrorBanner('Could not save your profile details. Please try again.');
+    } finally {
+      setSavingStep(false);
+    }
+  };
+
+  const validateAndContinueStep2 = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorBanner(null);
+    const dynamicFields = selectedService?.fields || [];
+    for (const fld of dynamicFields) {
+      if (fld.isRequired && !String(answersMap[fld.fieldKey] || '').trim()) {
+        setErrorBanner(`Please fill in "${fld.label}".`);
+        return;
+      }
+    }
+    setWizardStep(3);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSubmitApplication = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedService) return;
+    setErrorBanner(null);
+
+    if (!declarationConfirmed) {
+      setErrorBanner('Please tick the confirmation box verifying that your submitted details are accurate.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const answersPayload = (selectedService.fields || []).map((f) => ({
+        fieldKey: f.fieldKey,
+        fieldLabel: f.label,
+        fieldValue: answersMap[f.fieldKey] || ''
+      }));
+
+      const docIds = uploadedDocs.map((d) => d.id);
+      const endpoint = editingAffidavitAppId
+        ? `/api/affidavits/applications/${editingAffidavitAppId}`
+        : '/api/affidavits/applications';
+      const method = editingAffidavitAppId ? 'PUT' : 'POST';
+
+      const res = await authFetch(endpoint, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          affidavitServiceId: selectedService.id,
+          customerInfo,
+          answers: answersPayload,
+          documentIds: docIds,
+          declarationConfirmed
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setErrorBanner(json.message || 'Submission failed.');
+        return;
+      }
+
+      setSubmittedApp(json.application);
+      setEditingAffidavitAppId(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      setErrorBanner('Network error submitting affidavit application.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const renderDynamicInput = (fld: AffidavitFieldConfig) => {
+    const val = answersMap[fld.fieldKey] || '';
+    const onChange = (nextVal: string) =>
+      setAnswersMap((prev) => ({
+        ...prev,
+        [fld.fieldKey]: nextVal
+      }));
+
+    const baseInputClass =
+      'w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden text-[#111827]';
+
+    if (fld.fieldType === 'textarea') {
+      return (
+        <textarea
+          rows={3}
+          required={fld.isRequired}
+          placeholder={fld.placeholder}
+          value={val}
+          onChange={(e) => onChange(e.target.value)}
+          className={`${baseInputClass} min-h-[96px]`}
+        />
+      );
+    }
+    if (fld.fieldType === 'select') {
+      return (
+        <select
+          required={fld.isRequired}
+          value={val}
+          onChange={(e) => onChange(e.target.value)}
+          className={baseInputClass}
+        >
+          <option value="">Select an option...</option>
+          {(fld.options || []).map((opt) => (
+            <option key={opt} value={opt}>
+              {opt}
+            </option>
+          ))}
+        </select>
+      );
+    }
+    return (
+      <input
+        type={fld.fieldType}
+        required={fld.isRequired}
+        placeholder={fld.placeholder}
+        value={val}
+        onChange={(e) => onChange(e.target.value)}
+        className={baseInputClass}
+      />
+    );
+  };
+
+  // ================= CONFIRMATION SCREEN =================
+  if (submittedApp) {
+    return (
+      <div className={embeddedInPortal ? 'space-y-5' : 'bg-white py-8 sm:py-12 min-h-[75vh]'}>
+        <div className="max-w-2xl mx-auto px-4 sm:px-6">
+          <div className="bg-white rounded-3xl border border-[#E5E7EB] p-6 sm:p-8 text-center space-y-5">
+            <div className="w-16 h-16 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 mx-auto flex items-center justify-center">
+              <CheckCircle2 className="w-9 h-9" />
+            </div>
+
+            <div className="space-y-2">
+              <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#EFF6FF] text-[#2563EB] text-xs font-bold">
+                Application Submitted
+              </span>
+              <h1 className="text-2xl font-extrabold text-[#111827]">
+                {submittedApp.affidavitTitleSnapshot}
+              </h1>
+              <p className="text-sm text-slate-600">
+                Your application has been recorded and queued for administrative review and legal processing.
+              </p>
+            </div>
+
+            <div className="bg-[#EFF6FF]/60 rounded-2xl border border-sky-200 p-5 space-y-2">
+              <div className="text-xs font-semibold text-slate-500 uppercase">Application Reference</div>
+              <div className="text-2xl font-mono-nums font-extrabold text-[#2563EB]">
+                {submittedApp.referenceNumber}
+              </div>
+              <div className="text-xs font-semibold text-[#111827]">
+                Status: <span className="text-[#2563EB]">{submittedApp.status}</span>
+              </div>
+            </div>
+
+            <div className="text-left bg-slate-50 rounded-2xl border border-[#E5E7EB] p-4 text-xs text-slate-600 space-y-1.5">
+              <strong className="text-[#111827] block">What happens next:</strong>
+              <p>• Your saved customer information is preserved for future affidavit requests.</p>
+              <p>• An administrator will review your details, uploaded supporting documents, and notify you if any correction is needed.</p>
+              <p>• Official notarization or court commissioning is completed after verification before final document delivery.</p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSubmittedApp(null);
+                  setSelectedService(null);
+                  if (embeddedInPortal && onFinishedPortal) {
+                    onFinishedPortal();
+                  } else {
+                    setActiveTab('student-portal');
+                  }
+                }}
+                className="min-h-[46px] px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-sm font-bold cursor-pointer"
+              >
+                Track in My Applications
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSubmittedApp(null);
+                  setSelectedService(null);
+                }}
+                className="min-h-[46px] px-5 py-2.5 rounded-xl bg-white border border-[#E5E7EB] text-[#111827] text-sm font-semibold hover:bg-[#EFF6FF] cursor-pointer"
+              >
+                Browse Other Affidavits
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ================= SELECTED AFFIDAVIT DETAIL / APPLICATION WIZARD =================
+  if (selectedService) {
+    return (
+      <div className={embeddedInPortal ? 'space-y-5' : 'bg-white py-6 sm:py-10 min-h-[75vh]'}>
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
+          {/* Top Back Bar */}
+          <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedService(null);
+                setEditingAffidavitAppId(null);
+                setErrorBanner(null);
+              }}
+              className="min-h-[44px] inline-flex items-center gap-2 text-sm font-semibold text-[#111827] hover:text-[#2563EB] cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>All 37 Affidavit Services</span>
+            </button>
+            <span className="text-xs font-mono-nums font-bold text-[#2563EB]">
+              #{selectedService.numberOrder} · {selectedService.categoryGroup}
+            </span>
+          </div>
+
+          {/* Affidavit Summary Banner */}
+          <div className="rounded-3xl bg-gradient-to-br from-[#EFF6FF] to-white border border-[#E5E7EB] p-5 sm:p-7 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h1 className="text-xl sm:text-2xl font-extrabold text-[#111827]">
+                {selectedService.title}
+              </h1>
+              {selectedService.paymentRequired && selectedService.feeNgn > 0 && (
+                <span className="px-3 py-1 rounded-xl bg-white border border-sky-200 text-xs font-bold text-[#2563EB] font-mono-nums">
+                  Processing Fee: ₦{selectedService.feeNgn.toLocaleString()}
+                </span>
+              )}
+            </div>
+            <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+              {selectedService.description}
+            </p>
+            <div className="p-3.5 rounded-2xl bg-white border border-sky-100 flex items-start gap-2.5 text-xs text-slate-600">
+              <Info className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
+              <div>
+                <strong className="text-[#111827]">Application Instructions: </strong>
+                {selectedService.instructions}
+              </div>
+            </div>
+          </div>
+
+          {/* Auth Gate if user isn't logged in yet */}
+          {!studentUser ? (
+            <div className="bg-white rounded-3xl border border-[#E5E7EB] p-6 sm:p-8 space-y-5 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] mx-auto flex items-center justify-center">
+                <Lock className="w-6 h-6" />
+              </div>
+              <div className="space-y-1.5 max-w-md mx-auto">
+                <h2 className="text-lg font-extrabold text-[#111827]">
+                  Sign In to Apply & Reuse Your Profile
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600">
+                  Your personal information and uploaded documents are stored privately in your MenMex account and automatically reused for future affidavit requests.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-3 justify-center">
+                <button
+                  type="button"
+                  onClick={() => handleRequireLoginThenResume(selectedService)}
+                  className="min-h-[46px] px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>Sign In / Create Account to Continue</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {/* Stepper */}
+              <div className="grid grid-cols-4 gap-2">
+                {[
+                  { step: 1 as const, label: '1. Applicant Info' },
+                  { step: 2 as const, label: '2. Affidavit Details' },
+                  { step: 3 as const, label: '3. Documents' },
+                  { step: 4 as const, label: '4. Review & Submit' }
+                ].map((item) => {
+                  const active = wizardStep === item.step;
+                  const passed = wizardStep > item.step;
+                  return (
+                    <button
+                      type="button"
+                      key={item.step}
+                      onClick={() => {
+                        if (item.step < wizardStep) setWizardStep(item.step);
+                      }}
+                      className={`min-h-[42px] px-2 py-2 rounded-xl text-[11px] sm:text-xs font-bold border text-center transition-colors ${
+                        active
+                          ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white border-transparent'
+                          : passed
+                          ? 'bg-[#EFF6FF] text-[#2563EB] border-sky-200 cursor-pointer'
+                          : 'bg-white text-slate-400 border-[#E5E7EB]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {errorBanner && (
+                <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-700 flex items-center gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                  <span>{errorBanner}</span>
+                </div>
+              )}
+
+              {/* STEP 1: REUSABLE COMMON CUSTOMER INFORMATION */}
+              {wizardStep === 1 && (
+                <form
+                  onSubmit={validateAndContinueStep1}
+                  className="bg-white rounded-3xl border border-[#E5E7EB] p-5 sm:p-7 space-y-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E5E7EB]">
+                    <div>
+                      <h2 className="text-lg font-extrabold text-[#111827]">
+                        Step 1: Applicant Personal Information
+                      </h2>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        Only showing fields relevant to {selectedService.title}.
+                      </p>
+                    </div>
+                    {profileLoadedFromSaved && (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
+                        <UserCheck className="w-3.5 h-3.5" />
+                        <span>Auto-filled from Saved Profile</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                    {applicableCustomerFields.map((meta) => {
+                      const val = getProfileValue(customerInfo, meta.key);
+                      const spanClass = meta.colSpan === 2 ? 'sm:col-span-2' : '';
+                      const inputCls =
+                        'w-full min-h-[44px] px-3.5 py-2.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden text-sm text-[#111827]';
+
+                      return (
+                        <div key={meta.key} className={spanClass}>
+                          <label className="block text-xs font-semibold text-[#111827] mb-1">
+                            {meta.label} {meta.required && <span className="text-rose-500">*</span>}
+                          </label>
+                          {meta.type === 'select' ? (
+                            <select
+                              required={meta.required}
+                              value={val}
+                              onChange={(e) =>
+                                setCustomerInfo((prev) => ({ ...prev, [meta.key]: e.target.value }))
+                              }
+                              className={inputCls}
+                            >
+                              <option value="">Select {meta.label}...</option>
+                              {(meta.options || []).map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {opt}
+                                </option>
+                              ))}
+                            </select>
+                          ) : meta.type === 'textarea' ? (
+                            <textarea
+                              rows={2}
+                              required={meta.required}
+                              placeholder={meta.placeholder}
+                              value={val}
+                              onChange={(e) =>
+                                setCustomerInfo((prev) => ({ ...prev, [meta.key]: e.target.value }))
+                              }
+                              className={`${inputCls} min-h-[76px]`}
+                            />
+                          ) : (
+                            <input
+                              type={meta.type}
+                              required={meta.required}
+                              placeholder={meta.placeholder}
+                              value={val}
+                              onChange={(e) =>
+                                setCustomerInfo((prev) => ({ ...prev, [meta.key]: e.target.value }))
+                              }
+                              className={inputCls}
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Passport Photo / Signature optional uploads when applicable */}
+                  {(showPassportUploader || showSignatureUploader) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#E5E7EB]">
+                      {showPassportUploader && (
+                        <div className="p-4 rounded-2xl bg-[#EFF6FF]/50 border border-[#E5E7EB] space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-[#111827]">Passport Photograph</span>
+                            {customerInfo.passportPhotoDocId && (
+                              <span className="text-[11px] font-bold text-emerald-700 inline-flex items-center gap-1">
+                                <Check className="w-3 h-3" /> Saved
+                              </span>
+                            )}
+                          </div>
+                          <input
+                            ref={passportInputRef}
+                            type="file"
+                            accept="image/jpeg,image/png"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleUploadFile(file, 'passport_photo', 'passportPhoto');
+                              e.target.value = '';
+                            }}
+                          />
+                          <button
+                            type="button"
+                            disabled={uploadingKey === 'passport_photo'}
+                            onClick={() => passportInputRef.current?.click()}
+                            className="min-h-[40px] w-full px-3.5 py-2 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#2563EB] text-xs font-semibold text-[#111827] inline-flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            {uploadingKey === 'passport_photo' ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Upload className="w-3.5 h-3.5 text-[#2563EB]" />
+                            )}
+                            <span>
+                              {customerInfo.passportPhotoDocId ? 'Replace Passport Photo' : 'Upload Passport Photo (JPG/PNG)'}
+                            </span>
+                          </button>
+                        </div>
+                      )}
+
+                      {showSignatureUploader && (
+                        <div className="p-4 rounded-2xl bg-[#EFF6FF]/50 border border-[#E5E7EB] space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-[#111827]">Signature Specimen</span>
+                            {customerInfo.signatureDocId && (
+                              <span className="text-[11px] font-bold text-emerald-700 inline-flex items-center gap-1">
+                                <Check className="w-3 h-3" /> Saved
+                              </span>
+                            )}
+                          </div>
+                          <input
+                            ref={signatureInputRef}
+                            type="file"
+                            accept="image/jpeg,image/png,application/pdf"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleUploadFile(file, 'signature_specimen', 'signature');
+                              e.target.value = '';
+                            }}
+                          />
+                          <button
+                            type="button"
+                            disabled={uploadingKey === 'signature_specimen'}
+                            onClick={() => signatureInputRef.current?.click()}
+                            className="min-h-[40px] w-full px-3.5 py-2 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#2563EB] text-xs font-semibold text-[#111827] inline-flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            {uploadingKey === 'signature_specimen' ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Upload className="w-3.5 h-3.5 text-[#2563EB]" />
+                            )}
+                            <span>
+                              {customerInfo.signatureDocId ? 'Replace Signature File' : 'Upload Signature Specimen'}
+                            </span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex justify-end pt-2">
+                    <button
+                      type="submit"
+                      disabled={savingStep}
+                      className="min-h-[46px] px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      {savingStep && <Loader2 className="w-4 h-4 animate-spin" />}
+                      <span>Save & Continue to Affidavit Questions</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* STEP 2: DYNAMIC AFFIDAVIT-SPECIFIC REQUIREMENTS */}
+              {wizardStep === 2 && (
+                <form
+                  onSubmit={validateAndContinueStep2}
+                  className="bg-white rounded-3xl border border-[#E5E7EB] p-5 sm:p-7 space-y-5"
+                >
+                  <div className="pb-3 border-b border-[#E5E7EB]">
+                    <h2 className="text-lg font-extrabold text-[#111827]">
+                      Step 2: {selectedService.title} Requirements
+                    </h2>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Provide the exact details needed specifically for this affidavit type.
+                    </p>
+                  </div>
+
+                  <div className="space-y-4">
+                    {(selectedService.fields || []).map((fld) => (
+                      <div key={fld.id}>
+                        <label className="block text-xs font-semibold text-[#111827] mb-1">
+                          {fld.label} {fld.isRequired && <span className="text-rose-500">*</span>}
+                        </label>
+                        {renderDynamicInput(fld)}
+                        {fld.helpText && (
+                          <p className="text-[11px] text-slate-500 mt-1">{fld.helpText}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center justify-between pt-3 border-t border-[#E5E7EB]">
+                    <button
+                      type="button"
+                      onClick={() => setWizardStep(1)}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-white border border-[#E5E7EB] text-xs font-semibold text-[#111827] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                      <span>Back</span>
+                    </button>
+                    <button
+                      type="submit"
+                      className="min-h-[46px] px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <span>Continue to Document Upload</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* STEP 3: SECURE SUPPORTING DOCUMENT UPLOAD */}
+              {wizardStep === 3 && (
+                <div className="bg-white rounded-3xl border border-[#E5E7EB] p-5 sm:p-7 space-y-5">
+                  <div className="pb-3 border-b border-[#E5E7EB]">
+                    <h2 className="text-lg font-extrabold text-[#111827]">
+                      Step 3: Supporting Documents (JPG, PNG, or PDF · Max 5MB)
+                    </h2>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Files are stored privately and accessible only to you and verified MenMex administrators.
+                    </p>
+                  </div>
+
+                  <div className="space-y-3">
+                    {selectedService.requiredDocumentTypes.map((docOpt) => {
+                      const matching = uploadedDocs.filter((d) => d.documentCategory === docOpt.categoryKey);
+                      const inputId = `upload-${docOpt.categoryKey}`;
+                      return (
+                        <div
+                          key={docOpt.categoryKey}
+                          className="p-4 rounded-2xl bg-[#EFF6FF]/40 border border-[#E5E7EB] space-y-2.5"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs sm:text-sm font-bold text-[#111827]">
+                                  {docOpt.label}
+                                </span>
+                                <span
+                                  className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ${
+                                    docOpt.required
+                                      ? 'bg-sky-100 text-[#2563EB]'
+                                      : 'bg-white border border-[#E5E7EB] text-slate-500'
+                                  }`}
+                                >
+                                  {docOpt.required ? 'Recommended / Required' : 'Optional'}
+                                </span>
+                              </div>
+                              {docOpt.description && (
+                                <p className="text-xs text-slate-600 mt-0.5">{docOpt.description}</p>
+                              )}
+                            </div>
+
+                            <div>
+                              <input
+                                id={inputId}
+                                type="file"
+                                accept="image/jpeg,image/png,application/pdf"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  if (f) handleUploadFile(f, docOpt.categoryKey);
+                                  e.target.value = '';
+                                }}
+                              />
+                              <label
+                                htmlFor={inputId}
+                                className="min-h-[40px] px-4 py-2 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#2563EB] text-xs font-bold text-[#2563EB] inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                {uploadingKey === docOpt.categoryKey ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Upload className="w-3.5 h-3.5" />
+                                )}
+                                <span>Select File</span>
+                              </label>
+                            </div>
+                          </div>
+
+                          {matching.length > 0 && (
+                            <div className="space-y-1.5 pt-1">
+                              {matching.map((doc) => (
+                                <div
+                                  key={doc.id}
+                                  className="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-emerald-200 text-xs"
+                                >
+                                  <span className="truncate font-semibold text-[#111827]">
+                                    {doc.originalFileName} ({Math.max(1, Math.round(doc.fileSize / 1024))} KB)
+                                  </span>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSecurePreviewDownload(doc, false)}
+                                      className="text-[#2563EB] font-semibold hover:underline cursor-pointer"
+                                    >
+                                      Download
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteDocument(doc.id)}
+                                      className="text-rose-600 hover:text-rose-700 cursor-pointer"
+                                      aria-label="Remove uploaded document"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    {/* General extra evidence upload */}
+                    <div className="p-4 rounded-2xl bg-slate-50 border border-dashed border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="text-xs text-slate-600">
+                        <strong className="text-[#111827] block">Additional Supporting Document (Optional)</strong>
+                        Any extra evidence, receipt, or official letter to help process your affidavit faster.
+                      </div>
+                      <div>
+                        <input
+                          id="upload-extra-evidence"
+                          type="file"
+                          accept="image/jpeg,image/png,application/pdf"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleUploadFile(f, 'extra_evidence');
+                            e.target.value = '';
+                          }}
+                        />
+                        <label
+                          htmlFor="upload-extra-evidence"
+                          className="min-h-[40px] px-4 py-2 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#2563EB] text-xs font-bold text-[#111827] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          {uploadingKey === 'extra_evidence' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Upload className="w-3.5 h-3.5 text-[#2563EB]" />
+                          )}
+                          <span>Attach Extra File</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    {uploadedDocs
+                      .filter(
+                        (d) => !selectedService.requiredDocumentTypes.some((req) => req.categoryKey === d.documentCategory)
+                      )
+                      .map((doc) => (
+                        <div
+                          key={doc.id}
+                          className="flex items-center justify-between gap-2 bg-white px-3.5 py-2.5 rounded-xl border border-emerald-200 text-xs"
+                        >
+                          <span className="truncate font-semibold text-[#111827]">
+                            [{doc.documentCategory}] {doc.originalFileName} ({Math.max(1, Math.round(doc.fileSize / 1024))} KB)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteDocument(doc.id)}
+                            className="text-rose-600 hover:text-rose-700 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+
+                  <div className="flex items-center justify-between pt-3 border-t border-[#E5E7EB]">
+                    <button
+                      type="button"
+                      onClick={() => setWizardStep(2)}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-white border border-[#E5E7EB] text-xs font-semibold text-[#111827] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                      <span>Back</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setErrorBanner(null);
+                        setWizardStep(4);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="min-h-[46px] px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <span>Review Application</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 4: COMPLETE APPLICATION REVIEW & SUBMISSION */}
+              {wizardStep === 4 && (
+                <form
+                  onSubmit={handleSubmitApplication}
+                  className="bg-white rounded-3xl border border-[#E5E7EB] p-5 sm:p-7 space-y-6"
+                >
+                  <div className="pb-3 border-b border-[#E5E7EB]">
+                    <h2 className="text-lg font-extrabold text-[#111827]">
+                      Step 4: Review & Submit Affidavit Application
+                    </h2>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Verify every section carefully. You can edit any section before submitting.
+                    </p>
+                  </div>
+
+                  {/* Section 1: Customer Info Review */}
+                  <div className="rounded-2xl bg-[#EFF6FF]/40 border border-[#E5E7EB] p-4 sm:p-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+                        Applicant Personal Information
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setWizardStep(1)}
+                        className="text-xs font-bold text-[#2563EB] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                      {applicableCustomerFields.map((meta) => (
+                        <div key={meta.key}>
+                          <span className="text-slate-500">{meta.label}: </span>
+                          <span className="font-semibold text-[#111827]">
+                            {getProfileValue(customerInfo, meta.key) || '—'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Section 2: Affidavit Responses Review */}
+                  <div className="rounded-2xl bg-[#EFF6FF]/40 border border-[#E5E7EB] p-4 sm:p-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+                        {selectedService.title} — Details
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setWizardStep(2)}
+                        className="text-xs font-bold text-[#2563EB] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                    </div>
+                    <div className="space-y-2 text-xs">
+                      {(selectedService.fields || []).map((fld) => (
+                        <div key={fld.id} className="border-b border-sky-100 last:border-0 pb-1.5 last:pb-0">
+                          <span className="text-slate-500 block">{fld.label}</span>
+                          <span className="font-semibold text-[#111827] whitespace-pre-wrap">
+                            {answersMap[fld.fieldKey] || '—'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Section 3: Documents Review */}
+                  <div className="rounded-2xl bg-[#EFF6FF]/40 border border-[#E5E7EB] p-4 sm:p-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+                        Uploaded Documents ({uploadedDocs.length})
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setWizardStep(3)}
+                        className="text-xs font-bold text-[#2563EB] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                    </div>
+                    {uploadedDocs.length === 0 ? (
+                      <p className="text-xs text-slate-500">No supporting documents attached.</p>
+                    ) : (
+                      <ul className="space-y-1.5 text-xs">
+                        {uploadedDocs.map((doc) => (
+                          <li key={doc.id} className="flex items-center justify-between text-[#111827]">
+                            <span className="font-medium truncate">
+                              • {doc.originalFileName} ({doc.documentCategory})
+                            </span>
+                            <span className="text-slate-500 font-mono-nums">
+                              {Math.max(1, Math.round(doc.fileSize / 1024))} KB
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* Compliance & Accuracy Declaration */}
+                  <label className="flex items-start gap-3 p-4 rounded-2xl bg-slate-50 border border-[#E5E7EB] cursor-pointer text-xs text-slate-700 leading-relaxed">
+                    <input
+                      type="checkbox"
+                      checked={declarationConfirmed}
+                      onChange={(e) => setDeclarationConfirmed(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-[#2563EB] shrink-0"
+                    />
+                    <span>
+                      I confirm that all information and supporting documents submitted above are true, accurate, and complete to the best of my knowledge. I understand this submission is queued for administrative review and legal processing.
+                    </span>
+                  </label>
+
+                  <div className="flex items-center justify-between pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setWizardStep(3)}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-white border border-[#E5E7EB] text-xs font-semibold text-[#111827] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                      <span>Back</span>
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="min-h-[48px] px-7 py-3 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      {submitting ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <ShieldCheck className="w-4 h-4" />
+                      )}
+                      <span>{editingAffidavitAppId ? 'Resubmit Affidavit Application' : 'Submit Application'}</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // ================= MAIN AFFIDAVIT SERVICES CATALOGUE (37 TYPES) =================
+  return (
+    <div className={embeddedInPortal ? 'space-y-5' : 'bg-white text-[#111827] py-6 sm:py-10 min-h-[75vh]'}>
+      <div className={embeddedInPortal ? 'space-y-5' : 'max-w-5xl mx-auto px-4 sm:px-6 space-y-6'}>
+        {!embeddedInPortal && (
+          <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
+            <button
+              type="button"
+              onClick={() => goBack('document-services')}
+              className="min-h-[44px] inline-flex items-center gap-2 text-sm font-semibold text-[#111827] hover:text-[#2563EB] cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Document Services</span>
+            </button>
+            <span className="text-xs font-mono-nums font-semibold text-[#2563EB]">
+              {services.length} Affidavit Types
+            </span>
+          </div>
+        )}
+
+        {/* Header Banner */}
+        <div className="rounded-3xl bg-gradient-to-br from-[#EFF6FF] via-[#EFF6FF]/70 to-white border border-[#E5E7EB] p-6 sm:p-8 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0">
+                <FileCheck2 className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h1 className="text-xl sm:text-3xl font-extrabold text-[#111827] tracking-tight">
+                  AFFIDAVIT SERVICES
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-600 max-w-2xl leading-relaxed">
+                  Select from all {services.length || 37} official affidavit services. Fill your reusable customer profile once, answer only the requirements for your chosen affidavit, upload supporting files securely, and track processing.
+                </p>
+              </div>
+            </div>
+
+            {studentUser && !embeddedInPortal && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('student-portal')}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#2563EB] text-xs font-bold text-[#2563EB] cursor-pointer"
+              >
+                My Affidavit Applications
+              </button>
+            )}
+          </div>
+
+          {/* Search & Category Filter */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-2">
+            <div className="md:col-span-8 relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search any of the 37 affidavit types (e.g., Change of Name, Age, Loss of Phone, Sponsorship)..."
+                className="w-full min-h-[46px] pl-10 pr-4 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-xl focus:border-[#2563EB] focus:outline-hidden text-[#111827]"
+              />
+            </div>
+            <div className="md:col-span-4">
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="w-full min-h-[46px] px-3.5 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-xl focus:border-[#2563EB] focus:outline-hidden text-[#111827]"
+              >
+                {categoryGroups.map((grp) => (
+                  <option key={grp} value={grp}>
+                    {grp === 'All' ? 'All Affidavit Categories' : grp}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Catalogue Grid */}
+        {loadingCatalog ? (
+          <div className="py-14 text-center text-sm text-slate-500 flex items-center justify-center gap-2">
+            <Loader2 className="w-5 h-5 animate-spin text-[#2563EB]" />
+            <span>Loading Affidavit Services catalogue...</span>
+          </div>
+        ) : filteredServices.length === 0 ? (
+          <div className="rounded-3xl bg-[#EFF6FF]/40 border border-[#E5E7EB] p-8 text-center space-y-2">
+            <p className="text-sm font-bold text-[#111827]">No matching affidavit service found.</p>
+            <p className="text-xs text-slate-600">Try clearing your search filter or choosing "All Affidavit Categories".</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+            {filteredServices.map((svc) => (
+              <button
+                type="button"
+                key={svc.id}
+                onClick={() => handleSelectAffidavit(svc)}
+                className="w-full text-left rounded-2xl bg-white hover:bg-[#EFF6FF]/50 border border-[#E5E7EB] hover:border-[#38BDF8] p-4 sm:p-5 flex flex-col justify-between gap-3.5 transition-colors cursor-pointer group"
+              >
+                <div className="flex items-start gap-3.5">
+                  <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] border border-sky-200/80 text-[#2563EB] font-mono-nums text-xs font-extrabold flex items-center justify-center shrink-0">
+                    {String(svc.numberOrder).padStart(2, '0')}
+                  </div>
+                  <div className="min-w-0 space-y-1 flex-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB] block">
+                      {svc.categoryGroup}
+                    </span>
+                    <h2 className="text-sm sm:text-base font-extrabold text-[#111827] group-hover:text-[#2563EB] leading-snug">
+                      {svc.title}
+                    </h2>
+                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
+                      {svc.description}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-2.5 border-t border-[#E5E7EB] flex items-center justify-between text-xs">
+                  <span className="text-slate-500 font-mono-nums">
+                    {(svc.fields || []).length} tailored questions · {svc.requiredDocumentTypes.length} doc slots
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-bold text-[#2563EB]">
+                    <span>Apply</span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

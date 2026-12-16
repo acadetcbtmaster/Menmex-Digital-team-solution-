@@ -20,6 +20,7 @@ import { AdminDashboardView } from './views/AdminDashboardView.tsx';
 import { AttestationServiceView } from './views/AttestationServiceView.tsx';
 import { DocumentServicesView } from './views/DocumentServicesView.tsx';
 import { DocumentCategoryView } from './views/DocumentCategoryView.tsx';
+import { AffidavitServicesView } from './views/AffidavitServicesView.tsx';
 import { StudentPortalView } from './views/StudentPortalView.tsx';
 import { MessageCircle } from 'lucide-react';
 
@@ -44,6 +45,8 @@ const AppContent: React.FC = () => {
         return <DocumentServicesView />;
       case 'document-category':
         return <DocumentCategoryView />;
+      case 'affidavit-services':
+        return <AffidavitServicesView />;
       case 'attestation':
         return <AttestationServiceView />;
       case 'student-portal':

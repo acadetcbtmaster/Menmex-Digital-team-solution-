@@ -452,6 +452,30 @@
   ],
   "notificationLogs": [
     {
+      "id": "notif-1797425687635-336",
+      "type": "enquiry",
+      "referenceOrSubject": "[AFFIDAVIT] AFF-2026-484806",
+      "senderName": "Adaeze Okafor",
+      "senderPhone": "08030000001",
+      "timestamp": "2026-12-16 12:54:47",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "sent",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Automated notification sent to idrismohamed2521@gmail.com"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
       "id": "notif-1792502223907-754",
       "type": "enquiry",
       "referenceOrSubject": "MNX-2026-2112",

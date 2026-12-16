@@ -1,30 +1,16 @@
 {
-  "userProfiles": [
+  "userProfiles": [],
+  "documentCategories": [
     {
-      "id": "usr-1797344921641-54dbe98b",
-      "fullName": "Ezeh Blessing Chioma",
-      "email": "verify_1797344921638@example.com",
-      "phoneNumber": "08012345679",
-      "passwordHash": "12555d2f2cd29474dcdf10f6fd98032b:94b02ff56124534efe8aa87b627f8788d4c9542f7cb336d266514976bb517cc2099c217f61875acfd5e9bc799ec28267c81c505e8d0dd38e64627a0b70f83deb",
-      "emailVerified": true,
-      "emailVerificationToken": null,
-      "profilePhotoUrl": "",
-      "role": "student",
-      "createdAt": "2026-12-15T14:28:41.641Z",
-      "updatedAt": "2026-12-15T14:28:41.718Z"
-    },
-    {
-      "id": "usr-1797344885857-afc870de",
-      "fullName": "Ezeh Blessing Chioma",
-      "email": "verify_1797344885853@example.com",
-      "phoneNumber": "08012345679",
-      "passwordHash": "0ddb5f15276efd342fac37a8fbbe74e8:83ced9246eaa22f9f5a65007772d28840410f8953f9ffe04c4cd7d043e0396d8ca4df6a71a8add574f61ed16748c8ccc7e5caa5dd84e1a818c381857791bf399",
-      "emailVerified": true,
-      "emailVerificationToken": null,
-      "profilePhotoUrl": "",
-      "role": "student",
-      "createdAt": "2026-12-15T14:28:05.857Z",
-      "updatedAt": "2026-12-15T14:28:05.935Z"
+      "id": "cat-affidavits-attestations",
+      "slug": "affidavits-attestations",
+      "title": "AFFIDAVITS & ATTESTATIONS",
+      "description": "Access different affidavit and attestation services for your personal, educational and administrative needs.",
+      "iconName": "FileCheck2",
+      "sortOrder": 1,
+      "isActive": true,
+      "createdAt": "2026-12-16T12:44:32.826Z",
+      "updatedAt": "2026-12-16T12:44:32.826Z"
     }
   ],
   "services": [
@@ -45,7 +31,79 @@
       "feeNgn": 5000,
       "currency": "NGN",
       "isActive": true,
-      "updatedAt": "2026-12-15T14:29:37.850Z"
+      "updatedAt": "2026-12-15T14:29:37.850Z",
+      "categoryId": "cat-affidavits-attestations",
+      "iconName": "FileText",
+      "availabilityStatus": "available",
+      "sortOrder": 1
+    },
+    {
+      "id": "svc-doc-age-02",
+      "slug": "declaration-of-age-affidavit",
+      "categoryId": "cat-affidavits-attestations",
+      "title": "Declaration of Age Affidavit",
+      "description": "Sworn statutory declaration of date and place of birth for academic admission, NYSC, and official clearance.",
+      "requirements": [],
+      "processingInfo": "This document service is currently being configured by MenMex administrators.",
+      "estimatedMinutes": 10,
+      "feeNgn": 0,
+      "currency": "NGN",
+      "iconName": "CalendarCheck",
+      "availabilityStatus": "coming_soon",
+      "sortOrder": 2,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:44:32.826Z"
+    },
+    {
+      "id": "svc-doc-name-03",
+      "slug": "change-of-name-affidavit",
+      "categoryId": "cat-affidavits-attestations",
+      "title": "Change of Name Affidavit",
+      "description": "Official affidavit supporting formal name correction, rearrangement, or update across institutional records.",
+      "requirements": [],
+      "processingInfo": "This document service is currently being configured by MenMex administrators.",
+      "estimatedMinutes": 10,
+      "feeNgn": 0,
+      "currency": "NGN",
+      "iconName": "BadgeCheck",
+      "availabilityStatus": "coming_soon",
+      "sortOrder": 3,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:44:32.826Z"
+    },
+    {
+      "id": "svc-doc-rel-04",
+      "slug": "proof-of-relationship-attestation",
+      "categoryId": "cat-affidavits-attestations",
+      "title": "Proof of Relationship Attestation",
+      "description": "Formal attestation confirming family, next-of-kin, or sponsorship relationship for scholarships and administrative checks.",
+      "requirements": [],
+      "processingInfo": "This document service is currently being configured by MenMex administrators.",
+      "estimatedMinutes": 10,
+      "feeNgn": 0,
+      "currency": "NGN",
+      "iconName": "Users",
+      "availabilityStatus": "coming_soon",
+      "sortOrder": 4,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:44:32.826Z"
+    },
+    {
+      "id": "svc-doc-other-05",
+      "slug": "other-attestation-letters",
+      "categoryId": "cat-affidavits-attestations",
+      "title": "Other Attestation Letters",
+      "description": "Custom institutional, sponsorship, or personal attestation letters processed upon administrative configuration.",
+      "requirements": [],
+      "processingInfo": "This document service is currently being configured by MenMex administrators.",
+      "estimatedMinutes": 15,
+      "feeNgn": 0,
+      "currency": "NGN",
+      "iconName": "Files",
+      "availabilityStatus": "coming_soon",
+      "sortOrder": 5,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:44:32.826Z"
     }
   ],
   "servicePayments": [],
@@ -67,6 +125,28 @@
   "reviews": [],
   "generatedDocuments": [],
   "auditLogs": [
+    {
+      "id": "log-1797425687598-b1876b",
+      "applicationId": null,
+      "userId": "usr-1797425687543-63f85a49",
+      "actorRole": "student",
+      "action": "student_registered",
+      "details": {
+        "email": "verify_b_1797425687540@example.com"
+      },
+      "createdAt": "2026-12-16T12:54:47.543Z"
+    },
+    {
+      "id": "log-1797425687535-2b95e7",
+      "applicationId": null,
+      "userId": "usr-1797425687474-e871f701",
+      "actorRole": "student",
+      "action": "student_registered",
+      "details": {
+        "email": "verify_a_1797425687454@example.com"
+      },
+      "createdAt": "2026-12-16T12:54:47.474Z"
+    },
     {
       "id": "log-1797344977851-8867ef",
       "applicationId": null,

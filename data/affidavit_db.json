@@ -1,0 +1,4058 @@
+{
+  "customerProfiles": [],
+  "services": [
+    {
+      "id": "aff-svc-01",
+      "numberOrder": 1,
+      "slug": "general-form-of-affidavit",
+      "title": "General Form of Affidavit",
+      "description": "Standard sworn statement setting out general facts, declarations, or clarifications for official use.",
+      "instructions": "Ensure all facts stated are truthful, chronological, and specific to the receiving organization.",
+      "categoryGroup": "General & Facts",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "maritalStatus",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "townOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.534Z"
+    },
+    {
+      "id": "aff-svc-02",
+      "numberOrder": 2,
+      "slug": "affidavit-of-sponsorship",
+      "title": "Affidavit of Sponsorship",
+      "description": "Sworn declaration by a sponsor undertaking financial responsibility for a student or traveller.",
+      "instructions": "Provide complete sponsor identity, relationship to beneficiary, beneficiary institution, and scope of sponsorship.",
+      "categoryGroup": "Family & Sponsorship",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "gender",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "school_document",
+          "label": "Academic Credentials / School Admission / Result Document",
+          "required": false,
+          "description": "Upload result, transcript, admission letter, or school ID card."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.534Z"
+    },
+    {
+      "id": "aff-svc-03",
+      "numberOrder": 3,
+      "slug": "statutory-declaration-of-age",
+      "title": "Statutory Declaration of Age",
+      "description": "Statutory declaration establishing true date and place of birth when a birth certificate is unavailable.",
+      "instructions": "Provide accurate date of birth, place of birth, parents names, and declarant details (parent or elder relative where applicable).",
+      "categoryGroup": "Identity & Vital Records",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "idType",
+        "idNumber",
+        "townOfOrigin"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "birth_certificate",
+          "label": "Birth Certificate / Hospital Record / Previous Age Document",
+          "required": false,
+          "description": "Upload supporting birth evidence if available."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.534Z"
+    },
+    {
+      "id": "aff-svc-04",
+      "numberOrder": 4,
+      "slug": "affidavit-of-consent",
+      "title": "Affidavit of Consent",
+      "description": "Formal sworn consent from parent, guardian, or stakeholder for travel, medical care, marriage, or academic release.",
+      "instructions": "Clearly state who is giving consent, who receives the consent, and the specific activity or travel approved.",
+      "categoryGroup": "Family & Sponsorship",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "maritalStatus",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "townOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": true,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.534Z"
+    },
+    {
+      "id": "aff-svc-05",
+      "numberOrder": 5,
+      "slug": "affidavit-of-change-of-signature",
+      "title": "Affidavit of Change of Signature",
+      "description": "Official affidavit notifying banks, employers, or agencies of a formal change from an old signature to a new signature.",
+      "instructions": "Include clear reference to affected bank/institution accounts and attach a specimen signature image if required.",
+      "categoryGroup": "Name & Signature",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "idType",
+        "idNumber",
+        "signature"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": true,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.534Z"
+    },
+    {
+      "id": "aff-svc-06",
+      "numberOrder": 6,
+      "slug": "affidavit-of-verification",
+      "title": "Affidavit of Verification",
+      "description": "Sworn verification confirming the authenticity of personal details, submitted documents, or credentials.",
+      "instructions": "List the exact documents or claims being verified and the receiving body requesting verification.",
+      "categoryGroup": "Loss & Verification",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "maritalStatus",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "townOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "school_document",
+          "label": "Academic Credentials / School Admission / Result Document",
+          "required": false,
+          "description": "Upload result, transcript, admission letter, or school ID card."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.534Z"
+    },
+    {
+      "id": "aff-svc-07",
+      "numberOrder": 7,
+      "slug": "affidavit-of-surety-bail",
+      "title": "Affidavit of Surety/Bail",
+      "description": "Surety declaration undertaken to stand as guarantor for bail or administrative release.",
+      "instructions": "Provide full surety employment, residence, net worth/property details, and the name/charge details of the person bailed.",
+      "categoryGroup": "Property, Legal & Court",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "maritalStatus",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "townOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": true,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.534Z"
+    },
+    {
+      "id": "aff-svc-08",
+      "numberOrder": 8,
+      "slug": "affidavit-of-guardianship",
+      "title": "Affidavit of Guardianship",
+      "description": "Sworn declaration establishing guardian responsibility over a minor or dependent student.",
+      "instructions": "Provide guardian details, ward details, relationship, and circumstances necessitating guardianship.",
+      "categoryGroup": "Family & Sponsorship",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "maritalStatus",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "townOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "birth_certificate",
+          "label": "Birth Certificate / Hospital Record / Previous Age Document",
+          "required": false,
+          "description": "Upload supporting birth evidence if available."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.534Z"
+    },
+    {
+      "id": "aff-svc-09",
+      "numberOrder": 9,
+      "slug": "statutory-declaration-of-marriage",
+      "title": "Statutory Declaration of Marriage",
+      "description": "Declaration confirming an existing customary, religious, or statutory marriage between spouses.",
+      "instructions": "Provide spouse full names, marriage date, venue/type, and supporting marriage evidence if available.",
+      "categoryGroup": "Identity & Vital Records",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "maritalStatus",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "townOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "marriage_certificate",
+          "label": "Marriage Certificate / Traditional Marriage Proof",
+          "required": false,
+          "description": "Supporting document where marriage status or name change applies."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.534Z"
+    },
+    {
+      "id": "aff-svc-10",
+      "numberOrder": 10,
+      "slug": "affidavit-of-facts",
+      "title": "Affidavit of Facts",
+      "description": "Structured sworn statement narrating factual events for administrative, legal, or institutional resolution.",
+      "instructions": "State each key fact clearly and accurately with relevant dates and parties involved.",
+      "categoryGroup": "General & Facts",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "maritalStatus",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "townOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.534Z"
+    },
+    {
+      "id": "aff-svc-11",
+      "numberOrder": 11,
+      "slug": "affidavit-of-good-conduct",
+      "title": "Affidavit of Good Conduct",
+      "description": "Attestation confirming good moral character and absence of criminal conviction for employment, school, or civic roles.",
+      "instructions": "Confirm your residential history, employer or institution requesting the affidavit, and declaration of clean record.",
+      "categoryGroup": "Academic & Conduct",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "maritalStatus",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "townOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "school_document",
+          "label": "Academic Credentials / School Admission / Result Document",
+          "required": false,
+          "description": "Upload result, transcript, admission letter, or school ID card."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.534Z"
+    },
+    {
+      "id": "aff-svc-12",
+      "numberOrder": 12,
+      "slug": "affidavit-of-correction-name-dob",
+      "title": "Affidavit of Correction of Name & Date of Birth",
+      "description": "Combined affidavit reconciling and correcting both name spelling/order and date of birth discrepancies across documents.",
+      "instructions": "Clearly state both the incorrect and correct versions of your name and date of birth, along with affected records.",
+      "categoryGroup": "Name & Signature",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "birth_certificate",
+          "label": "Birth Certificate / Hospital Record / Previous Age Document",
+          "required": false,
+          "description": "Upload supporting birth evidence if available."
+        },
+        {
+          "categoryKey": "school_document",
+          "label": "Academic Credentials / School Admission / Result Document",
+          "required": false,
+          "description": "Upload result, transcript, admission letter, or school ID card."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.534Z"
+    },
+    {
+      "id": "aff-svc-13",
+      "numberOrder": 13,
+      "slug": "affidavit-of-spinsterhood",
+      "title": "Affidavit of Spinsterhood",
+      "description": "Sworn declaration by an unmarried female confirming she has never been legally married.",
+      "instructions": "Confirm marital status history, intended marriage or administrative purpose, and upload valid identification.",
+      "categoryGroup": "Identity & Vital Records",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.534Z"
+    },
+    {
+      "id": "aff-svc-14",
+      "numberOrder": 14,
+      "slug": "affidavit-of-loss-phone-sim",
+      "title": "Affidavit of Loss of Phone/SIM Pack",
+      "description": "Sworn loss declaration required by telecom operators or police for SIM retrieval, welcome-back, or phone IMEI reporting.",
+      "instructions": "Provide exact mobile network, lost SIM phone number, phone brand/model, IMEI if known, and date/location of loss.",
+      "categoryGroup": "Loss & Verification",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "gender",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": false,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.534Z"
+    },
+    {
+      "id": "aff-svc-15",
+      "numberOrder": 15,
+      "slug": "affidavit-of-brekete-family-human-rights-radio",
+      "title": "Affidavit of Brekete Family / Human Rights Radio",
+      "description": "Formal sworn statement supporting human rights complaints, mediation, or verification submissions before Human Rights Radio / Brekete Family.",
+      "instructions": "This title and its fields are fully editable in Admin settings. Clearly state the complaint/verification summary and parties involved.",
+      "categoryGroup": "Property, Legal & Court",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "maritalStatus",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "townOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.534Z"
+    },
+    {
+      "id": "aff-svc-16",
+      "numberOrder": 16,
+      "slug": "affidavit-of-tender",
+      "title": "Affidavit of Tender",
+      "description": "Corporate or contractor procurement declaration confirming non-bankruptcy, tax compliance, and bid authenticity for public/private tenders.",
+      "instructions": "Enter tendering company name, RC/BN number, procuring entity, and tender bid reference.",
+      "categoryGroup": "Property, Legal & Court",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "gender",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": false,
+      "requiresSignature": true,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.534Z"
+    },
+    {
+      "id": "aff-svc-17",
+      "numberOrder": 17,
+      "slug": "affidavit-of-reconciliation-of-name",
+      "title": "Affidavit of Reconciliation of Name",
+      "description": "Sworn declaration confirming that two or more name variations across certificates, bank records, or IDs belong to the same individual.",
+      "instructions": "List every name variation as it appears on each document and confirm your official uniform name.",
+      "categoryGroup": "Name & Signature",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "school_document",
+          "label": "Academic Credentials / School Admission / Result Document",
+          "required": false,
+          "description": "Upload result, transcript, admission letter, or school ID card."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-18",
+      "numberOrder": 18,
+      "slug": "statutory-affidavit-of-next-of-kin",
+      "title": "Statutory Affidavit of Next of Kin",
+      "description": "Formal statutory affidavit establishing next-of-kin status for pension, bank, probate, employment, or academic benefit claims.",
+      "instructions": "Provide full particulars of the deceased or principal person, your relationship, and corroborating details.",
+      "categoryGroup": "Family & Sponsorship",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "maritalStatus",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "townOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "birth_certificate",
+          "label": "Birth Certificate / Hospital Record / Previous Age Document",
+          "required": false,
+          "description": "Upload supporting birth evidence if available."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-19",
+      "numberOrder": 19,
+      "slug": "affidavit-of-non-membership-of-cult",
+      "title": "Affidavit of Non-Membership of Cult",
+      "description": "Mandatory student or youth undertaking declaring non-affiliation with any secret cult or unlawful confraternity.",
+      "instructions": "Required mainly for university, polytechnic, and college of education freshers/matriculation clearance.",
+      "categoryGroup": "Academic & Conduct",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "idType",
+        "idNumber",
+        "townOfOrigin"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "school_document",
+          "label": "Academic Credentials / School Admission / Result Document",
+          "required": false,
+          "description": "Upload result, transcript, admission letter, or school ID card."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": true,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-20",
+      "numberOrder": 20,
+      "slug": "affidavit-of-bachelorhood",
+      "title": "Affidavit of Bachelorhood",
+      "description": "Sworn declaration by an unmarried male confirming he has never contracted any statutory or customary marriage.",
+      "instructions": "Confirm your bachelor status, father name, and intended registry or administrative authority.",
+      "categoryGroup": "Identity & Vital Records",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-21",
+      "numberOrder": 21,
+      "slug": "affidavit-to-obtain-death-certificate-npc",
+      "title": "Affidavit to Obtain Death Certificate from National Population Commission",
+      "description": "Sworn affidavit supporting late registration or issuance of an official death certificate through the National Population Commission (NPC).",
+      "instructions": "This title and its fields are editable in Admin settings. Provide accurate particulars of the deceased and circumstances of death.",
+      "categoryGroup": "Identity & Vital Records",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "maritalStatus",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "townOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": false,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-22",
+      "numberOrder": 22,
+      "slug": "affidavit-of-loss-of-document-items",
+      "title": "Affidavit of Loss of Document/Items",
+      "description": "Sworn statement certifying the loss of academic certificates, ID cards, international passports, ATM cards, land titles, or valuables.",
+      "instructions": "Describe each missing document or item accurately including serial/certificate numbers if known.",
+      "categoryGroup": "Loss & Verification",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "gender",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        },
+        {
+          "categoryKey": "previous_affidavit",
+          "label": "Previous Affidavit / Official Record (if any)",
+          "required": false,
+          "description": "Upload any earlier affidavit, newspaper publication, or reference document."
+        }
+      ],
+      "requiresPassportPhoto": false,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-23",
+      "numberOrder": 23,
+      "slug": "affidavit-of-correction-of-date-of-birth",
+      "title": "Affidavit of Correction of Date of Birth",
+      "description": "Official affidavit requesting correction of a mistakenly recorded date of birth on NIN, BVN, passport, WAEC/JAMB, or bank records.",
+      "instructions": "State the exact wrong date recorded, the true date of birth, and every affected document/agency.",
+      "categoryGroup": "Identity & Vital Records",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "birth_certificate",
+          "label": "Birth Certificate / Hospital Record / Previous Age Document",
+          "required": false,
+          "description": "Upload supporting birth evidence if available."
+        },
+        {
+          "categoryKey": "school_document",
+          "label": "Academic Credentials / School Admission / Result Document",
+          "required": false,
+          "description": "Upload result, transcript, admission letter, or school ID card."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-24",
+      "numberOrder": 24,
+      "slug": "affidavit-of-legal-search",
+      "title": "Affidavit of Legal Search",
+      "description": "Sworn declaration confirming completion or requirement of an official legal search at land registry, CAC, or court.",
+      "instructions": "Specify the property title/company/court record searched and the registry office involved.",
+      "categoryGroup": "Property, Legal & Court",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "gender",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": false,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-25",
+      "numberOrder": 25,
+      "slug": "affidavit-of-withdrawal-of-case",
+      "title": "Affidavit of Withdrawal of Case",
+      "description": "Formal sworn statement by a complainant or plaintiff confirming voluntary withdrawal or discontinuance of a pending case or petition.",
+      "instructions": "State exact court/police division, suit or petition number, respondent name, and voluntary settlement confirmation.",
+      "categoryGroup": "Property, Legal & Court",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "gender",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": false,
+      "requiresSignature": true,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-26",
+      "numberOrder": 26,
+      "slug": "affidavit-of-relationship",
+      "title": "Affidavit of Relationship",
+      "description": "Official affidavit establishing biological, marital, or guardian family relationship between two individuals for visa, school, or HR.",
+      "instructions": "Provide full names of both individuals, exact familial link, and supporting common family details.",
+      "categoryGroup": "Family & Sponsorship",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "maritalStatus",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "townOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "birth_certificate",
+          "label": "Birth Certificate / Hospital Record / Previous Age Document",
+          "required": false,
+          "description": "Upload supporting birth evidence if available."
+        },
+        {
+          "categoryKey": "marriage_certificate",
+          "label": "Marriage Certificate / Traditional Marriage Proof",
+          "required": false,
+          "description": "Supporting document where marriage status or name change applies."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-27",
+      "numberOrder": 27,
+      "slug": "affidavit-of-correction-of-name",
+      "title": "Affidavit of Correction of Name",
+      "description": "Affidavit correcting typographical spelling errors, misplaced initials, or wrong name arrangement on official records.",
+      "instructions": "Distinct from Change of Name: use this when fixing an error or typo so records match your true existing name.",
+      "categoryGroup": "Name & Signature",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "school_document",
+          "label": "Academic Credentials / School Admission / Result Document",
+          "required": false,
+          "description": "Upload result, transcript, admission letter, or school ID card."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-28",
+      "numberOrder": 28,
+      "slug": "affidavit-of-change-of-name",
+      "title": "Affidavit of Change of Name",
+      "description": "Formal statutory affidavit declaring adoption of a new name (due to marriage, personal choice, or deed poll).",
+      "instructions": "Enter your complete former name, new name, reason for change, and effective date.",
+      "categoryGroup": "Name & Signature",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "idType",
+        "idNumber",
+        "maritalStatus"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "marriage_certificate",
+          "label": "Marriage Certificate / Traditional Marriage Proof",
+          "required": false,
+          "description": "Supporting document where marriage status or name change applies."
+        },
+        {
+          "categoryKey": "previous_affidavit",
+          "label": "Previous Affidavit / Official Record (if any)",
+          "required": false,
+          "description": "Upload any earlier affidavit, newspaper publication, or reference document."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-29",
+      "numberOrder": 29,
+      "slug": "affidavit-of-site-supervision",
+      "title": "Affidavit of Site Supervision",
+      "description": "Technical or engineering supervision declaration required by urban planning/building control authorities.",
+      "instructions": "Provide supervising engineer/architect registration number, project location, plot number, and planning authority.",
+      "categoryGroup": "Property, Legal & Court",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "gender",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": false,
+      "requiresSignature": true,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-30",
+      "numberOrder": 30,
+      "slug": "affidavit-of-ownership-of-document",
+      "title": "Affidavit of Ownership of Document",
+      "description": "Sworn declaration proving rightful ownership of a document, certificate, receipt, or title record.",
+      "instructions": "Describe the document type, reference number, and how you legitimately acquired or hold the document.",
+      "categoryGroup": "Loss & Verification",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "gender",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": false,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-31",
+      "numberOrder": 31,
+      "slug": "affidavit-of-authorization",
+      "title": "Affidavit of Authorization",
+      "description": "Sworn authorization empowering a named representative or proxy to collect documents, sign filings, or act on your behalf.",
+      "instructions": "Clearly state the full identity of the authorized representative and the exact scope/limits of authority granted.",
+      "categoryGroup": "Property, Legal & Court",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "gender",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": false,
+      "requiresSignature": true,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-32",
+      "numberOrder": 32,
+      "slug": "affidavit-of-confirmation-of-result",
+      "title": "Affidavit of Confirmation of Result",
+      "description": "Affidavit confirming authenticity of an academic statement of result, WAEC/NECO/JAMB slip, or degree notification.",
+      "instructions": "Include exam body or institution, examination/matriculation number, year of graduation/exam, and grades/class obtained.",
+      "categoryGroup": "Academic & Conduct",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "school_document",
+          "label": "Academic Credentials / School Admission / Result Document",
+          "required": false,
+          "description": "Upload result, transcript, admission letter, or school ID card."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-33",
+      "numberOrder": 33,
+      "slug": "affidavit-of-service",
+      "title": "Affidavit of Service",
+      "description": "Proof of formal delivery/service of legal notices, court processes, demand letters, or official correspondence.",
+      "instructions": "State exact recipient served, method of delivery (personal/substituted), date, time, and address of service.",
+      "categoryGroup": "Property, Legal & Court",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "gender",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": false,
+      "requiresSignature": true,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-34",
+      "numberOrder": 34,
+      "slug": "affidavit-of-transfer-change-of-ownership",
+      "title": "Affidavit of Transfer/Change of Ownership",
+      "description": "Sworn declaration verifying lawful sale, gift, or transfer of ownership of a vehicle, phone line, business asset, or property.",
+      "instructions": "Provide previous owner name, new owner name, asset serial/chassis/plot details, and date of transfer.",
+      "categoryGroup": "Property, Legal & Court",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "gender",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": false,
+      "requiresSignature": true,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-35",
+      "numberOrder": 35,
+      "slug": "affidavit-of-return",
+      "title": "Affidavit of Return",
+      "description": "Sworn confirmation that an official item, advance, property, or travel requirement has been duly returned or concluded.",
+      "instructions": "Detail the item or obligation returned, recipient authority, and date of return.",
+      "categoryGroup": "General & Facts",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "gender",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": false,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-36",
+      "numberOrder": 36,
+      "slug": "affidavit-of-single-mother",
+      "title": "Affidavit of Single Mother",
+      "description": "Sworn declaration by a mother affirming sole parental responsibility and custody of her child or children.",
+      "instructions": "Provide child full name(s), date(s) of birth, and purpose (travel, school registration, or custody documentation).",
+      "categoryGroup": "Family & Sponsorship",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "maritalStatus",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "townOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "birth_certificate",
+          "label": "Birth Certificate / Hospital Record / Previous Age Document",
+          "required": false,
+          "description": "Upload supporting birth evidence if available."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "aff-svc-37",
+      "numberOrder": 37,
+      "slug": "affidavit-of-renunciation-of-citizen",
+      "title": "Affidavit of Renunciation of Citizen",
+      "description": "Sworn affidavit supporting formal renunciation of citizenship in compliance with immigration or dual-nationality laws.",
+      "instructions": "Provide passport number, country whose citizenship is being renounced, destination country requiring renunciation, and confirmation of adult capacity.",
+      "categoryGroup": "Identity & Vital Records",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "maritalStatus",
+        "occupation",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "nationality",
+        "stateOfOrigin",
+        "lga",
+        "townOfOrigin",
+        "idType",
+        "idNumber"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "national_id",
+          "label": "Valid Government ID (NIN / Voter Card / Driver Licence / Passport)",
+          "required": true,
+          "description": "Clear JPG, PNG, or PDF copy of applicant valid identification."
+        },
+        {
+          "categoryKey": "passport_photo",
+          "label": "Recent Passport Photograph",
+          "required": true,
+          "description": "Clear recent colour passport photograph on a plain background."
+        },
+        {
+          "categoryKey": "birth_certificate",
+          "label": "Birth Certificate / Hospital Record / Previous Age Document",
+          "required": false,
+          "description": "Upload supporting birth evidence if available."
+        },
+        {
+          "categoryKey": "supporting_evidence",
+          "label": "Police Extract / Ownership Receipt / Supporting Evidence",
+          "required": false,
+          "description": "Upload receipt, police extract, authorization letter, or corroborating document."
+        }
+      ],
+      "requiresPassportPhoto": true,
+      "requiresSignature": true,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-16T12:54:12.535Z"
+    }
+  ],
+  "fieldConfigs": [
+    {
+      "id": "aff-svc-01-fld-1",
+      "affidavitServiceId": "aff-svc-01",
+      "fieldKey": "purpose_of_affidavit",
+      "label": "Purpose of Affidavit",
+      "fieldType": "text",
+      "placeholder": "e.g., Clarification of personal records for employment",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-01-fld-2",
+      "affidavitServiceId": "aff-svc-01",
+      "fieldKey": "receiving_authority",
+      "label": "Receiving Institution / Authority",
+      "fieldType": "text",
+      "placeholder": "e.g., The Registrar / Employer / Embassy",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-01-fld-3",
+      "affidavitServiceId": "aff-svc-01",
+      "fieldKey": "statement_of_facts",
+      "label": "Detailed Statement of Facts to Swear To",
+      "fieldType": "textarea",
+      "placeholder": "Write clear numbered or chronological facts...",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-01-fld-4",
+      "affidavitServiceId": "aff-svc-01",
+      "fieldKey": "date_of_event",
+      "label": "Relevant Incident / Reference Date",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": false,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-02-fld-1",
+      "affidavitServiceId": "aff-svc-02",
+      "fieldKey": "sponsor_full_name",
+      "label": "Sponsor Full Name",
+      "fieldType": "text",
+      "placeholder": "Full name of person sponsoring",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-02-fld-2",
+      "affidavitServiceId": "aff-svc-02",
+      "fieldKey": "sponsor_occupation",
+      "label": "Sponsor Occupation / Business",
+      "fieldType": "text",
+      "placeholder": "e.g., Civil Servant / Business Owner",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-02-fld-3",
+      "affidavitServiceId": "aff-svc-02",
+      "fieldKey": "sponsor_income_source",
+      "label": "Sponsor Source of Income",
+      "fieldType": "text",
+      "placeholder": "e.g., Monthly Salary & Trading Income",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-02-fld-4",
+      "affidavitServiceId": "aff-svc-02",
+      "fieldKey": "relationship_to_beneficiary",
+      "label": "Relationship to Beneficiary",
+      "fieldType": "select",
+      "placeholder": "",
+      "helpText": "",
+      "options": [
+        "Father",
+        "Mother",
+        "Uncle",
+        "Aunt",
+        "Sibling",
+        "Guardian",
+        "Employer / Organization",
+        "Other"
+      ],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-02-fld-5",
+      "affidavitServiceId": "aff-svc-02",
+      "fieldKey": "beneficiary_full_name",
+      "label": "Beneficiary Full Name",
+      "fieldType": "text",
+      "placeholder": "Full name of student/beneficiary",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-02-fld-6",
+      "affidavitServiceId": "aff-svc-02",
+      "fieldKey": "beneficiary_institution",
+      "label": "Beneficiary Institution / Embassy / Program",
+      "fieldType": "text",
+      "placeholder": "Name of university, college, or embassy",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 6
+    },
+    {
+      "id": "aff-svc-02-fld-7",
+      "affidavitServiceId": "aff-svc-02",
+      "fieldKey": "sponsorship_scope",
+      "label": "Sponsorship Scope & Duration",
+      "fieldType": "textarea",
+      "placeholder": "Tuition, accommodation, feeding, travel expenses, and duration",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 7
+    },
+    {
+      "id": "aff-svc-03-fld-1",
+      "affidavitServiceId": "aff-svc-03",
+      "fieldKey": "person_full_name",
+      "label": "Full Name of Subject Person",
+      "fieldType": "text",
+      "placeholder": "Full legal name of the person whose age is declared",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-03-fld-2",
+      "affidavitServiceId": "aff-svc-03",
+      "fieldKey": "declared_date_of_birth",
+      "label": "Declared Date of Birth",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-03-fld-3",
+      "affidavitServiceId": "aff-svc-03",
+      "fieldKey": "place_of_birth",
+      "label": "Place of Birth (Hospital / Town / State)",
+      "fieldType": "text",
+      "placeholder": "e.g., General Hospital Lokoja, Kogi State",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-03-fld-4",
+      "affidavitServiceId": "aff-svc-03",
+      "fieldKey": "father_full_name",
+      "label": "Father Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-03-fld-5",
+      "affidavitServiceId": "aff-svc-03",
+      "fieldKey": "mother_full_name",
+      "label": "Mother Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-03-fld-6",
+      "affidavitServiceId": "aff-svc-03",
+      "fieldKey": "declarant_name",
+      "label": "Declarant Full Name (if elder relative / parent)",
+      "fieldType": "text",
+      "placeholder": "Name of elder/parent swearing the declaration",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 6
+    },
+    {
+      "id": "aff-svc-03-fld-7",
+      "affidavitServiceId": "aff-svc-03",
+      "fieldKey": "reason_no_certificate",
+      "label": "Reason Original Birth Certificate Is Unavailable",
+      "fieldType": "textarea",
+      "placeholder": "e.g., Birth occurred at home / original certificate misplaced",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 7
+    },
+    {
+      "id": "aff-svc-04-fld-1",
+      "affidavitServiceId": "aff-svc-04",
+      "fieldKey": "consenting_party_role",
+      "label": "Capacity of Consenting Person",
+      "fieldType": "select",
+      "placeholder": "",
+      "helpText": "",
+      "options": [
+        "Biological Father",
+        "Biological Mother",
+        "Legal Guardian",
+        "Spouse",
+        "Property Owner",
+        "Authorized Representative"
+      ],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-04-fld-2",
+      "affidavitServiceId": "aff-svc-04",
+      "fieldKey": "beneficiary_name",
+      "label": "Name of Person / Minor Consent Applies To",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-04-fld-3",
+      "affidavitServiceId": "aff-svc-04",
+      "fieldKey": "consent_subject",
+      "label": "Specific Matter / Purpose of Consent",
+      "fieldType": "text",
+      "placeholder": "e.g., International travel, passport issuance, school transfer",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-04-fld-4",
+      "affidavitServiceId": "aff-svc-04",
+      "fieldKey": "destination_or_institution",
+      "label": "Receiving Authority / Destination Country",
+      "fieldType": "text",
+      "placeholder": "e.g., Nigerian Immigration Service / University Admissions",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-04-fld-5",
+      "affidavitServiceId": "aff-svc-04",
+      "fieldKey": "consent_details",
+      "label": "Detailed Terms of Consent",
+      "fieldType": "textarea",
+      "placeholder": "State clear consent declaration and validity dates",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-05-fld-1",
+      "affidavitServiceId": "aff-svc-05",
+      "fieldKey": "old_signature_description",
+      "label": "Description / Context of Old Signature",
+      "fieldType": "textarea",
+      "placeholder": "Describe where the old signature was used (bank, ID card, records)",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-05-fld-2",
+      "affidavitServiceId": "aff-svc-05",
+      "fieldKey": "new_signature_adoption_date",
+      "label": "Effective Date of New Signature",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-05-fld-3",
+      "affidavitServiceId": "aff-svc-05",
+      "fieldKey": "affected_institutions",
+      "label": "Affected Banks / Institutions",
+      "fieldType": "text",
+      "placeholder": "e.g., First Bank, NIN Portal, University Registry",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-05-fld-4",
+      "affidavitServiceId": "aff-svc-05",
+      "fieldKey": "account_or_id_reference",
+      "label": "Affected Account / File Reference Number",
+      "fieldType": "text",
+      "placeholder": "Optional reference or last 4 digits",
+      "helpText": "",
+      "options": [],
+      "isRequired": false,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-05-fld-5",
+      "affidavitServiceId": "aff-svc-05",
+      "fieldKey": "reason_for_signature_change",
+      "label": "Reason for Changing Signature",
+      "fieldType": "textarea",
+      "placeholder": "e.g., Inconsistency over time / security update / name update",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-06-fld-1",
+      "affidavitServiceId": "aff-svc-06",
+      "fieldKey": "documents_or_facts_verified",
+      "label": "Document(s) / Information Being Verified",
+      "fieldType": "textarea",
+      "placeholder": "List exact certificate numbers, credential titles, or facts",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-06-fld-2",
+      "affidavitServiceId": "aff-svc-06",
+      "fieldKey": "issuing_body",
+      "label": "Original Issuing Authority",
+      "fieldType": "text",
+      "placeholder": "e.g., WAEC, NYSC, University, Employer",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-06-fld-3",
+      "affidavitServiceId": "aff-svc-06",
+      "fieldKey": "requesting_body",
+      "label": "Requesting Organization",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-06-fld-4",
+      "affidavitServiceId": "aff-svc-06",
+      "fieldKey": "verification_statement",
+      "label": "Verification Statement",
+      "fieldType": "textarea",
+      "placeholder": "Confirm authenticity and origin of the document or record",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-07-fld-1",
+      "affidavitServiceId": "aff-svc-07",
+      "fieldKey": "accused_or_principal_name",
+      "label": "Full Name of Accused / Principal Person",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-07-fld-2",
+      "affidavitServiceId": "aff-svc-07",
+      "fieldKey": "court_or_station",
+      "label": "Court / Police Station / Authority",
+      "fieldType": "text",
+      "placeholder": "e.g., Magistrate Court / Police Command",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-07-fld-3",
+      "affidavitServiceId": "aff-svc-07",
+      "fieldKey": "case_or_charge_number",
+      "label": "Case / Charge Reference Number",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": false,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-07-fld-4",
+      "affidavitServiceId": "aff-svc-07",
+      "fieldKey": "bail_amount_or_bond",
+      "label": "Bail Bond Value / Financial Guarantee (NGN)",
+      "fieldType": "text",
+      "placeholder": "e.g., NGN 500,000",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-07-fld-5",
+      "affidavitServiceId": "aff-svc-07",
+      "fieldKey": "surety_means_description",
+      "label": "Surety Means / Property / Employment Verification",
+      "fieldType": "textarea",
+      "placeholder": "Describe verifiable employment, landed property, or steady income",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-08-fld-1",
+      "affidavitServiceId": "aff-svc-08",
+      "fieldKey": "guardian_full_name",
+      "label": "Guardian Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-08-fld-2",
+      "affidavitServiceId": "aff-svc-08",
+      "fieldKey": "ward_full_name",
+      "label": "Ward / Minor Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-08-fld-3",
+      "affidavitServiceId": "aff-svc-08",
+      "fieldKey": "ward_date_of_birth",
+      "label": "Ward Date of Birth",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-08-fld-4",
+      "affidavitServiceId": "aff-svc-08",
+      "fieldKey": "relationship_to_ward",
+      "label": "Relationship to Ward",
+      "fieldType": "select",
+      "placeholder": "",
+      "helpText": "",
+      "options": [
+        "Uncle",
+        "Aunt",
+        "Elder Sibling",
+        "Grandparent",
+        "Family Friend",
+        "Legal Guardian",
+        "Other"
+      ],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-08-fld-5",
+      "affidavitServiceId": "aff-svc-08",
+      "fieldKey": "guardian_address",
+      "label": "Guardian Current Residential Address",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-08-fld-6",
+      "affidavitServiceId": "aff-svc-08",
+      "fieldKey": "reason_for_guardianship",
+      "label": "Reason for Guardianship",
+      "fieldType": "textarea",
+      "placeholder": "State why guardianship was assumed and care responsibilities",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 6
+    },
+    {
+      "id": "aff-svc-09-fld-1",
+      "affidavitServiceId": "aff-svc-09",
+      "fieldKey": "spouse_full_name",
+      "label": "Spouse Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-09-fld-2",
+      "affidavitServiceId": "aff-svc-09",
+      "fieldKey": "marriage_date",
+      "label": "Date of Marriage",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-09-fld-3",
+      "affidavitServiceId": "aff-svc-09",
+      "fieldKey": "marriage_type",
+      "label": "Type of Marriage",
+      "fieldType": "select",
+      "placeholder": "",
+      "helpText": "",
+      "options": [
+        "Statutory / Registry Marriage",
+        "Customary Marriage",
+        "Islamic Marriage",
+        "Church / Christian Marriage"
+      ],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-09-fld-4",
+      "affidavitServiceId": "aff-svc-09",
+      "fieldKey": "marriage_venue",
+      "label": "Place / Venue of Marriage",
+      "fieldType": "text",
+      "placeholder": "City, State, and Registry/Community",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-09-fld-5",
+      "affidavitServiceId": "aff-svc-09",
+      "fieldKey": "maiden_name",
+      "label": "Wife Maiden Name (if applicable)",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": false,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-10-fld-1",
+      "affidavitServiceId": "aff-svc-10",
+      "fieldKey": "subject_title",
+      "label": "Subject / Matter of Facts",
+      "fieldType": "text",
+      "placeholder": "e.g., Discrepancy in bank verification / residence history",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-10-fld-2",
+      "affidavitServiceId": "aff-svc-10",
+      "fieldKey": "target_organization",
+      "label": "Target Institution / Body",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-10-fld-3",
+      "affidavitServiceId": "aff-svc-10",
+      "fieldKey": "key_facts_narration",
+      "label": "Chronological Statement of Facts",
+      "fieldType": "textarea",
+      "placeholder": "State the full factual sequence clearly...",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-10-fld-4",
+      "affidavitServiceId": "aff-svc-10",
+      "fieldKey": "incident_date",
+      "label": "Primary Date of Occurrence",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": false,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-11-fld-1",
+      "affidavitServiceId": "aff-svc-11",
+      "fieldKey": "requesting_organization",
+      "label": "Requesting Organization / School / Employer",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-11-fld-2",
+      "affidavitServiceId": "aff-svc-11",
+      "fieldKey": "purpose",
+      "label": "Purpose of Good Conduct Declaration",
+      "fieldType": "text",
+      "placeholder": "e.g., University Clearance / Employment / NYSC / Visa",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-11-fld-3",
+      "affidavitServiceId": "aff-svc-11",
+      "fieldKey": "years_at_current_address",
+      "label": "Years Lived at Current Address",
+      "fieldType": "number",
+      "placeholder": "e.g., 4",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-11-fld-4",
+      "affidavitServiceId": "aff-svc-11",
+      "fieldKey": "character_declaration",
+      "label": "Declaration of Clean Civic & Criminal Record",
+      "fieldType": "textarea",
+      "placeholder": "Confirm no prior conviction or pending disciplinary indictment",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-12-fld-1",
+      "affidavitServiceId": "aff-svc-12",
+      "fieldKey": "wrong_name_recorded",
+      "label": "Wrong Name Recorded on Document(s)",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-12-fld-2",
+      "affidavitServiceId": "aff-svc-12",
+      "fieldKey": "correct_full_name",
+      "label": "Correct Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-12-fld-3",
+      "affidavitServiceId": "aff-svc-12",
+      "fieldKey": "wrong_date_of_birth",
+      "label": "Wrong Date of Birth Recorded",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-12-fld-4",
+      "affidavitServiceId": "aff-svc-12",
+      "fieldKey": "correct_date_of_birth",
+      "label": "Correct Date of Birth",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-12-fld-5",
+      "affidavitServiceId": "aff-svc-12",
+      "fieldKey": "affected_documents",
+      "label": "Affected Documents / Portals (NIN, BVN, WAEC, JAMB, Passport)",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-12-fld-6",
+      "affidavitServiceId": "aff-svc-12",
+      "fieldKey": "reason_for_error",
+      "label": "How the Discrepancy Occurred",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 6
+    },
+    {
+      "id": "aff-svc-13-fld-1",
+      "affidavitServiceId": "aff-svc-13",
+      "fieldKey": "father_name",
+      "label": "Father Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-13-fld-2",
+      "affidavitServiceId": "aff-svc-13",
+      "fieldKey": "intended_purpose",
+      "label": "Purpose / Receiving Registry or Embassy",
+      "fieldType": "text",
+      "placeholder": "e.g., Marriage Registry / Visa / Official Documentation",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-13-fld-3",
+      "affidavitServiceId": "aff-svc-13",
+      "fieldKey": "spinsterhood_confirmation",
+      "label": "Confirmation Statement",
+      "fieldType": "textarea",
+      "placeholder": "Confirm unmarried status under statutory and customary law",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-14-fld-1",
+      "affidavitServiceId": "aff-svc-14",
+      "fieldKey": "phone_brand_model",
+      "label": "Phone Brand & Model",
+      "fieldType": "text",
+      "placeholder": "e.g., Samsung Galaxy A54 / iPhone 13 (or N/A if SIM pack only)",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-14-fld-2",
+      "affidavitServiceId": "aff-svc-14",
+      "fieldKey": "imei_number",
+      "label": "IMEI Number (if known)",
+      "fieldType": "text",
+      "placeholder": "15-digit IMEI if available",
+      "helpText": "",
+      "options": [],
+      "isRequired": false,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-14-fld-3",
+      "affidavitServiceId": "aff-svc-14",
+      "fieldKey": "network_provider",
+      "label": "Mobile Network Provider",
+      "fieldType": "select",
+      "placeholder": "",
+      "helpText": "",
+      "options": [
+        "MTN",
+        "Airtel",
+        "Glo",
+        "9mobile",
+        "Other"
+      ],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-14-fld-4",
+      "affidavitServiceId": "aff-svc-14",
+      "fieldKey": "lost_phone_number",
+      "label": "Lost Phone Number",
+      "fieldType": "tel",
+      "placeholder": "e.g., 08031234567",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-14-fld-5",
+      "affidavitServiceId": "aff-svc-14",
+      "fieldKey": "sim_serial_number",
+      "label": "SIM Pack / PUK Serial Number (if known)",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": false,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-14-fld-6",
+      "affidavitServiceId": "aff-svc-14",
+      "fieldKey": "date_of_loss",
+      "label": "Date of Loss",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 6
+    },
+    {
+      "id": "aff-svc-14-fld-7",
+      "affidavitServiceId": "aff-svc-14",
+      "fieldKey": "location_and_circumstances",
+      "label": "Place & Circumstances of Loss",
+      "fieldType": "textarea",
+      "placeholder": "Describe where and how the phone or SIM pack got missing",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 7
+    },
+    {
+      "id": "aff-svc-15-fld-1",
+      "affidavitServiceId": "aff-svc-15",
+      "fieldKey": "complaint_or_case_title",
+      "label": "Matter / Petition Title",
+      "fieldType": "text",
+      "placeholder": "Brief title of the complaint or intervention request",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-15-fld-2",
+      "affidavitServiceId": "aff-svc-15",
+      "fieldKey": "parties_involved",
+      "label": "Other Party / Institution Involved",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-15-fld-3",
+      "affidavitServiceId": "aff-svc-15",
+      "fieldKey": "incident_date",
+      "label": "Date Incident Occurred",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": false,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-15-fld-4",
+      "affidavitServiceId": "aff-svc-15",
+      "fieldKey": "statement_of_truth",
+      "label": "Detailed Truthful Narration",
+      "fieldType": "textarea",
+      "placeholder": "Provide factual details and steps already taken",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-16-fld-1",
+      "affidavitServiceId": "aff-svc-16",
+      "fieldKey": "company_name",
+      "label": "Company / Business Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-16-fld-2",
+      "affidavitServiceId": "aff-svc-16",
+      "fieldKey": "cac_registration_number",
+      "label": "CAC RC / BN Number",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-16-fld-3",
+      "affidavitServiceId": "aff-svc-16",
+      "fieldKey": "declarant_position",
+      "label": "Position in Company",
+      "fieldType": "text",
+      "placeholder": "e.g., Managing Director / Company Secretary",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-16-fld-4",
+      "affidavitServiceId": "aff-svc-16",
+      "fieldKey": "procuring_entity",
+      "label": "Procuring Ministry / Agency / Organization",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-16-fld-5",
+      "affidavitServiceId": "aff-svc-16",
+      "fieldKey": "tender_reference",
+      "label": "Tender / Bid Reference & Lot Number",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-16-fld-6",
+      "affidavitServiceId": "aff-svc-16",
+      "fieldKey": "compliance_statement",
+      "label": "Procurement & Non-Disclosure Attestation",
+      "fieldType": "textarea",
+      "placeholder": "Confirm accuracy of bid documents and absence of conflict of interest",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 6
+    },
+    {
+      "id": "aff-svc-17-fld-1",
+      "affidavitServiceId": "aff-svc-17",
+      "fieldKey": "name_variant_one",
+      "label": "First Name Variation (as written on Document A)",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-17-fld-2",
+      "affidavitServiceId": "aff-svc-17",
+      "fieldKey": "document_a_title",
+      "label": "Document A Title (e.g., BVN / NIN)",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-17-fld-3",
+      "affidavitServiceId": "aff-svc-17",
+      "fieldKey": "name_variant_two",
+      "label": "Second Name Variation (as written on Document B)",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-17-fld-4",
+      "affidavitServiceId": "aff-svc-17",
+      "fieldKey": "document_b_title",
+      "label": "Document B Title (e.g., WAEC / Certificate)",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-17-fld-5",
+      "affidavitServiceId": "aff-svc-17",
+      "fieldKey": "confirmed_official_name",
+      "label": "Confirmed Official Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-17-fld-6",
+      "affidavitServiceId": "aff-svc-17",
+      "fieldKey": "reconciliation_reason",
+      "label": "Explanation of Name Discrepancy",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 6
+    },
+    {
+      "id": "aff-svc-18-fld-1",
+      "affidavitServiceId": "aff-svc-18",
+      "fieldKey": "deceased_or_principal_name",
+      "label": "Deceased / Principal Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-18-fld-2",
+      "affidavitServiceId": "aff-svc-18",
+      "fieldKey": "relationship_to_deceased",
+      "label": "Relationship to Deceased / Principal",
+      "fieldType": "select",
+      "placeholder": "",
+      "helpText": "",
+      "options": [
+        "Spouse",
+        "Son",
+        "Daughter",
+        "Father",
+        "Mother",
+        "Brother",
+        "Sister",
+        "Other"
+      ],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-18-fld-3",
+      "affidavitServiceId": "aff-svc-18",
+      "fieldKey": "date_of_death",
+      "label": "Date of Death (if deceased)",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": false,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-18-fld-4",
+      "affidavitServiceId": "aff-svc-18",
+      "fieldKey": "institution_holding_record",
+      "label": "Institution Requesting Next-of-Kin Affidavit (Bank / PFA / Employer)",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-18-fld-5",
+      "affidavitServiceId": "aff-svc-18",
+      "fieldKey": "claim_details",
+      "label": "Reason for Claim & Family Consent Summary",
+      "fieldType": "textarea",
+      "placeholder": "Describe purpose of claim and confirming family details",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-19-fld-1",
+      "affidavitServiceId": "aff-svc-19",
+      "fieldKey": "institution_name",
+      "label": "Name of University / Polytechnic / College",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-19-fld-2",
+      "affidavitServiceId": "aff-svc-19",
+      "fieldKey": "faculty_and_department",
+      "label": "Faculty & Department",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-19-fld-3",
+      "affidavitServiceId": "aff-svc-19",
+      "fieldKey": "registration_or_matric_no",
+      "label": "JAMB Reg / Matriculation Number",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-19-fld-4",
+      "affidavitServiceId": "aff-svc-19",
+      "fieldKey": "admission_session",
+      "label": "Academic Session",
+      "fieldType": "text",
+      "placeholder": "e.g., 2025/2026",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-19-fld-5",
+      "affidavitServiceId": "aff-svc-19",
+      "fieldKey": "undertaking_statement",
+      "label": "Non-Membership Undertaking Confirmation",
+      "fieldType": "textarea",
+      "placeholder": "Confirm abstinence from secret cults and commitment to institution rules",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-20-fld-1",
+      "affidavitServiceId": "aff-svc-20",
+      "fieldKey": "father_name",
+      "label": "Father Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-20-fld-2",
+      "affidavitServiceId": "aff-svc-20",
+      "fieldKey": "intended_purpose",
+      "label": "Purpose / Receiving Registry or Embassy",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-20-fld-3",
+      "affidavitServiceId": "aff-svc-20",
+      "fieldKey": "bachelorhood_confirmation",
+      "label": "Confirmation Statement",
+      "fieldType": "textarea",
+      "placeholder": "Confirm unmarried status under statutory and customary law",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-21-fld-1",
+      "affidavitServiceId": "aff-svc-21",
+      "fieldKey": "deceased_full_name",
+      "label": "Deceased Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-21-fld-2",
+      "affidavitServiceId": "aff-svc-21",
+      "fieldKey": "deceased_age_or_dob",
+      "label": "Deceased Age or Date of Birth",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-21-fld-3",
+      "affidavitServiceId": "aff-svc-21",
+      "fieldKey": "date_of_death",
+      "label": "Date of Death",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-21-fld-4",
+      "affidavitServiceId": "aff-svc-21",
+      "fieldKey": "place_and_cause_of_death",
+      "label": "Place & Cause of Death",
+      "fieldType": "textarea",
+      "placeholder": "Hospital/home town and stated cause of death",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-21-fld-5",
+      "affidavitServiceId": "aff-svc-21",
+      "fieldKey": "applicant_relationship",
+      "label": "Applicant Relationship to Deceased",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-21-fld-6",
+      "affidavitServiceId": "aff-svc-21",
+      "fieldKey": "npc_registration_center",
+      "label": "Target National Population Commission Office / LGA",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 6
+    },
+    {
+      "id": "aff-svc-22-fld-1",
+      "affidavitServiceId": "aff-svc-22",
+      "fieldKey": "lost_item_type",
+      "label": "Type of Lost Document / Item",
+      "fieldType": "text",
+      "placeholder": "e.g., WAEC Certificate / Voter Card / Driver Licence / Land Title",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-22-fld-2",
+      "affidavitServiceId": "aff-svc-22",
+      "fieldKey": "document_serial_or_ref",
+      "label": "Certificate / Document Serial Number (if known)",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": false,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-22-fld-3",
+      "affidavitServiceId": "aff-svc-22",
+      "fieldKey": "issuing_authority",
+      "label": "Original Issuing Authority",
+      "fieldType": "text",
+      "placeholder": "e.g., WAEC, INEC, FRSC, University",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-22-fld-4",
+      "affidavitServiceId": "aff-svc-22",
+      "fieldKey": "date_of_loss",
+      "label": "Approximate Date of Loss",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-22-fld-5",
+      "affidavitServiceId": "aff-svc-22",
+      "fieldKey": "place_and_circumstances",
+      "label": "Location & Circumstances of Loss",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-23-fld-1",
+      "affidavitServiceId": "aff-svc-23",
+      "fieldKey": "wrong_date_of_birth",
+      "label": "Wrong Date of Birth Recorded",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-23-fld-2",
+      "affidavitServiceId": "aff-svc-23",
+      "fieldKey": "correct_date_of_birth",
+      "label": "Correct Date of Birth",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-23-fld-3",
+      "affidavitServiceId": "aff-svc-23",
+      "fieldKey": "affected_documents",
+      "label": "Affected Document(s) / Portals (NIN, BVN, WAEC, Bank)",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-23-fld-4",
+      "affidavitServiceId": "aff-svc-23",
+      "fieldKey": "reason_for_correction",
+      "label": "Explanation of How Error Occurred",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-24-fld-1",
+      "affidavitServiceId": "aff-svc-24",
+      "fieldKey": "registry_or_office",
+      "label": "Registry / Authority Where Search Conducted",
+      "fieldType": "text",
+      "placeholder": "e.g., AGIS / State Land Registry / CAC",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-24-fld-2",
+      "affidavitServiceId": "aff-svc-24",
+      "fieldKey": "subject_property_or_entity",
+      "label": "Property Plot / Company / Case Subject",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-24-fld-3",
+      "affidavitServiceId": "aff-svc-24",
+      "fieldKey": "title_or_registration_number",
+      "label": "File / C of O / RC Number",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-24-fld-4",
+      "affidavitServiceId": "aff-svc-24",
+      "fieldKey": "search_findings_summary",
+      "label": "Summary of Search Purpose / Findings",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-25-fld-1",
+      "affidavitServiceId": "aff-svc-25",
+      "fieldKey": "court_or_authority_name",
+      "label": "Court / Police Division / Agency",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-25-fld-2",
+      "affidavitServiceId": "aff-svc-25",
+      "fieldKey": "suit_or_case_number",
+      "label": "Suit / Case / Petition Number",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-25-fld-3",
+      "affidavitServiceId": "aff-svc-25",
+      "fieldKey": "other_party_name",
+      "label": "Respondent / Defendant / Other Party Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-25-fld-4",
+      "affidavitServiceId": "aff-svc-25",
+      "fieldKey": "withdrawal_reason",
+      "label": "Reason for Voluntary Withdrawal (e.g., Amicable Settlement)",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-26-fld-1",
+      "affidavitServiceId": "aff-svc-26",
+      "fieldKey": "related_person_full_name",
+      "label": "Related Person Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-26-fld-2",
+      "affidavitServiceId": "aff-svc-26",
+      "fieldKey": "exact_relationship",
+      "label": "Exact Relationship Between Both Parties",
+      "fieldType": "select",
+      "placeholder": "",
+      "helpText": "",
+      "options": [
+        "Biological Father / Child",
+        "Biological Mother / Child",
+        "Full Siblings",
+        "Half Siblings",
+        "Husband / Wife",
+        "Uncle / Aunt & Niece / Nephew",
+        "Other Family Member"
+      ],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-26-fld-3",
+      "affidavitServiceId": "aff-svc-26",
+      "fieldKey": "receiving_institution",
+      "label": "Receiving Embassy / University / Organization",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-26-fld-4",
+      "affidavitServiceId": "aff-svc-26",
+      "fieldKey": "relationship_details",
+      "label": "Supporting Family Lineage / Shared Parent Details",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-27-fld-1",
+      "affidavitServiceId": "aff-svc-27",
+      "fieldKey": "incorrectly_spelled_name",
+      "label": "Incorrectly Written / Spelled Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-27-fld-2",
+      "affidavitServiceId": "aff-svc-27",
+      "fieldKey": "correct_full_name",
+      "label": "Correct Legal Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-27-fld-3",
+      "affidavitServiceId": "aff-svc-27",
+      "fieldKey": "affected_documents",
+      "label": "Affected Document(s) / Portals",
+      "fieldType": "textarea",
+      "placeholder": "e.g., WAEC Certificate, Bank Account, NIN Slip",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-27-fld-4",
+      "affidavitServiceId": "aff-svc-27",
+      "fieldKey": "error_explanation",
+      "label": "Explanation of Clerical / Spelling Error",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-28-fld-1",
+      "affidavitServiceId": "aff-svc-28",
+      "fieldKey": "old_full_name",
+      "label": "Old Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-28-fld-2",
+      "affidavitServiceId": "aff-svc-28",
+      "fieldKey": "new_full_name",
+      "label": "New Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-28-fld-3",
+      "affidavitServiceId": "aff-svc-28",
+      "fieldKey": "reason_for_change",
+      "label": "Reason for Change of Name",
+      "fieldType": "select",
+      "placeholder": "",
+      "helpText": "",
+      "options": [
+        "Marriage",
+        "Correction / Harmonization",
+        "Personal Preference / Family Alignment",
+        "Religious Conversion",
+        "Divorce / Reversion to Maiden Name"
+      ],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-28-fld-4",
+      "affidavitServiceId": "aff-svc-28",
+      "fieldKey": "effective_date_of_change",
+      "label": "Effective Date of Change",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-28-fld-5",
+      "affidavitServiceId": "aff-svc-28",
+      "fieldKey": "newspaper_publication_note",
+      "label": "Additional Details / Publication Preference",
+      "fieldType": "textarea",
+      "placeholder": "Specify any receiving institutions or publication notes",
+      "helpText": "",
+      "options": [],
+      "isRequired": false,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-29-fld-1",
+      "affidavitServiceId": "aff-svc-29",
+      "fieldKey": "professional_body_reg",
+      "label": "Professional Licence / COREN / ARCON Number",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-29-fld-2",
+      "affidavitServiceId": "aff-svc-29",
+      "fieldKey": "site_location_address",
+      "label": "Building / Project Site Address & Plot Number",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-29-fld-3",
+      "affidavitServiceId": "aff-svc-29",
+      "fieldKey": "client_or_developer_name",
+      "label": "Developer / Client Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-29-fld-4",
+      "affidavitServiceId": "aff-svc-29",
+      "fieldKey": "planning_authority",
+      "label": "Development Control / Planning Authority",
+      "fieldType": "text",
+      "placeholder": "e.g., FCDA Development Control / State Urban Planning Board",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-29-fld-5",
+      "affidavitServiceId": "aff-svc-29",
+      "fieldKey": "supervision_undertaking",
+      "label": "Scope of Site Supervision Undertaking",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-30-fld-1",
+      "affidavitServiceId": "aff-svc-30",
+      "fieldKey": "document_type",
+      "label": "Document Type",
+      "fieldType": "text",
+      "placeholder": "e.g., Certificate of Occupancy / Vehicle Particulars / Academic Transcript",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-30-fld-2",
+      "affidavitServiceId": "aff-svc-30",
+      "fieldKey": "document_reference_number",
+      "label": "Document Number / Reference",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-30-fld-3",
+      "affidavitServiceId": "aff-svc-30",
+      "fieldKey": "date_issued_or_acquired",
+      "label": "Date Acquired / Issued",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": false,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-30-fld-4",
+      "affidavitServiceId": "aff-svc-30",
+      "fieldKey": "ownership_proof_description",
+      "label": "How Ownership Was Acquired / Confirmation Statement",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-31-fld-1",
+      "affidavitServiceId": "aff-svc-31",
+      "fieldKey": "authorized_person_name",
+      "label": "Authorized Representative Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-31-fld-2",
+      "affidavitServiceId": "aff-svc-31",
+      "fieldKey": "authorized_person_phone",
+      "label": "Authorized Representative Phone Number",
+      "fieldType": "tel",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-31-fld-3",
+      "affidavitServiceId": "aff-svc-31",
+      "fieldKey": "authorized_person_id",
+      "label": "Representative ID Type & Number",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-31-fld-4",
+      "affidavitServiceId": "aff-svc-31",
+      "fieldKey": "target_institution",
+      "label": "Institution / Office Where Authority Applies",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-31-fld-5",
+      "affidavitServiceId": "aff-svc-31",
+      "fieldKey": "scope_of_authorization",
+      "label": "Exact Powers / Tasks Authorized",
+      "fieldType": "textarea",
+      "placeholder": "e.g., Collect original degree certificate / clear vehicle documents",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-32-fld-1",
+      "affidavitServiceId": "aff-svc-32",
+      "fieldKey": "exam_body_or_institution",
+      "label": "Examining Body / Institution Name",
+      "fieldType": "text",
+      "placeholder": "e.g., WAEC, NECO, JAMB, Federal University Lokoja",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-32-fld-2",
+      "affidavitServiceId": "aff-svc-32",
+      "fieldKey": "exam_or_matric_number",
+      "label": "Examination / Matriculation Number",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-32-fld-3",
+      "affidavitServiceId": "aff-svc-32",
+      "fieldKey": "certificate_or_result_year",
+      "label": "Year of Examination / Graduation",
+      "fieldType": "text",
+      "placeholder": "e.g., 2024",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-32-fld-4",
+      "affidavitServiceId": "aff-svc-32",
+      "fieldKey": "result_details",
+      "label": "Course / Qualification & Grade Summary",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-33-fld-1",
+      "affidavitServiceId": "aff-svc-33",
+      "fieldKey": "document_served",
+      "label": "Title of Process / Notice Served",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-33-fld-2",
+      "affidavitServiceId": "aff-svc-33",
+      "fieldKey": "recipient_served_name",
+      "label": "Full Name of Recipient Served",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-33-fld-3",
+      "affidavitServiceId": "aff-svc-33",
+      "fieldKey": "service_date",
+      "label": "Date of Service",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-33-fld-4",
+      "affidavitServiceId": "aff-svc-33",
+      "fieldKey": "service_address",
+      "label": "Exact Address Where Service Was Effected",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-33-fld-5",
+      "affidavitServiceId": "aff-svc-33",
+      "fieldKey": "manner_of_service",
+      "label": "Mode of Service & Confirmation",
+      "fieldType": "select",
+      "placeholder": "",
+      "helpText": "",
+      "options": [
+        "Personal Hand Delivery",
+        "Substituted Service (Adult at Premises)",
+        "Registered Courier / Dispatch",
+        "Court Bailiff Assisted"
+      ],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-34-fld-1",
+      "affidavitServiceId": "aff-svc-34",
+      "fieldKey": "previous_owner_name",
+      "label": "Previous Owner (Transferor) Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-34-fld-2",
+      "affidavitServiceId": "aff-svc-34",
+      "fieldKey": "new_owner_name",
+      "label": "New Owner (Transferee) Full Name",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-34-fld-3",
+      "affidavitServiceId": "aff-svc-34",
+      "fieldKey": "asset_description",
+      "label": "Asset / Vehicle / Property Description",
+      "fieldType": "textarea",
+      "placeholder": "Include plate/chassis/engine number, SIM number, or plot details",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-34-fld-4",
+      "affidavitServiceId": "aff-svc-34",
+      "fieldKey": "transfer_date",
+      "label": "Date of Transfer / Sale",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-34-fld-5",
+      "affidavitServiceId": "aff-svc-34",
+      "fieldKey": "registering_agency",
+      "label": "Agency Updating Ownership (FRSC / VIO / Telco / Registry)",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "aff-svc-35-fld-1",
+      "affidavitServiceId": "aff-svc-35",
+      "fieldKey": "returned_item_or_obligation",
+      "label": "Item / Document / Obligation Returned",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-35-fld-2",
+      "affidavitServiceId": "aff-svc-35",
+      "fieldKey": "recipient_person_or_office",
+      "label": "Person or Institution Returned To",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-35-fld-3",
+      "affidavitServiceId": "aff-svc-35",
+      "fieldKey": "return_date",
+      "label": "Date of Return",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-35-fld-4",
+      "affidavitServiceId": "aff-svc-35",
+      "fieldKey": "return_circumstances",
+      "label": "Detailed Confirmation of Return",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-36-fld-1",
+      "affidavitServiceId": "aff-svc-36",
+      "fieldKey": "children_names_and_ages",
+      "label": "Child / Children Full Name(s) & Date(s) of Birth",
+      "fieldType": "textarea",
+      "placeholder": "List full name and date of birth of each child",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-36-fld-2",
+      "affidavitServiceId": "aff-svc-36",
+      "fieldKey": "custody_since_year",
+      "label": "Sole Care / Custody Start Year",
+      "fieldType": "text",
+      "placeholder": "e.g., 2021",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-36-fld-3",
+      "affidavitServiceId": "aff-svc-36",
+      "fieldKey": "requesting_authority",
+      "label": "Requesting Embassy / School / Agency",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-36-fld-4",
+      "affidavitServiceId": "aff-svc-36",
+      "fieldKey": "custody_statement",
+      "label": "Statement of Sole Parental Custody & Support",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "aff-svc-37-fld-1",
+      "affidavitServiceId": "aff-svc-37",
+      "fieldKey": "citizenship_renounced",
+      "label": "Citizenship Being Renounced",
+      "fieldType": "text",
+      "placeholder": "e.g., Federal Republic of Nigeria",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "aff-svc-37-fld-2",
+      "affidavitServiceId": "aff-svc-37",
+      "fieldKey": "new_or_retained_citizenship",
+      "label": "Acquired / Retained Foreign Citizenship",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "aff-svc-37-fld-3",
+      "affidavitServiceId": "aff-svc-37",
+      "fieldKey": "passport_number_renounced",
+      "label": "Current Passport Number Being Surrendered",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "aff-svc-37-fld-4",
+      "affidavitServiceId": "aff-svc-37",
+      "fieldKey": "reason_and_voluntary_declaration",
+      "label": "Voluntary Renunciation Statement & Immigration Authority",
+      "fieldType": "textarea",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    }
+  ],
+  "applications": [],
+  "answers": [],
+  "documents": [],
+  "statusHistory": []
+}

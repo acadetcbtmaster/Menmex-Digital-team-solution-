@@ -14,8 +14,10 @@ import {
   AutomationSettings
 } from './src/types/index.ts';
 import { AttestationRepository } from './server/attestationDb.ts';
+import { AffidavitRepository } from './server/affidavitDb.ts';
 import { requireAdmin, setSessionCookie, signSessionToken } from './server/attestationAuth.ts';
 import { registerAttestationRoutes } from './server/attestationRoutes.ts';
+import { registerAffidavitRoutes } from './server/affidavitRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -163,6 +165,7 @@ async function initDatabase(): Promise<void> {
       const unreachablePool = pgPool;
       pgPool = null;
       attestationRepo.setPool(null);
+      affidavitRepo.setPool(null);
       unreachablePool.end().catch(() => {});
     }
   }
@@ -190,6 +193,7 @@ async function saveDatabase(data: AppDatabase): Promise<void> {
         const unreachablePool = pgPool;
         pgPool = null;
         attestationRepo.setPool(null);
+        affidavitRepo.setPool(null);
         unreachablePool.end().catch(() => {});
       } else {
         console.error('[DATABASE] Error writing to Cloud PostgreSQL:', err);
@@ -198,12 +202,14 @@ async function saveDatabase(data: AppDatabase): Promise<void> {
   }
 }
 
-// Initialize Attestation Relational Repository (PostgreSQL + local JSON fallback)
+// Initialize Attestation & Affidavit Relational Repositories (PostgreSQL + local JSON fallback)
 const attestationRepo = new AttestationRepository(pgPool);
+const affidavitRepo = new AffidavitRepository(pgPool);
 
 // Start async initialization once and share readiness promise with API requests
 const dbInitPromise = initDatabase()
   .then(() => attestationRepo.initialize())
+  .then(() => affidavitRepo.initialize())
   .catch(err => console.warn('[DATABASE] Init fallback engaged:', err?.message || err));
 
 app.use(
@@ -820,6 +826,25 @@ registerAttestationRoutes(app, attestationRepo, async (subject, fullName, phone,
       phone,
       email,
       serviceCategory: 'Parent/Guardian Attestation',
+      subject,
+      message
+    },
+    db
+  );
+  await saveDatabase(db);
+});
+
+// Mount Affidavit Services Module Routes
+registerAffidavitRoutes(app, affidavitRepo, attestationRepo, async (subject, fullName, phone, email, message) => {
+  const db = readDatabase();
+  await dispatchAutomatedNotifications(
+    {
+      type: 'enquiry',
+      referenceNumber: subject,
+      fullName,
+      phone,
+      email,
+      serviceCategory: 'Affidavit Services',
       subject,
       message
     },
