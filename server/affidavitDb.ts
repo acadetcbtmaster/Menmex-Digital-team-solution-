@@ -12,13 +12,43 @@ import type {
   AffidavitServiceRecord,
   AffidavitStatus,
   AffidavitStatusHistoryRecord,
-  CustomerAffidavitProfile
+  CustomerAffidavitProfile,
+  DocumentTemplateRecord,
+  DynamicFieldType,
+  FulfilmentMethod,
+  FulfilmentPayload,
+  ServiceGeneratedDocumentRecord
 } from '../src/types/affidavit.ts';
+
+const VALID_FIELD_TYPES: DynamicFieldType[] = [
+  'text',
+  'textarea',
+  'number',
+  'date',
+  'select',
+  'radio',
+  'checkbox_group',
+  'yes_no',
+  'file',
+  'image',
+  'document',
+  'signature',
+  'tel'
+];
+
+const VALID_FULFILMENT_METHODS: FulfilmentMethod[] = [
+  'automatic_pdf',
+  'admin_processing',
+  'digital_product',
+  'external_service'
+];
 
 interface LocalAffidavitStore {
   customerProfiles: CustomerAffidavitProfile[];
   services: AffidavitServiceRecord[];
   fieldConfigs: AffidavitFieldConfig[];
+  templates: DocumentTemplateRecord[];
+  generatedDocuments: ServiceGeneratedDocumentRecord[];
   applications: AffidavitApplicationRecord[];
   answers: AffidavitAnswerRecord[];
   documents: AffidavitDocumentRecord[];
@@ -48,12 +78,20 @@ export class AffidavitRepository {
   }
 
   private createEmptySeededStore(): LocalAffidavitStore {
-    const services: AffidavitServiceRecord[] = AFFIDAVIT_CATALOG_SEED.map(({ fields: _f, ...svc }) => ({ ...svc }));
+    const services: AffidavitServiceRecord[] = AFFIDAVIT_CATALOG_SEED.map(({ fields: _f, ...svc }) => ({
+      ...svc,
+      categoryId: svc.categoryId || 'cat-affidavits-attestations',
+      fulfilmentMethod: svc.fulfilmentMethod || 'admin_processing',
+      estimatedMinutes: svc.estimatedMinutes ?? 15,
+      iconName: svc.iconName || 'FileText'
+    }));
     const fieldConfigs: AffidavitFieldConfig[] = AFFIDAVIT_CATALOG_SEED.flatMap((svc) => svc.fields || []);
     return {
       customerProfiles: [],
       services,
       fieldConfigs,
+      templates: [],
+      generatedDocuments: [],
       applications: [],
       answers: [],
       documents: [],
@@ -107,6 +145,8 @@ export class AffidavitRepository {
           customerProfiles: Array.isArray(raw.customerProfiles) ? raw.customerProfiles : [],
           services: Array.from(svcMap.values()).sort((a, b) => a.numberOrder - b.numberOrder),
           fieldConfigs: Array.from(fldMap.values()).sort((a, b) => a.sortOrder - b.sortOrder),
+          templates: Array.isArray(raw.templates) ? raw.templates : [],
+          generatedDocuments: Array.isArray(raw.generatedDocuments) ? raw.generatedDocuments : [],
           applications: Array.isArray(raw.applications) ? raw.applications : [],
           answers: Array.isArray(raw.answers) ? raw.answers : [],
           documents: Array.isArray(raw.documents) ? raw.documents : [],
@@ -227,7 +267,13 @@ export class AffidavitRepository {
         }
       }
 
-      console.log('[AFFIDAVIT_DB] PostgreSQL tables & Affidavit catalog initialized.');
+      const migration003Path = path.resolve(process.cwd(), 'migrations', '003_universal_document_engine.sql');
+      if (fs.existsSync(migration003Path)) {
+        const sql003 = fs.readFileSync(migration003Path, 'utf-8');
+        await this.pool.query(sql003);
+      }
+
+      console.log('[AFFIDAVIT_DB] PostgreSQL tables & Universal Document Engine initialized.');
     } catch (err: any) {
       console.warn('[AFFIDAVIT_DB] PostgreSQL init error, engaging local JSON fallback:', err?.message || err);
       this.pool = null;
@@ -235,8 +281,57 @@ export class AffidavitRepository {
     }
   }
 
-  private mapServiceRow(row: any, fields: AffidavitFieldConfig[]): AffidavitServiceRecord {
-    return {
+  private evaluateServiceReadiness(
+    svc: Omit<AffidavitServiceRecord, 'isReady' | 'readinessReason'>,
+    templatesMap?: Map<string, DocumentTemplateRecord>
+  ): { isReady: boolean; readinessReason: string | null } {
+    if (!svc.isActive) {
+      return { isReady: false, readinessReason: 'Service is currently hidden/inactive.' };
+    }
+    const method: FulfilmentMethod = VALID_FULFILMENT_METHODS.includes(svc.fulfilmentMethod as FulfilmentMethod)
+      ? (svc.fulfilmentMethod as FulfilmentMethod)
+      : 'admin_processing';
+
+    if (method === 'automatic_pdf') {
+      if (!svc.templateId) {
+        return {
+          isReady: false,
+          readinessReason: 'Automatic PDF generation requires a selected Document Template.'
+        };
+      }
+      if (templatesMap) {
+        const tpl = templatesMap.get(svc.templateId);
+        if (!tpl || !tpl.isActive) {
+          return {
+            isReady: false,
+            readinessReason: 'Assigned Document Template is missing or inactive.'
+          };
+        }
+      }
+    }
+
+    const hasInputs =
+      (svc.fields && svc.fields.length > 0) ||
+      (svc.requiredCustomerFields && svc.requiredCustomerFields.length > 0) ||
+      (svc.requiredDocumentTypes && svc.requiredDocumentTypes.length > 0) ||
+      (method === 'external_service' && Boolean(svc.externalInstructions || svc.externalUrl));
+
+    if (!hasInputs) {
+      return {
+        isReady: false,
+        readinessReason: 'Configure at least one customer field, question, document slot, or instructions.'
+      };
+    }
+
+    return { isReady: true, readinessReason: null };
+  }
+
+  private mapServiceRow(
+    row: any,
+    fields: AffidavitFieldConfig[],
+    templatesMap?: Map<string, DocumentTemplateRecord>
+  ): AffidavitServiceRecord {
+    const base: AffidavitServiceRecord = {
       id: row.id,
       numberOrder: Number(row.number_order),
       slug: row.slug,
@@ -244,6 +339,16 @@ export class AffidavitRepository {
       description: row.description,
       instructions: row.instructions,
       categoryGroup: row.category_group || 'General & Personal',
+      categoryId: row.category_id || 'cat-affidavits-attestations',
+      fulfilmentMethod: VALID_FULFILMENT_METHODS.includes(row.fulfilment_method)
+        ? row.fulfilment_method
+        : 'admin_processing',
+      templateId: row.template_id || null,
+      estimatedMinutes: Number(row.estimated_minutes ?? 15),
+      processingInfo: row.processing_info || '',
+      iconName: row.icon_name || 'FileText',
+      externalUrl: row.external_url || '',
+      externalInstructions: row.external_instructions || '',
       requiredCustomerFields: Array.isArray(row.required_customer_fields) ? row.required_customer_fields : [],
       requiredDocumentTypes: Array.isArray(row.required_document_types) ? row.required_document_types : [],
       requiresPassportPhoto: Boolean(row.requires_passport_photo),
@@ -253,6 +358,12 @@ export class AffidavitRepository {
       isActive: Boolean(row.is_active),
       updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at || ''),
       fields
+    };
+    const readiness = this.evaluateServiceReadiness(base, templatesMap);
+    return {
+      ...base,
+      isReady: readiness.isReady,
+      readinessReason: readiness.readinessReason
     };
   }
 
@@ -266,8 +377,46 @@ export class AffidavitRepository {
       placeholder: row.placeholder || '',
       helpText: row.help_text || '',
       options: Array.isArray(row.options) ? row.options : [],
+      validationRules:
+        row.validation_rules && typeof row.validation_rules === 'object' ? row.validation_rules : {},
       isRequired: Boolean(row.is_required),
       sortOrder: Number(row.sort_order || 1)
+    };
+  }
+
+  private mapTemplateRow(row: any): DocumentTemplateRecord {
+    return {
+      id: row.id,
+      name: row.name,
+      description: row.description || '',
+      headerBannerText: row.header_banner_text ?? row.headerBannerText ?? '',
+      subHeaderText: row.sub_header_text ?? row.subHeaderText ?? '',
+      recipientBlock: row.recipient_block ?? row.recipientBlock ?? '',
+      documentTitle: row.document_title ?? row.documentTitle ?? '',
+      bodyBlocks: Array.isArray(row.body_blocks ?? row.bodyBlocks) ? (row.body_blocks ?? row.bodyBlocks) : [],
+      footerSignatureText: row.footer_signature_text ?? row.footerSignatureText ?? '',
+      fontFamily: (row.font_family ?? row.fontFamily) === 'Helvetica' ? 'Helvetica' : 'Times',
+      titleFontSize: Number(row.title_font_size ?? row.titleFontSize ?? 15),
+      bodyFontSize: Number(row.body_font_size ?? row.bodyFontSize ?? 11),
+      lineGap: Number(row.line_gap ?? row.lineGap ?? 4),
+      marginTop: Number(row.margin_top ?? row.marginTop ?? 56),
+      marginRight: Number(row.margin_right ?? row.marginRight ?? 56),
+      marginBottom: Number(row.margin_bottom ?? row.marginBottom ?? 56),
+      marginLeft: Number(row.margin_left ?? row.marginLeft ?? 56),
+      showReferenceHeader: Boolean(row.show_reference_header ?? row.showReferenceHeader ?? true),
+      showSubmissionDate: Boolean(row.show_submission_date ?? row.showSubmissionDate ?? true),
+      fieldMappings:
+        (row.field_mappings ?? row.fieldMappings) && typeof (row.field_mappings ?? row.fieldMappings) === 'object'
+          ? (row.field_mappings ?? row.fieldMappings)
+          : {},
+      sampleFileName: row.sample_file_name ?? row.sampleFileName ?? null,
+      sampleFileMime: row.sample_file_mime ?? row.sampleFileMime ?? null,
+      sampleFilePath: row.sample_file_path ?? row.sampleFilePath ?? null,
+      isActive: Boolean(row.is_active ?? row.isActive ?? true),
+      createdAt:
+        row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at ?? row.createdAt ?? ''),
+      updatedAt:
+        row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at ?? row.updatedAt ?? '')
     };
   }
 
@@ -313,7 +462,320 @@ export class AffidavitRepository {
     };
   }
 
+  // ==================== DOCUMENT TEMPLATES CRUD ====================
+
+  public async listTemplates(includeInactive = false): Promise<DocumentTemplateRecord[]> {
+    if (this.pool) {
+      try {
+        const res = await this.pool.query(
+          includeInactive
+            ? 'SELECT * FROM document_templates ORDER BY updated_at DESC, name ASC'
+            : 'SELECT * FROM document_templates WHERE is_active = TRUE ORDER BY updated_at DESC, name ASC'
+        );
+        return res.rows.map((r) => this.mapTemplateRow(r));
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+    return (this.store.templates || [])
+      .filter((t) => includeInactive || t.isActive)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  public async getTemplateById(id: string): Promise<DocumentTemplateRecord | null> {
+    if (!id) return null;
+    if (this.pool) {
+      try {
+        const res = await this.pool.query('SELECT * FROM document_templates WHERE id = $1 LIMIT 1', [id]);
+        if (res.rows.length === 0) return null;
+        return this.mapTemplateRow(res.rows[0]);
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+    return (this.store.templates || []).find((t) => t.id === id) || null;
+  }
+
+  public async createTemplate(
+    input: Partial<DocumentTemplateRecord>
+  ): Promise<DocumentTemplateRecord> {
+    const now = new Date().toISOString();
+    const id = `tpl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const cleanName = String(input.name || '').trim() || 'Untitled Document Template';
+    const record: DocumentTemplateRecord = {
+      id,
+      name: cleanName,
+      description: String(input.description || '').trim(),
+      headerBannerText: String(input.headerBannerText ?? 'MENMEX DIGITAL SOLUTION TEAM').trim(),
+      subHeaderText: String(input.subHeaderText ?? '').trim(),
+      recipientBlock: String(input.recipientBlock ?? '').trim(),
+      documentTitle: String(input.documentTitle || cleanName.toUpperCase()).trim(),
+      bodyBlocks: Array.isArray(input.bodyBlocks) && input.bodyBlocks.length > 0
+        ? input.bodyBlocks
+        : [
+            {
+              id: 'blk-1',
+              text: 'I, {{full_name}}, hereby declare and affirm on {{submission_date}} that the particulars provided in this application ({{reference_number}}) are true and correct.',
+              align: 'justify',
+              bold: false
+            }
+          ],
+      footerSignatureText: String(input.footerSignatureText ?? 'Deponent Signature / Date').trim(),
+      fontFamily: input.fontFamily === 'Helvetica' ? 'Helvetica' : 'Times',
+      titleFontSize: Math.max(10, Math.min(28, Number(input.titleFontSize ?? 15) || 15)),
+      bodyFontSize: Math.max(8, Math.min(18, Number(input.bodyFontSize ?? 11) || 11)),
+      lineGap: Math.max(0, Math.min(16, Number(input.lineGap ?? 4) || 4)),
+      marginTop: Math.max(24, Math.min(120, Number(input.marginTop ?? 56) || 56)),
+      marginRight: Math.max(24, Math.min(120, Number(input.marginRight ?? 56) || 56)),
+      marginBottom: Math.max(24, Math.min(120, Number(input.marginBottom ?? 56) || 56)),
+      marginLeft: Math.max(24, Math.min(120, Number(input.marginLeft ?? 56) || 56)),
+      showReferenceHeader: input.showReferenceHeader !== false,
+      showSubmissionDate: input.showSubmissionDate !== false,
+      fieldMappings: input.fieldMappings && typeof input.fieldMappings === 'object' ? input.fieldMappings : {},
+      sampleFileName: input.sampleFileName || null,
+      sampleFileMime: input.sampleFileMime || null,
+      sampleFilePath: input.sampleFilePath || null,
+      isActive: input.isActive !== false,
+      createdAt: now,
+      updatedAt: now
+    };
+
+    if (this.pool) {
+      try {
+        await this.pool.query(
+          `INSERT INTO document_templates (
+            id, name, description, header_banner_text, sub_header_text, recipient_block,
+            document_title, body_blocks, footer_signature_text, font_family,
+            title_font_size, body_font_size, line_gap,
+            margin_top, margin_right, margin_bottom, margin_left,
+            show_reference_header, show_submission_date, field_mappings,
+            sample_file_name, sample_file_mime, sample_file_path, is_active
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20::jsonb,$21,$22,$23,$24)`,
+          [
+            record.id,
+            record.name,
+            record.description,
+            record.headerBannerText,
+            record.subHeaderText,
+            record.recipientBlock,
+            record.documentTitle,
+            JSON.stringify(record.bodyBlocks),
+            record.footerSignatureText,
+            record.fontFamily,
+            record.titleFontSize,
+            record.bodyFontSize,
+            record.lineGap,
+            record.marginTop,
+            record.marginRight,
+            record.marginBottom,
+            record.marginLeft,
+            record.showReferenceHeader,
+            record.showSubmissionDate,
+            JSON.stringify(record.fieldMappings),
+            record.sampleFileName,
+            record.sampleFileMime,
+            record.sampleFilePath,
+            record.isActive
+          ]
+        );
+        return (await this.getTemplateById(record.id)) || record;
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    if (!Array.isArray(this.store.templates)) this.store.templates = [];
+    this.store.templates.unshift(record);
+    this.saveLocalStore();
+    return record;
+  }
+
+  public async updateTemplate(
+    id: string,
+    updates: Partial<DocumentTemplateRecord>
+  ): Promise<DocumentTemplateRecord | null> {
+    const existing = await this.getTemplateById(id);
+    if (!existing) return null;
+
+    const merged: DocumentTemplateRecord = {
+      ...existing,
+      name: updates.name !== undefined ? String(updates.name).trim() || existing.name : existing.name,
+      description: updates.description !== undefined ? String(updates.description).trim() : existing.description,
+      headerBannerText:
+        updates.headerBannerText !== undefined ? String(updates.headerBannerText) : existing.headerBannerText,
+      subHeaderText: updates.subHeaderText !== undefined ? String(updates.subHeaderText) : existing.subHeaderText,
+      recipientBlock: updates.recipientBlock !== undefined ? String(updates.recipientBlock) : existing.recipientBlock,
+      documentTitle:
+        updates.documentTitle !== undefined ? String(updates.documentTitle).trim() : existing.documentTitle,
+      bodyBlocks: Array.isArray(updates.bodyBlocks) ? updates.bodyBlocks : existing.bodyBlocks,
+      footerSignatureText:
+        updates.footerSignatureText !== undefined ? String(updates.footerSignatureText) : existing.footerSignatureText,
+      fontFamily:
+        updates.fontFamily !== undefined
+          ? updates.fontFamily === 'Helvetica'
+            ? 'Helvetica'
+            : 'Times'
+          : existing.fontFamily,
+      titleFontSize:
+        updates.titleFontSize !== undefined
+          ? Math.max(10, Math.min(28, Number(updates.titleFontSize) || 15))
+          : existing.titleFontSize,
+      bodyFontSize:
+        updates.bodyFontSize !== undefined
+          ? Math.max(8, Math.min(18, Number(updates.bodyFontSize) || 11))
+          : existing.bodyFontSize,
+      lineGap:
+        updates.lineGap !== undefined ? Math.max(0, Math.min(16, Number(updates.lineGap) || 0)) : existing.lineGap,
+      marginTop:
+        updates.marginTop !== undefined
+          ? Math.max(24, Math.min(120, Number(updates.marginTop) || 56))
+          : existing.marginTop,
+      marginRight:
+        updates.marginRight !== undefined
+          ? Math.max(24, Math.min(120, Number(updates.marginRight) || 56))
+          : existing.marginRight,
+      marginBottom:
+        updates.marginBottom !== undefined
+          ? Math.max(24, Math.min(120, Number(updates.marginBottom) || 56))
+          : existing.marginBottom,
+      marginLeft:
+        updates.marginLeft !== undefined
+          ? Math.max(24, Math.min(120, Number(updates.marginLeft) || 56))
+          : existing.marginLeft,
+      showReferenceHeader:
+        updates.showReferenceHeader !== undefined ? Boolean(updates.showReferenceHeader) : existing.showReferenceHeader,
+      showSubmissionDate:
+        updates.showSubmissionDate !== undefined ? Boolean(updates.showSubmissionDate) : existing.showSubmissionDate,
+      fieldMappings:
+        updates.fieldMappings !== undefined && typeof updates.fieldMappings === 'object'
+          ? updates.fieldMappings
+          : existing.fieldMappings,
+      sampleFileName: updates.sampleFileName !== undefined ? updates.sampleFileName : existing.sampleFileName,
+      sampleFileMime: updates.sampleFileMime !== undefined ? updates.sampleFileMime : existing.sampleFileMime,
+      sampleFilePath: updates.sampleFilePath !== undefined ? updates.sampleFilePath : existing.sampleFilePath,
+      isActive: updates.isActive !== undefined ? Boolean(updates.isActive) : existing.isActive,
+      updatedAt: new Date().toISOString()
+    };
+
+    if (this.pool) {
+      try {
+        await this.pool.query(
+          `UPDATE document_templates SET
+            name = $2, description = $3, header_banner_text = $4, sub_header_text = $5,
+            recipient_block = $6, document_title = $7, body_blocks = $8::jsonb,
+            footer_signature_text = $9, font_family = $10, title_font_size = $11,
+            body_font_size = $12, line_gap = $13, margin_top = $14, margin_right = $15,
+            margin_bottom = $16, margin_left = $17, show_reference_header = $18,
+            show_submission_date = $19, field_mappings = $20::jsonb,
+            sample_file_name = $21, sample_file_mime = $22, sample_file_path = $23,
+            is_active = $24, updated_at = CURRENT_TIMESTAMP
+          WHERE id = $1`,
+          [
+            id,
+            merged.name,
+            merged.description,
+            merged.headerBannerText,
+            merged.subHeaderText,
+            merged.recipientBlock,
+            merged.documentTitle,
+            JSON.stringify(merged.bodyBlocks),
+            merged.footerSignatureText,
+            merged.fontFamily,
+            merged.titleFontSize,
+            merged.bodyFontSize,
+            merged.lineGap,
+            merged.marginTop,
+            merged.marginRight,
+            merged.marginBottom,
+            merged.marginLeft,
+            merged.showReferenceHeader,
+            merged.showSubmissionDate,
+            JSON.stringify(merged.fieldMappings),
+            merged.sampleFileName,
+            merged.sampleFileMime,
+            merged.sampleFilePath,
+            merged.isActive
+          ]
+        );
+        return await this.getTemplateById(id);
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    const idx = (this.store.templates || []).findIndex((t) => t.id === id);
+    if (idx !== -1) {
+      this.store.templates[idx] = merged;
+      this.saveLocalStore();
+    }
+    return merged;
+  }
+
+  public async deleteTemplate(
+    id: string
+  ): Promise<{ deleted: boolean; code?: 'NOT_FOUND' | 'IN_USE'; message: string }> {
+    const existing = await this.getTemplateById(id);
+    if (!existing) {
+      return { deleted: false, code: 'NOT_FOUND', message: 'Document template not found.' };
+    }
+    const allServices = await this.listServices(true);
+    const attached = allServices.filter((s) => s.templateId === id);
+    if (attached.length > 0) {
+      return {
+        deleted: false,
+        code: 'IN_USE',
+        message: `Cannot delete "${existing.name}" because ${attached.length} service(s) (${attached.map((a) => a.title).join(', ')}) use it.`
+      };
+    }
+
+    if (this.pool) {
+      try {
+        await this.pool.query('DELETE FROM document_templates WHERE id = $1', [id]);
+        return { deleted: true, message: `Template "${existing.name}" deleted cleanly.` };
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+    this.store.templates = (this.store.templates || []).filter((t) => t.id !== id);
+    this.saveLocalStore();
+    return { deleted: true, message: `Template "${existing.name}" deleted cleanly.` };
+  }
+
+  public async recordGeneratedDocument(
+    entry: Omit<ServiceGeneratedDocumentRecord, 'id' | 'createdAt'>
+  ): Promise<ServiceGeneratedDocumentRecord> {
+    const rec: ServiceGeneratedDocumentRecord = {
+      id: `sgd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      applicationId: entry.applicationId,
+      templateId: entry.templateId,
+      documentId: entry.documentId,
+      submittedDateUsed: entry.submittedDateUsed,
+      createdAt: new Date().toISOString()
+    };
+    if (this.pool) {
+      try {
+        await this.pool.query(
+          `INSERT INTO service_generated_documents (id, application_id, template_id, document_id, submitted_date_used)
+           VALUES ($1,$2,$3,$4,$5)`,
+          [rec.id, rec.applicationId, rec.templateId, rec.documentId, rec.submittedDateUsed]
+        );
+        return rec;
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+    if (!Array.isArray(this.store.generatedDocuments)) this.store.generatedDocuments = [];
+    this.store.generatedDocuments.unshift(rec);
+    this.saveLocalStore();
+    return rec;
+  }
+
+  // ==================== UNIVERSAL SERVICES CATALOG ====================
+
   public async listServices(includeInactive = false): Promise<AffidavitServiceRecord[]> {
+    const allTemplates = await this.listTemplates(true);
+    const templatesMap = new Map(allTemplates.map((t) => [t.id, t]));
+
     if (this.pool) {
       try {
         const svcRes = await this.pool.query(
@@ -329,7 +791,7 @@ export class AffidavitRepository {
           list.push(fld);
           fieldsByService.set(fld.affidavitServiceId, list);
         }
-        return svcRes.rows.map((r) => this.mapServiceRow(r, fieldsByService.get(r.id) || []));
+        return svcRes.rows.map((r) => this.mapServiceRow(r, fieldsByService.get(r.id) || [], templatesMap));
       } catch (err) {
         this.handlePgFailure(err);
       }
@@ -338,16 +800,32 @@ export class AffidavitRepository {
     return this.store.services
       .filter((s) => includeInactive || s.isActive)
       .sort((a, b) => a.numberOrder - b.numberOrder)
-      .map((s) => ({
-        ...s,
-        fields: this.store.fieldConfigs
+      .map((s) => {
+        const fields = this.store.fieldConfigs
           .filter((f) => f.affidavitServiceId === s.id)
-          .sort((a, b) => a.sortOrder - b.sortOrder)
-      }));
+          .sort((a, b) => a.sortOrder - b.sortOrder);
+        const base: AffidavitServiceRecord = {
+          ...s,
+          categoryId: s.categoryId || 'cat-affidavits-attestations',
+          fulfilmentMethod: s.fulfilmentMethod || 'admin_processing',
+          estimatedMinutes: s.estimatedMinutes ?? 15,
+          iconName: s.iconName || 'FileText',
+          fields
+        };
+        const readiness = this.evaluateServiceReadiness(base, templatesMap);
+        return {
+          ...base,
+          isReady: readiness.isReady,
+          readinessReason: readiness.readinessReason
+        };
+      });
   }
 
   public async getServiceByIdOrSlug(idOrSlug: string): Promise<AffidavitServiceRecord | null> {
     const clean = idOrSlug.trim();
+    const allTemplates = await this.listTemplates(true);
+    const templatesMap = new Map(allTemplates.map((t) => [t.id, t]));
+
     if (this.pool) {
       try {
         const svcRes = await this.pool.query(
@@ -360,7 +838,7 @@ export class AffidavitRepository {
           'SELECT * FROM affidavit_field_configs WHERE affidavit_service_id = $1 ORDER BY sort_order ASC',
           [svcRow.id]
         );
-        return this.mapServiceRow(svcRow, fldRes.rows.map((r) => this.mapFieldRow(r)));
+        return this.mapServiceRow(svcRow, fldRes.rows.map((r) => this.mapFieldRow(r)), templatesMap);
       } catch (err) {
         this.handlePgFailure(err);
       }
@@ -368,11 +846,22 @@ export class AffidavitRepository {
 
     const svc = this.store.services.find((s) => s.id === clean || s.slug === clean);
     if (!svc) return null;
-    return {
+    const fields = this.store.fieldConfigs
+      .filter((f) => f.affidavitServiceId === svc.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    const base: AffidavitServiceRecord = {
       ...svc,
-      fields: this.store.fieldConfigs
-        .filter((f) => f.affidavitServiceId === svc.id)
-        .sort((a, b) => a.sortOrder - b.sortOrder)
+      categoryId: svc.categoryId || 'cat-affidavits-attestations',
+      fulfilmentMethod: svc.fulfilmentMethod || 'admin_processing',
+      estimatedMinutes: svc.estimatedMinutes ?? 15,
+      iconName: svc.iconName || 'FileText',
+      fields
+    };
+    const readiness = this.evaluateServiceReadiness(base, templatesMap);
+    return {
+      ...base,
+      isReady: readiness.isReady,
+      readinessReason: readiness.readinessReason
     };
   }
 
@@ -389,6 +878,24 @@ export class AffidavitRepository {
       description: updates.description !== undefined ? String(updates.description).trim() : existing.description,
       instructions: updates.instructions !== undefined ? String(updates.instructions).trim() : existing.instructions,
       categoryGroup: updates.categoryGroup !== undefined ? String(updates.categoryGroup).trim() : existing.categoryGroup,
+      categoryId: updates.categoryId !== undefined ? String(updates.categoryId).trim() || 'cat-affidavits-attestations' : (existing.categoryId || 'cat-affidavits-attestations'),
+      fulfilmentMethod:
+        updates.fulfilmentMethod !== undefined && VALID_FULFILMENT_METHODS.includes(updates.fulfilmentMethod)
+          ? updates.fulfilmentMethod
+          : (existing.fulfilmentMethod || 'admin_processing'),
+      templateId: updates.templateId !== undefined ? (updates.templateId || null) : (existing.templateId || null),
+      estimatedMinutes:
+        updates.estimatedMinutes !== undefined
+          ? Math.max(1, Math.round(Number(updates.estimatedMinutes) || 15))
+          : (existing.estimatedMinutes ?? 15),
+      processingInfo:
+        updates.processingInfo !== undefined ? String(updates.processingInfo).trim() : (existing.processingInfo || ''),
+      iconName: updates.iconName !== undefined ? String(updates.iconName).trim() || 'FileText' : (existing.iconName || 'FileText'),
+      externalUrl: updates.externalUrl !== undefined ? String(updates.externalUrl || '').trim() : (existing.externalUrl || ''),
+      externalInstructions:
+        updates.externalInstructions !== undefined
+          ? String(updates.externalInstructions || '').trim()
+          : (existing.externalInstructions || ''),
       requiredCustomerFields: Array.isArray(updates.requiredCustomerFields)
         ? updates.requiredCustomerFields
         : existing.requiredCustomerFields,
@@ -415,7 +922,11 @@ export class AffidavitRepository {
             title = $2, description = $3, instructions = $4, category_group = $5,
             required_customer_fields = $6, required_document_types = $7,
             requires_passport_photo = $8, requires_signature = $9,
-            fee_ngn = $10, payment_required = $11, is_active = $12, updated_at = CURRENT_TIMESTAMP
+            fee_ngn = $10, payment_required = $11, is_active = $12,
+            category_id = $13, fulfilment_method = $14, template_id = $15,
+            estimated_minutes = $16, processing_info = $17, icon_name = $18,
+            external_url = $19, external_instructions = $20,
+            updated_at = CURRENT_TIMESTAMP
           WHERE id = $1`,
           [
             id,
@@ -429,7 +940,15 @@ export class AffidavitRepository {
             merged.requiresSignature,
             merged.feeNgn,
             merged.paymentRequired,
-            merged.isActive
+            merged.isActive,
+            merged.categoryId,
+            merged.fulfilmentMethod,
+            merged.templateId || null,
+            merged.estimatedMinutes,
+            merged.processingInfo || '',
+            merged.iconName || 'FileText',
+            merged.externalUrl || '',
+            merged.externalInstructions || ''
           ]
         );
         return await this.getServiceByIdOrSlug(id);
@@ -483,7 +1002,7 @@ export class AffidavitRepository {
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '')
-        .slice(0, 64) || `affidavit-${Date.now()}`;
+        .slice(0, 64) || `service-${Date.now()}`;
 
     const existingList = await this.listServices(true);
     const maxOrder = existingList.reduce((max, s) => Math.max(max, Number(s.numberOrder || 0)), 0);
@@ -493,33 +1012,35 @@ export class AffidavitRepository {
       uniqueSlug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`;
     }
 
-    const id = `aff-custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    const id = `svc-dyn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
     const now = new Date().toISOString();
     const cleanFee = Math.max(0, Math.round(Number(input.feeNgn ?? 5000) || 0));
-    const reqCustomer = Array.isArray(input.requiredCustomerFields) && input.requiredCustomerFields.length > 0
+    const reqCustomer = Array.isArray(input.requiredCustomerFields)
       ? input.requiredCustomerFields
       : (['firstName', 'surname', 'phoneNumber', 'email', 'residentialAddress'] as AffidavitServiceRecord['requiredCustomerFields']);
-    const reqDocs =
-      Array.isArray(input.requiredDocumentTypes) && input.requiredDocumentTypes.length > 0
-        ? input.requiredDocumentTypes
-        : [
-            {
-              categoryKey: 'valid_id',
-              label: 'Valid Identification Card (NIN / Voter Card / International Passport)',
-              required: false
-            }
-          ];
+    const reqDocs = Array.isArray(input.requiredDocumentTypes) ? input.requiredDocumentTypes : [];
+    const method: FulfilmentMethod = VALID_FULFILMENT_METHODS.includes(input.fulfilmentMethod as FulfilmentMethod)
+      ? (input.fulfilmentMethod as FulfilmentMethod)
+      : 'admin_processing';
 
     const newService: AffidavitServiceRecord = {
       id,
       numberOrder: input.numberOrder ? Math.max(1, Math.round(Number(input.numberOrder))) : maxOrder + 1,
       slug: uniqueSlug,
       title: cleanTitle,
-      description: String(input.description || `${cleanTitle} legal documentation processing.`).trim(),
+      description: String(input.description || `${cleanTitle} service processing.`).trim(),
       instructions: String(
         input.instructions || 'Complete your customer profile, fill all required details, and upload any supporting document.'
       ).trim(),
       categoryGroup: String(input.categoryGroup || 'General & Personal').trim() || 'General & Personal',
+      categoryId: String(input.categoryId || 'cat-affidavits-attestations').trim() || 'cat-affidavits-attestations',
+      fulfilmentMethod: method,
+      templateId: input.templateId || null,
+      estimatedMinutes: Math.max(1, Math.round(Number(input.estimatedMinutes ?? 15) || 15)),
+      processingInfo: String(input.processingInfo || '').trim(),
+      iconName: String(input.iconName || 'FileText').trim() || 'FileText',
+      externalUrl: String(input.externalUrl || '').trim(),
+      externalInstructions: String(input.externalInstructions || '').trim(),
       requiredCustomerFields: reqCustomer,
       requiredDocumentTypes: reqDocs,
       requiresPassportPhoto: Boolean(input.requiresPassportPhoto),
@@ -536,8 +1057,10 @@ export class AffidavitRepository {
           `INSERT INTO affidavit_services (
             id, number_order, slug, title, description, instructions, category_group,
             required_customer_fields, required_document_types,
-            requires_passport_photo, requires_signature, fee_ngn, payment_required, is_active
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+            requires_passport_photo, requires_signature, fee_ngn, payment_required, is_active,
+            category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
+            icon_name, external_url, external_instructions
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
           [
             newService.id,
             newService.numberOrder,
@@ -552,7 +1075,15 @@ export class AffidavitRepository {
             newService.requiresSignature,
             newService.feeNgn,
             newService.paymentRequired,
-            newService.isActive
+            newService.isActive,
+            newService.categoryId,
+            newService.fulfilmentMethod,
+            newService.templateId || null,
+            newService.estimatedMinutes,
+            newService.processingInfo || '',
+            newService.iconName || 'FileText',
+            newService.externalUrl || '',
+            newService.externalInstructions || ''
           ]
         );
         if (Array.isArray(input.fields) && input.fields.length > 0) {
@@ -578,7 +1109,7 @@ export class AffidavitRepository {
   ): Promise<{ deleted: boolean; code?: 'NOT_FOUND' | 'IN_USE'; message: string }> {
     const existing = await this.getServiceByIdOrSlug(id);
     if (!existing) {
-      return { deleted: false, code: 'NOT_FOUND', message: 'Affidavit type not found.' };
+      return { deleted: false, code: 'NOT_FOUND', message: 'Service not found.' };
     }
 
     if (this.pool) {
@@ -634,17 +1165,18 @@ export class AffidavitRepository {
     const cleanFields: AffidavitFieldConfig[] = fields.map((f, index) => ({
       id: f.id && f.id.trim() ? f.id.trim() : `${serviceId}-fld-${Date.now()}-${index + 1}`,
       affidavitServiceId: serviceId,
-      fieldKey: (f.fieldKey || f.label || `field_${index + 1}`)
-        .toLowerCase()
-        .replace(/[^a-z0-9_]+/g, '_')
-        .replace(/^_+|_+$/g, '') || `field_${index + 1}`,
+      fieldKey:
+        (f.fieldKey || f.label || `field_${index + 1}`)
+          .toLowerCase()
+          .replace(/[^a-z0-9_]+/g, '_')
+          .replace(/^_+|_+$/g, '') || `field_${index + 1}`,
       label: String(f.label || `Field ${index + 1}`).trim(),
-      fieldType: ['text', 'textarea', 'date', 'select', 'tel', 'number'].includes(f.fieldType)
-        ? f.fieldType
-        : 'text',
+      fieldType: VALID_FIELD_TYPES.includes(f.fieldType) ? f.fieldType : 'text',
       placeholder: f.placeholder || '',
       helpText: f.helpText || '',
       options: Array.isArray(f.options) ? f.options : [],
+      validationRules:
+        f.validationRules && typeof f.validationRules === 'object' ? f.validationRules : {},
       isRequired: Boolean(f.isRequired),
       sortOrder: index + 1
     }));
@@ -656,8 +1188,8 @@ export class AffidavitRepository {
           await this.pool.query(
             `INSERT INTO affidavit_field_configs (
               id, affidavit_service_id, field_key, label, field_type,
-              placeholder, help_text, options, is_required, sort_order
-            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+              placeholder, help_text, options, validation_rules, is_required, sort_order
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11)`,
             [
               fld.id,
               serviceId,
@@ -667,6 +1199,7 @@ export class AffidavitRepository {
               fld.placeholder || '',
               fld.helpText || '',
               JSON.stringify(fld.options || []),
+              JSON.stringify(fld.validationRules || {}),
               fld.isRequired,
               fld.sortOrder
             ]
@@ -1211,6 +1744,7 @@ export class AffidavitRepository {
   public async createApplication(params: {
     userId: string;
     service: AffidavitServiceRecord;
+    categoryName?: string | null;
     customerInfoSnapshot: Partial<CustomerAffidavitProfile>;
     answers: { fieldKey: string; fieldLabel: string; fieldValue: string }[];
     documentIds: string[];
@@ -1221,9 +1755,12 @@ export class AffidavitRepository {
   }): Promise<AffidavitApplicationRecord> {
     const id = `aff-app-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
     const year = new Date().getFullYear();
-    const referenceNumber = `AFF-${year}-${String(Math.floor(100000 + Math.random() * 900000))}`;
+    const referenceNumber = `DOC-${year}-${String(Math.floor(100000 + Math.random() * 900000))}`;
     const now = new Date().toISOString();
-    const initialStatus: AffidavitStatus = 'Pending Review';
+    const initialStatus: AffidavitStatus = 'Submitted';
+    const catId = params.service.categoryId || 'cat-affidavits-attestations';
+    const catName = params.categoryName || params.service.categoryGroup || 'Documents & Affidavits';
+    const fulfilmentMethod: FulfilmentMethod = params.service.fulfilmentMethod || 'admin_processing';
 
     const answerRecords: AffidavitAnswerRecord[] = params.answers.map((a, idx) => ({
       id: `${id}-ans-${idx + 1}`,
@@ -1248,15 +1785,19 @@ export class AffidavitRepository {
         await this.pool.query(
           `INSERT INTO affidavit_applications (
             id, reference_number, user_id, affidavit_service_id, affidavit_title_snapshot,
+            category_id_snapshot, category_name_snapshot, fulfilment_method_snapshot,
             status, customer_info_snapshot, declaration_confirmed, admin_notes,
             payment_id, payment_reference, submitted_at, created_at, updated_at
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'',$9,$10,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'',$12,$13,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
           [
             id,
             referenceNumber,
             params.userId,
             params.service.id,
             params.service.title,
+            catId,
+            catName,
+            fulfilmentMethod,
             initialStatus,
             JSON.stringify(params.customerInfoSnapshot),
             params.declarationConfirmed,
@@ -1297,6 +1838,9 @@ export class AffidavitRepository {
       userId: params.userId,
       affidavitServiceId: params.service.id,
       affidavitTitleSnapshot: params.service.title,
+      categoryIdSnapshot: catId,
+      categoryNameSnapshot: catName,
+      fulfilmentMethodSnapshot: fulfilmentMethod,
       status: initialStatus,
       paymentId: params.paymentId || null,
       paymentReference: params.paymentReference || null,
@@ -1306,6 +1850,9 @@ export class AffidavitRepository {
       correctionNote: null,
       rejectionReason: null,
       finalDocumentId: null,
+      fulfilmentPayload: null,
+      fulfilledAt: null,
+      fulfilledBy: null,
       submittedAt: now,
       createdAt: now,
       updatedAt: now
@@ -1417,6 +1964,10 @@ export class AffidavitRepository {
       userId: row.user_id ?? row.userId,
       affidavitServiceId: row.affidavit_service_id ?? row.affidavitServiceId,
       affidavitTitleSnapshot: row.affidavit_title_snapshot ?? row.affidavitTitleSnapshot,
+      categoryIdSnapshot: row.category_id_snapshot ?? row.categoryIdSnapshot ?? null,
+      categoryNameSnapshot: row.category_name_snapshot ?? row.categoryNameSnapshot ?? null,
+      fulfilmentMethodSnapshot:
+        row.fulfilment_method_snapshot ?? row.fulfilmentMethodSnapshot ?? 'admin_processing',
       status: row.status,
       paymentId: row.payment_id ?? row.paymentId ?? null,
       paymentReference: row.payment_reference ?? row.paymentReference ?? null,
@@ -1426,6 +1977,10 @@ export class AffidavitRepository {
       correctionNote: row.correction_note ?? row.correctionNote ?? null,
       rejectionReason: row.rejection_reason ?? row.rejectionReason ?? null,
       finalDocumentId: row.final_document_id ?? row.finalDocumentId ?? null,
+      fulfilmentPayload: row.fulfilment_payload ?? row.fulfilmentPayload ?? null,
+      fulfilledAt:
+        row.fulfilled_at instanceof Date ? row.fulfilled_at.toISOString() : (row.fulfilled_at ?? row.fulfilledAt ?? null),
+      fulfilledBy: row.fulfilled_by ?? row.fulfilledBy ?? null,
       submittedAt:
         row.submitted_at instanceof Date ? row.submitted_at.toISOString() : (row.submitted_at ?? row.submittedAt ?? null),
       createdAt:
@@ -1540,6 +2095,7 @@ export class AffidavitRepository {
   public async listAllApplicationsForAdmin(filters?: {
     search?: string;
     serviceId?: string;
+    categoryId?: string;
     status?: string;
   }): Promise<AffidavitApplicationRecord[]> {
     let list: AffidavitApplicationRecord[] = [];
@@ -1551,6 +2107,10 @@ export class AffidavitRepository {
         if (filters?.serviceId) {
           params.push(filters.serviceId);
           conditions.push(`a.affidavit_service_id = $${params.length}`);
+        }
+        if (filters?.categoryId) {
+          params.push(filters.categoryId);
+          conditions.push(`a.category_id_snapshot = $${params.length}`);
         }
         if (filters?.status && filters.status !== 'All') {
           params.push(filters.status);
@@ -1572,6 +2132,11 @@ export class AffidavitRepository {
     } else {
       let rawList = this.store.applications;
       if (filters?.serviceId) rawList = rawList.filter((a) => a.affidavitServiceId === filters.serviceId);
+      if (filters?.categoryId) {
+        rawList = rawList.filter(
+          (a) => (a.categoryIdSnapshot || 'cat-affidavits-attestations') === filters.categoryId
+        );
+      }
       if (filters?.status && filters.status !== 'All') rawList = rawList.filter((a) => a.status === filters.status);
       list = await Promise.all(rawList.map((a) => this.hydrateApplication(a, true)));
     }
@@ -1586,6 +2151,7 @@ export class AffidavitRepository {
           customerName.includes(q) ||
           (item.userFullName || '').toLowerCase().includes(q) ||
           (item.userEmail || '').toLowerCase().includes(q) ||
+          (snap.phoneNumber || item.userPhone || '').toLowerCase().includes(q) ||
           item.affidavitTitleSnapshot.toLowerCase().includes(q)
         );
       });
@@ -1602,6 +2168,9 @@ export class AffidavitRepository {
       correctionNote?: string | null;
       rejectionReason?: string | null;
       finalDocumentId?: string | null;
+      fulfilmentPayload?: FulfilmentPayload | null;
+      fulfilledAt?: string | null;
+      fulfilledBy?: string | null;
       adminId: string;
       adminName: string;
       historyNote?: string;
@@ -1615,9 +2184,15 @@ export class AffidavitRepository {
     const nextCorrection = params.correctionNote !== undefined ? params.correctionNote : existing.correctionNote;
     const nextRejection = params.rejectionReason !== undefined ? params.rejectionReason : existing.rejectionReason;
     const nextFinalDocId = params.finalDocumentId !== undefined ? params.finalDocumentId : existing.finalDocumentId;
+    const nextFulfilmentPayload =
+      params.fulfilmentPayload !== undefined ? params.fulfilmentPayload : existing.fulfilmentPayload;
+    const nextFulfilledAt = params.fulfilledAt !== undefined ? params.fulfilledAt : existing.fulfilledAt;
+    const nextFulfilledBy = params.fulfilledBy !== undefined ? params.fulfilledBy : existing.fulfilledBy;
     const now = new Date().toISOString();
 
-    const shouldRecordHistory = Boolean(params.status || params.historyNote || params.finalDocumentId);
+    const shouldRecordHistory = Boolean(
+      params.status || params.historyNote || params.finalDocumentId || params.fulfilmentPayload
+    );
     const historyEntry: AffidavitStatusHistoryRecord | null = shouldRecordHistory
       ? {
           id: `${applicationId}-hist-${Date.now()}`,
@@ -1645,9 +2220,24 @@ export class AffidavitRepository {
             correction_note = $4,
             rejection_reason = $5,
             final_document_id = $6,
+            fulfilment_payload = COALESCE($7::jsonb, fulfilment_payload),
+            fulfilled_at = COALESCE($8::timestamptz, fulfilled_at),
+            fulfilled_by = COALESCE($9, fulfilled_by),
             updated_at = CURRENT_TIMESTAMP
           WHERE id = $1`,
-          [applicationId, nextStatus, nextAdminNotes, nextCorrection || null, nextRejection || null, nextFinalDocId || null]
+          [
+            applicationId,
+            nextStatus,
+            nextAdminNotes,
+            nextCorrection || null,
+            nextRejection || null,
+            nextFinalDocId || null,
+            params.fulfilmentPayload !== undefined && params.fulfilmentPayload
+              ? JSON.stringify(params.fulfilmentPayload)
+              : null,
+            nextFulfilledAt || null,
+            nextFulfilledBy || null
+          ]
         );
         if (historyEntry) {
           await this.pool.query(
@@ -1671,6 +2261,9 @@ export class AffidavitRepository {
         correctionNote: nextCorrection || null,
         rejectionReason: nextRejection || null,
         finalDocumentId: nextFinalDocId || null,
+        fulfilmentPayload: nextFulfilmentPayload || null,
+        fulfilledAt: nextFulfilledAt || null,
+        fulfilledBy: nextFulfilledBy || null,
         updatedAt: now
       };
     }

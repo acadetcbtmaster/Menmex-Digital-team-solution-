@@ -11,7 +11,14 @@ import {
 import type { AttestationRepository } from './attestationDb.ts';
 import type { AffidavitRepository } from './affidavitDb.ts';
 import { ensureApplicationCreatedForPayment } from './attestationRoutes.ts';
-import { AFFIDAVIT_STATUSES, type AffidavitStatus } from '../src/types/affidavit.ts';
+import { generateDynamicPdfBuffer } from './dynamicPdfGenerator.ts';
+import {
+  AFFIDAVIT_STATUSES,
+  type AffidavitFieldConfig,
+  type AffidavitServiceRecord,
+  type AffidavitStatus,
+  type CustomerAffidavitProfile
+} from '../src/types/affidavit.ts';
 
 const AFFIDAVIT_UPLOAD_ROOT = path.resolve(process.cwd(), 'data', 'uploads', 'affidavits');
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5MB
@@ -92,6 +99,199 @@ function getPaystackGatewayInfo() {
   };
 }
 
+const FILE_FIELD_TYPES = new Set(['file', 'image', 'document', 'signature']);
+
+async function validateDynamicApplicationSubmission(params: {
+  service: AffidavitServiceRecord;
+  userId: string;
+  customerInfo: Partial<CustomerAffidavitProfile>;
+  submittedAnswers: any[];
+  documentIds: string[];
+  affidavitRepo: AffidavitRepository;
+}): Promise<{ ok: true; linkedDocIds: string[] } | { ok: false; message: string }> {
+  const { service, userId, customerInfo, submittedAnswers, documentIds, affidavitRepo } = params;
+
+  const customerFieldLabels: Record<string, string> = {
+    firstName: 'First Name',
+    middleName: 'Middle Name',
+    surname: 'Surname / Last Name',
+    dateOfBirth: 'Date of Birth',
+    gender: 'Gender',
+    maritalStatus: 'Marital Status',
+    occupation: 'Occupation',
+    phoneNumber: 'Phone Number',
+    email: 'Email Address',
+    residentialAddress: 'Residential Address',
+    nationality: 'Nationality',
+    stateOfOrigin: 'State of Origin',
+    lga: 'Local Government Area',
+    townOfOrigin: 'Town of Origin',
+    idType: 'Means of Identification',
+    idNumber: 'Identification Number'
+  };
+
+  for (const fieldKey of service.requiredCustomerFields || []) {
+    if (fieldKey === 'passportPhoto') {
+      if (!customerInfo.passportPhotoDocId) {
+        return { ok: false, message: 'Passport Photograph is required for this service.' };
+      }
+      const doc = await affidavitRepo.getDocumentById(String(customerInfo.passportPhotoDocId));
+      if (!doc || doc.userId !== userId) {
+        return { ok: false, message: 'Invalid or unauthorized passport photograph attachment.' };
+      }
+      continue;
+    }
+    if (fieldKey === 'signature') {
+      if (!customerInfo.signatureDocId) {
+        return { ok: false, message: 'Signature upload is required for this service.' };
+      }
+      const doc = await affidavitRepo.getDocumentById(String(customerInfo.signatureDocId));
+      if (!doc || doc.userId !== userId) {
+        return { ok: false, message: 'Invalid or unauthorized signature attachment.' };
+      }
+      continue;
+    }
+    const val = (customerInfo as any)?.[fieldKey];
+    if (val === undefined || val === null || String(val).trim() === '') {
+      return {
+        ok: false,
+        message: `Required profile field missing: ${customerFieldLabels[fieldKey] || fieldKey}`
+      };
+    }
+  }
+
+  const answerLookup = new Map<string, string>();
+  for (const item of submittedAnswers) {
+    if (item && item.fieldKey) {
+      answerLookup.set(String(item.fieldKey), String(item.fieldValue ?? '').trim());
+    }
+  }
+
+  const extraAnswerDocIds: string[] = [];
+
+  for (const field of service.fields || []) {
+    const rawVal = answerLookup.get(field.fieldKey) ?? '';
+
+    if (field.isRequired) {
+      if (field.fieldType === 'checkbox_group') {
+        let selected: string[] = [];
+        try {
+          const parsed = JSON.parse(rawVal);
+          selected = Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
+        } catch {
+          selected = rawVal ? rawVal.split(',').map((s) => s.trim()).filter(Boolean) : [];
+        }
+        if (selected.length === 0) {
+          return { ok: false, message: `Please select at least one option for: ${field.label}` };
+        }
+      } else if (!rawVal) {
+        return { ok: false, message: `Required field missing: ${field.label}` };
+      }
+    }
+
+    if (!rawVal) continue;
+
+    if (field.fieldType === 'number') {
+      const num = Number(rawVal);
+      if (!Number.isFinite(num)) {
+        return { ok: false, message: `${field.label} must be a valid number.` };
+      }
+      if (field.validationRules?.min !== undefined && num < Number(field.validationRules.min)) {
+        return { ok: false, message: `${field.label} must be at least ${field.validationRules.min}.` };
+      }
+      if (field.validationRules?.max !== undefined && num > Number(field.validationRules.max)) {
+        return { ok: false, message: `${field.label} cannot exceed ${field.validationRules.max}.` };
+      }
+    }
+
+    if (field.fieldType === 'date') {
+      if (Number.isNaN(Date.parse(rawVal))) {
+        return { ok: false, message: `${field.label} must be a valid date.` };
+      }
+    }
+
+    if (field.fieldType === 'yes_no') {
+      if (rawVal !== 'Yes' && rawVal !== 'No') {
+        return { ok: false, message: `${field.label} must be either Yes or No.` };
+      }
+    }
+
+    if ((field.fieldType === 'select' || field.fieldType === 'radio') && Array.isArray(field.options) && field.options.length > 0) {
+      if (!field.options.includes(rawVal)) {
+        return { ok: false, message: `Invalid selection for ${field.label}.` };
+      }
+    }
+
+    if (field.fieldType === 'text' || field.fieldType === 'textarea' || field.fieldType === 'tel') {
+      if (field.validationRules?.minLength && rawVal.length < Number(field.validationRules.minLength)) {
+        return {
+          ok: false,
+          message: `${field.label} must be at least ${field.validationRules.minLength} characters.`
+        };
+      }
+      if (field.validationRules?.maxLength && rawVal.length > Number(field.validationRules.maxLength)) {
+        return {
+          ok: false,
+          message: `${field.label} cannot exceed ${field.validationRules.maxLength} characters.`
+        };
+      }
+      if (field.validationRules?.pattern) {
+        try {
+          const rx = new RegExp(field.validationRules.pattern);
+          if (!rx.test(rawVal)) {
+            return {
+              ok: false,
+              message: field.validationRules.patternMessage || `${field.label} does not match the required format.`
+            };
+          }
+        } catch {
+          // ignore malformed regex pattern configured by admin
+        }
+      }
+    }
+
+    if (FILE_FIELD_TYPES.has(field.fieldType)) {
+      const uploadedDoc = await affidavitRepo.getDocumentById(rawVal);
+      if (!uploadedDoc || uploadedDoc.userId !== userId) {
+        return { ok: false, message: `Please upload a valid file for "${field.label}".` };
+      }
+      if (field.fieldType === 'image' && uploadedDoc.mimeType === 'application/pdf') {
+        return { ok: false, message: `"${field.label}" requires an image file (JPG or PNG).` };
+      }
+      extraAnswerDocIds.push(uploadedDoc.id);
+    }
+  }
+
+  // Validate required document slots and ownership of all uploaded documentIds
+  const normalizedDocIds = Array.from(
+    new Set([
+      ...(documentIds || []).filter(Boolean),
+      ...(customerInfo.passportPhotoDocId ? [String(customerInfo.passportPhotoDocId)] : []),
+      ...(customerInfo.signatureDocId ? [String(customerInfo.signatureDocId)] : []),
+      ...extraAnswerDocIds
+    ])
+  );
+
+  const attachedDocs = [];
+  for (const docId of normalizedDocIds) {
+    const d = await affidavitRepo.getDocumentById(docId);
+    if (!d || d.userId !== userId) {
+      return { ok: false, message: 'One or more uploaded documents could not be verified.' };
+    }
+    attachedDocs.push(d);
+  }
+
+  for (const reqDoc of service.requiredDocumentTypes || []) {
+    if (!reqDoc.required) continue;
+    const found = attachedDocs.some((d) => d.documentCategory === reqDoc.categoryKey);
+    if (!found) {
+      return { ok: false, message: `Required supporting upload missing: ${reqDoc.label}` };
+    }
+  }
+
+  return { ok: true, linkedDocIds: normalizedDocIds };
+}
+
 export function registerAffidavitRoutes(
   app: Express,
   affidavitRepo: AffidavitRepository,
@@ -104,12 +304,24 @@ export function registerAffidavitRoutes(
     message: string
   ) => Promise<void>
 ): void {
-  // 1. Public & Customer Catalog (All 37 Affidavit Types + Search + Dynamic Fields)
-  app.get('/api/affidavits/services', async (req, res) => {
+  // 1. Public & Customer Catalog (Universal Configurable Services + Search + Category Filter)
+  app.get(['/api/affidavits/services', '/api/universal-services'], async (req, res) => {
     try {
       const search = String(req.query.search || '').trim().toLowerCase();
       const categoryGroup = String(req.query.category || '').trim();
-      let services = await affidavitRepo.listServices(false);
+      const categoryId = String(req.query.categoryId || '').trim();
+
+      const [rawServices, categories] = await Promise.all([
+        affidavitRepo.listServices(false),
+        attestationRepo.listDocumentCategories(false)
+      ]);
+
+      // Only expose ready & complete services to customers
+      let services = rawServices.filter((s) => s.isActive && s.isReady !== false);
+
+      if (categoryId && categoryId !== 'All') {
+        services = services.filter((s) => (s.categoryId || 'cat-affidavits-attestations') === categoryId);
+      }
       if (categoryGroup && categoryGroup !== 'All') {
         services = services.filter((s) => s.categoryGroup === categoryGroup);
       }
@@ -122,21 +334,33 @@ export function registerAffidavitRoutes(
             String(s.numberOrder).includes(search)
         );
       }
-      res.json({ success: true, total: services.length, services, gateway: getPaystackGatewayInfo() });
+      res.json({
+        success: true,
+        total: services.length,
+        services,
+        categories,
+        gateway: getPaystackGatewayInfo()
+      });
     } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Unable to load affidavit catalogue.' });
+      res.status(500).json({ success: false, message: err?.message || 'Unable to load service catalogue.' });
     }
   });
 
-  app.get('/api/affidavits/services/:idOrSlug', async (req, res) => {
+  app.get(['/api/affidavits/services/:idOrSlug', '/api/universal-services/:idOrSlug'], async (req, res) => {
     try {
       const service = await affidavitRepo.getServiceByIdOrSlug(req.params.idOrSlug);
       if (!service || !service.isActive) {
-        return res.status(404).json({ success: false, message: 'Affidavit service not found.' });
+        return res.status(404).json({ success: false, message: 'Service not found or inactive.' });
+      }
+      if (service.isReady === false) {
+        return res.status(400).json({
+          success: false,
+          message: service.readinessReason || 'This service is still being configured and is not yet open for applications.'
+        });
       }
       res.json({ success: true, service, gateway: getPaystackGatewayInfo() });
     } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Unable to load affidavit details.' });
+      res.status(500).json({ success: false, message: err?.message || 'Unable to load service details.' });
     }
   });
 
@@ -620,7 +844,13 @@ export function registerAffidavitRoutes(
 
       const service = await affidavitRepo.getServiceByIdOrSlug(String(affidavitServiceId));
       if (!service || !service.isActive) {
-        return res.status(404).json({ success: false, message: 'Selected affidavit type is invalid or inactive.' });
+        return res.status(404).json({ success: false, message: 'Selected service is invalid or inactive.' });
+      }
+      if (service.isReady === false) {
+        return res.status(400).json({
+          success: false,
+          message: service.readinessReason || 'This service is incomplete and cannot accept applications yet.'
+        });
       }
 
       // STRICT SERVER-SIDE PAYMENT GATE: Verify paid & unconsumed Paystack transaction when payment is required
@@ -651,6 +881,19 @@ export function registerAffidavitRoutes(
       }
 
       const customerSnapshot = customerInfo || {};
+      const submittedAnswers = Array.isArray(answers) ? answers : [];
+      const validation = await validateDynamicApplicationSubmission({
+        service,
+        userId,
+        customerInfo: customerSnapshot,
+        submittedAnswers,
+        documentIds: Array.isArray(documentIds) ? documentIds.map(String) : [],
+        affidavitRepo
+      });
+      if (!validation.ok) {
+        return res.status(400).json({ success: false, message: validation.message });
+      }
+
       const user = await attestationRepo.findUserById(userId);
       await affidavitRepo.upsertCustomerProfile(userId, customerSnapshot, {
         fullName: user?.fullName || req.auth!.name,
@@ -659,38 +902,22 @@ export function registerAffidavitRoutes(
       });
 
       const fieldMap = new Map((service.fields || []).map((f) => [f.fieldKey, f]));
-      const submittedAnswers = Array.isArray(answers) ? answers : [];
-
-      for (const reqField of (service.fields || []).filter((f) => f.isRequired)) {
-        const match = submittedAnswers.find((a: any) => a.fieldKey === reqField.fieldKey);
-        if (!match || !String(match.fieldValue || '').trim()) {
-          return res.status(400).json({
-            success: false,
-            message: `Required field missing: ${reqField.label}`
-          });
-        }
-      }
-
       const normalizedAnswers = submittedAnswers.map((a: any) => ({
         fieldKey: String(a.fieldKey || ''),
         fieldLabel: fieldMap.get(String(a.fieldKey || ''))?.label || String(a.fieldLabel || a.fieldKey || ''),
         fieldValue: String(a.fieldValue ?? '').trim()
       }));
 
-      const extraProfileDocIds = [
-        customerSnapshot.passportPhotoDocId,
-        customerSnapshot.signatureDocId
-      ].filter(Boolean);
-      const allDocIds = Array.from(
-        new Set([...(Array.isArray(documentIds) ? documentIds.map(String) : []), ...extraProfileDocIds.map(String)])
-      );
+      const categories = await attestationRepo.listDocumentCategories(true);
+      const catRecord = categories.find((c) => c.id === (service.categoryId || 'cat-affidavits-attestations'));
 
       const created = await affidavitRepo.createApplication({
         userId,
         service,
+        categoryName: catRecord?.title || service.categoryGroup,
         customerInfoSnapshot: customerSnapshot,
         answers: normalizedAnswers,
-        documentIds: allDocIds,
+        documentIds: validation.linkedDocIds,
         declarationConfirmed: Boolean(declarationConfirmed),
         actorName: user?.fullName || req.auth!.name,
         paymentId: verifiedPayment?.id || null,
@@ -701,17 +928,17 @@ export function registerAffidavitRoutes(
         const applicantFullName =
           `${customerSnapshot.firstName || ''} ${customerSnapshot.surname || ''}`.trim() || req.auth!.name;
         await notifyHook(
-          `[AFFIDAVIT] ${created.referenceNumber}`,
+          `[SERVICE] ${created.referenceNumber}`,
           applicantFullName,
           String(customerSnapshot.phoneNumber || user?.phoneNumber || ''),
           String(customerSnapshot.email || user?.email || ''),
-          `New Affidavit application submitted: ${service.title} (${created.referenceNumber})`
+          `New application submitted for ${service.title} (${created.referenceNumber})`
         ).catch(() => {});
       }
 
       res.status(201).json({ success: true, application: created });
     } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Failed to submit affidavit application.' });
+      res.status(500).json({ success: false, message: err?.message || 'Failed to submit service application.' });
     }
   });
 
@@ -724,7 +951,11 @@ export function registerAffidavitRoutes(
       if (existing.userId !== req.auth!.userId) {
         return res.status(403).json({ success: false, message: 'Access denied.' });
       }
-      if (!['Correction Required', 'Pending Review', 'Awaiting Payment'].includes(existing.status)) {
+      if (
+        !['Correction Required', 'Awaiting Additional Information', 'Submitted', 'Pending Review', 'Awaiting Payment'].includes(
+          existing.status
+        )
+      ) {
         return res.status(400).json({
           success: false,
           message: `Application in status "${existing.status}" cannot be edited by customer.`
@@ -733,8 +964,24 @@ export function registerAffidavitRoutes(
 
       const { customerInfo, answers, documentIds, declarationConfirmed } = req.body || {};
       const service = await affidavitRepo.getServiceByIdOrSlug(existing.affidavitServiceId);
-      const fieldMap = new Map((service?.fields || []).map((f) => [f.fieldKey, f]));
       const submittedAnswers = Array.isArray(answers) ? answers : [];
+      const mergedCustomerInfo = customerInfo || existing.customerInfoSnapshot || {};
+
+      if (service) {
+        const validation = await validateDynamicApplicationSubmission({
+          service,
+          userId: req.auth!.userId,
+          customerInfo: mergedCustomerInfo,
+          submittedAnswers,
+          documentIds: Array.isArray(documentIds) ? documentIds.map(String) : [],
+          affidavitRepo
+        });
+        if (!validation.ok) {
+          return res.status(400).json({ success: false, message: validation.message });
+        }
+      }
+
+      const fieldMap = new Map((service?.fields || []).map((f) => [f.fieldKey, f]));
       const normalizedAnswers = submittedAnswers.map((a: any) => ({
         fieldKey: String(a.fieldKey || ''),
         fieldLabel: fieldMap.get(String(a.fieldKey || ''))?.label || String(a.fieldLabel || a.fieldKey || ''),
@@ -751,7 +998,7 @@ export function registerAffidavitRoutes(
       }
 
       const updated = await affidavitRepo.updateApplicationByCustomer(existing.id, req.auth!.userId, {
-        customerInfoSnapshot: customerInfo || existing.customerInfoSnapshot,
+        customerInfoSnapshot: mergedCustomerInfo,
         answers: normalizedAnswers,
         documentIds: Array.isArray(documentIds) ? documentIds.map(String) : [],
         declarationConfirmed: declarationConfirmed ?? existing.declarationConfirmed,
@@ -764,13 +1011,231 @@ export function registerAffidavitRoutes(
     }
   });
 
-  // 5. Admin Routes (Strictly protected by requireAdmin)
+  // 5. Document Templates CRUD & Live PDF Preview (Strictly Protected by requireAdmin)
+  app.get('/api/admin/document-templates', requireAdmin, async (_req, res) => {
+    try {
+      const templates = await affidavitRepo.listTemplates(true);
+      res.json({ success: true, templates });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to load document templates.' });
+    }
+  });
+
+  app.post('/api/admin/document-templates/preview-pdf', requireAdmin, async (req, res) => {
+    try {
+      const body = req.body || {};
+      const templatePayload = body.templateId
+        ? await affidavitRepo.getTemplateById(String(body.templateId))
+        : {
+            id: 'preview',
+            name: String(body.name || 'Preview Template'),
+            description: String(body.description || ''),
+            headerBannerText: String(body.headerBannerText ?? 'MENMEX DIGITAL SOLUTION TEAM'),
+            subHeaderText: String(body.subHeaderText ?? ''),
+            recipientBlock: String(body.recipientBlock ?? ''),
+            documentTitle: String(body.documentTitle ?? 'OFFICIAL DOCUMENT'),
+            bodyBlocks: Array.isArray(body.bodyBlocks) ? body.bodyBlocks : [],
+            footerSignatureText: String(body.footerSignatureText ?? ''),
+            fontFamily: body.fontFamily === 'Helvetica' ? ('Helvetica' as const) : ('Times' as const),
+            titleFontSize: Number(body.titleFontSize ?? 15),
+            bodyFontSize: Number(body.bodyFontSize ?? 11),
+            lineGap: Number(body.lineGap ?? 4),
+            marginTop: Number(body.marginTop ?? 56),
+            marginRight: Number(body.marginRight ?? 56),
+            marginBottom: Number(body.marginBottom ?? 56),
+            marginLeft: Number(body.marginLeft ?? 56),
+            showReferenceHeader: body.showReferenceHeader !== false,
+            showSubmissionDate: body.showSubmissionDate !== false,
+            fieldMappings: body.fieldMappings && typeof body.fieldMappings === 'object' ? body.fieldMappings : {},
+            isActive: true,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          };
+
+      if (!templatePayload) {
+        return res.status(404).json({ success: false, message: 'Template not found for preview.' });
+      }
+
+      const application = body.applicationId
+        ? await affidavitRepo.getApplicationById(String(body.applicationId))
+        : null;
+      const service = application ? await affidavitRepo.getServiceByIdOrSlug(application.affidavitServiceId) : null;
+      const rawDocs = application
+        ? (
+            await Promise.all((application.documents || []).map((d) => affidavitRepo.getDocumentById(d.id)))
+          ).filter((d): d is NonNullable<typeof d> => Boolean(d))
+        : [];
+
+      const { buffer } = await generateDynamicPdfBuffer({
+        template: templatePayload,
+        application,
+        service,
+        categoryName: application?.categoryNameSnapshot,
+        uploadRootDir: AFFIDAVIT_UPLOAD_ROOT,
+        isPreviewSample: !application,
+        rawDocumentsWithPaths: rawDocs
+      });
+
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Disposition', 'inline; filename="template_preview.pdf"');
+      res.send(buffer);
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Unable to generate PDF preview.' });
+    }
+  });
+
+  app.post('/api/admin/document-templates', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const name = String(req.body?.name || '').trim();
+      if (name.length < 2) {
+        return res.status(400).json({ success: false, message: 'Template name is required.' });
+      }
+      const created = await affidavitRepo.createTemplate(req.body || {});
+      await attestationRepo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'admin_document_template_created',
+        details: { templateId: created.id, name: created.name },
+        createdAt: new Date().toISOString()
+      });
+      res.status(201).json({ success: true, template: created });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to create document template.' });
+    }
+  });
+
+  app.put('/api/admin/document-templates/:id', requireAdmin, async (req, res) => {
+    try {
+      const updated = await affidavitRepo.updateTemplate(req.params.id, req.body || {});
+      if (!updated) {
+        return res.status(404).json({ success: false, message: 'Document template not found.' });
+      }
+      res.json({ success: true, template: updated });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to update document template.' });
+    }
+  });
+
+  app.post('/api/admin/document-templates/:id/duplicate', requireAdmin, async (req, res) => {
+    try {
+      const existing = await affidavitRepo.getTemplateById(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ success: false, message: 'Template not found.' });
+      }
+      const { id: _id, createdAt: _ca, updatedAt: _ua, sampleFilePath: _sp, ...rest } = existing;
+      const duplicated = await affidavitRepo.createTemplate({
+        ...rest,
+        name: `${existing.name} (Copy)`,
+        sampleFileName: null,
+        sampleFileMime: null,
+        sampleFilePath: null
+      });
+      res.status(201).json({ success: true, template: duplicated });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to duplicate template.' });
+    }
+  });
+
+  app.post('/api/admin/document-templates/:id/sample-upload', requireAdmin, async (req, res) => {
+    try {
+      const existing = await affidavitRepo.getTemplateById(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ success: false, message: 'Document template not found.' });
+      }
+      const { fileName, fileBase64 } = req.body || {};
+      if (!fileName || !fileBase64) {
+        return res.status(400).json({ success: false, message: 'Sample file name and base64 content are required.' });
+      }
+      const verified = inspectAndDecodeBase64File(fileBase64);
+      if (!verified) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid sample file format or size > 5MB. Upload PDF, JPG, or PNG.'
+        });
+      }
+
+      const relPath = path.join('template_samples', `sample-${existing.id}-${crypto.randomUUID()}${verified.extension}`);
+      const fullPath = resolveConfinedPath(relPath);
+      const dir = path.dirname(fullPath);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(fullPath, verified.buffer);
+
+      const safeName =
+        path.basename(String(fileName)).replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 120) ||
+        `sample${verified.extension}`;
+
+      const updated = await affidavitRepo.updateTemplate(existing.id, {
+        sampleFileName: safeName,
+        sampleFileMime: verified.mimeType,
+        sampleFilePath: relPath
+      });
+      res.json({ success: true, template: updated });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to upload template sample.' });
+    }
+  });
+
+  app.get('/api/admin/document-templates/:id/sample-download', requireAdmin, async (req, res) => {
+    try {
+      const existing = await affidavitRepo.getTemplateById(req.params.id);
+      if (!existing || !existing.sampleFilePath) {
+        return res.status(404).json({ success: false, message: 'Template sample file not found.' });
+      }
+      const fullPath = resolveConfinedPath(existing.sampleFilePath);
+      if (!fs.existsSync(fullPath)) {
+        return res.status(404).json({ success: false, message: 'Sample file missing on disk.' });
+      }
+      const safeName = (existing.sampleFileName || 'sample.pdf').replace(/["\r\n]/g, '');
+      res.setHeader('Content-Type', existing.sampleFileMime || 'application/octet-stream');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+      return res.sendFile(fullPath);
+    } catch (err: any) {
+      res.status(403).json({ success: false, message: err?.message || 'Unable to access template sample.' });
+    }
+  });
+
+  app.delete('/api/admin/document-templates/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const existing = await affidavitRepo.getTemplateById(req.params.id);
+      const result = await affidavitRepo.deleteTemplate(req.params.id);
+      if (!result.deleted) {
+        const status = result.code === 'NOT_FOUND' ? 404 : 400;
+        return res.status(status).json({ success: false, message: result.message });
+      }
+      if (existing?.sampleFilePath) {
+        try {
+          const fp = resolveConfinedPath(existing.sampleFilePath);
+          if (fs.existsSync(fp)) fs.unlinkSync(fp);
+        } catch {
+          // ignore cleanup miss
+        }
+      }
+      await attestationRepo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'admin_document_template_deleted',
+        details: { templateId: req.params.id },
+        createdAt: new Date().toISOString()
+      });
+      res.json({ success: true, message: result.message });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to delete document template.' });
+    }
+  });
+
+  // 6. Admin Service & Dynamic Field Routes (Strictly protected by requireAdmin)
   app.get('/api/admin/affidavits/services', requireAdmin, async (_req, res) => {
     try {
       const services = await affidavitRepo.listServices(true);
       res.json({ success: true, services });
     } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Failed to load affidavit catalogue.' });
+      res.status(500).json({ success: false, message: err?.message || 'Failed to load service catalogue.' });
     }
   });
 
@@ -781,7 +1246,7 @@ export function registerAffidavitRoutes(
       const services = await affidavitRepo.bulkUpdatePricing(feeNgn, paymentRequired);
       res.json({ success: true, services });
     } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Failed to bulk update affidavit fees.' });
+      res.status(500).json({ success: false, message: err?.message || 'Failed to bulk update fees.' });
     }
   });
 
@@ -789,7 +1254,19 @@ export function registerAffidavitRoutes(
     try {
       const title = String(req.body?.title || '').trim();
       if (title.length < 3) {
-        return res.status(400).json({ success: false, message: 'Affidavit title is required (min 3 characters).' });
+        return res.status(400).json({ success: false, message: 'Service title is required (min 3 characters).' });
+      }
+      if (req.body?.categoryId) {
+        const categories = await attestationRepo.listDocumentCategories(true);
+        if (!categories.some((c) => c.id === req.body.categoryId)) {
+          return res.status(400).json({ success: false, message: 'Selected document category does not exist.' });
+        }
+      }
+      if (req.body?.templateId) {
+        const tpl = await affidavitRepo.getTemplateById(String(req.body.templateId));
+        if (!tpl) {
+          return res.status(400).json({ success: false, message: 'Selected document template does not exist.' });
+        }
       }
       const created = await affidavitRepo.createService(req.body || {});
       await attestationRepo.addAuditLog({
@@ -798,24 +1275,39 @@ export function registerAffidavitRoutes(
         userId: req.auth!.userId,
         actorRole: 'admin',
         action: 'admin_affidavit_service_created',
-        details: { serviceId: created.id, title: created.title },
+        details: { serviceId: created.id, title: created.title, categoryId: created.categoryId, fulfilmentMethod: created.fulfilmentMethod },
         createdAt: new Date().toISOString()
       });
-      res.status(201).json({ success: true, service: created, message: `Added "${created.title}" to catalogue.` });
+      res.status(201).json({ success: true, service: created, message: `Added "${created.title}" to service catalogue.` });
     } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Failed to create affidavit service.' });
+      res.status(500).json({ success: false, message: err?.message || 'Failed to create service.' });
     }
   });
 
   app.put('/api/admin/affidavits/services/:id', requireAdmin, async (req, res) => {
     try {
+      if (req.body?.categoryId) {
+        const categories = await attestationRepo.listDocumentCategories(true);
+        if (!categories.some((c) => c.id === req.body.categoryId)) {
+          return res.status(400).json({ success: false, message: 'Selected document category does not exist.' });
+        }
+      }
+      if (req.body?.templateId) {
+        const tpl = await affidavitRepo.getTemplateById(String(req.body.templateId));
+        if (!tpl) {
+          return res.status(400).json({ success: false, message: 'Selected document template does not exist.' });
+        }
+      }
+      if (Array.isArray(req.body?.fields)) {
+        await affidavitRepo.replaceServiceFields(req.params.id, req.body.fields);
+      }
       const updated = await affidavitRepo.updateServiceMetadata(req.params.id, req.body || {});
       if (!updated) {
-        return res.status(404).json({ success: false, message: 'Affidavit service not found.' });
+        return res.status(404).json({ success: false, message: 'Service not found.' });
       }
       res.json({ success: true, service: updated });
     } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Failed to update affidavit service.' });
+      res.status(500).json({ success: false, message: err?.message || 'Failed to update service.' });
     }
   });
 
@@ -837,7 +1329,7 @@ export function registerAffidavitRoutes(
       });
       res.json({ success: true, message: result.message });
     } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Failed to delete affidavit service.' });
+      res.status(500).json({ success: false, message: err?.message || 'Failed to delete service.' });
     }
   });
 
@@ -845,11 +1337,12 @@ export function registerAffidavitRoutes(
     try {
       const service = await affidavitRepo.getServiceByIdOrSlug(req.params.id);
       if (!service) {
-        return res.status(404).json({ success: false, message: 'Affidavit service not found.' });
+        return res.status(404).json({ success: false, message: 'Service not found.' });
       }
       const incomingFields = Array.isArray(req.body?.fields) ? req.body.fields : [];
       const fields = await affidavitRepo.replaceServiceFields(service.id, incomingFields);
-      res.json({ success: true, fields });
+      const refreshed = await affidavitRepo.getServiceByIdOrSlug(service.id);
+      res.json({ success: true, fields, service: refreshed });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err?.message || 'Failed to save dynamic fields.' });
     }
@@ -859,11 +1352,17 @@ export function registerAffidavitRoutes(
     try {
       const search = String(req.query.search || '').trim();
       const serviceId = String(req.query.serviceId || '').trim();
+      const categoryId = String(req.query.categoryId || '').trim();
       const status = String(req.query.status || '').trim();
-      const applications = await affidavitRepo.listAllApplicationsForAdmin({ search, serviceId, status });
+      const applications = await affidavitRepo.listAllApplicationsForAdmin({
+        search,
+        serviceId,
+        categoryId,
+        status
+      });
       res.json({ success: true, applications });
     } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Failed to list affidavit applications.' });
+      res.status(500).json({ success: false, message: err?.message || 'Failed to list applications.' });
     }
   });
 
@@ -871,19 +1370,19 @@ export function registerAffidavitRoutes(
     try {
       const application = await affidavitRepo.getApplicationById(req.params.id);
       if (!application) {
-        return res.status(404).json({ success: false, message: 'Affidavit application not found.' });
+        return res.status(404).json({ success: false, message: 'Application not found.' });
       }
       res.json({ success: true, application });
     } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Failed to retrieve affidavit application.' });
+      res.status(500).json({ success: false, message: err?.message || 'Failed to retrieve application.' });
     }
   });
 
   app.patch('/api/admin/affidavits/applications/:id/status', requireAdmin, async (req: AuthenticatedRequest, res) => {
     try {
-      const { status, adminNotes, correctionNote, rejectionReason, historyNote } = req.body || {};
+      const { status, adminNotes, correctionNote, rejectionReason, historyNote, notifyCustomer } = req.body || {};
       if (status && !AFFIDAVIT_STATUSES.includes(status as AffidavitStatus)) {
-        return res.status(400).json({ success: false, message: 'Invalid affidavit application status.' });
+        return res.status(400).json({ success: false, message: 'Invalid application status.' });
       }
 
       const updated = await affidavitRepo.updateApplicationByAdmin(req.params.id, {
@@ -900,9 +1399,242 @@ export function registerAffidavitRoutes(
         return res.status(404).json({ success: false, message: 'Application not found.' });
       }
 
+      if (notifyHook && (notifyCustomer || ['Correction Required', 'Awaiting Additional Information', 'Approved', 'Ready for Collection', 'Completed', 'Rejected'].includes(updated.status))) {
+        const snap = updated.customerInfoSnapshot || {};
+        const name = `${snap.firstName || ''} ${snap.surname || ''}`.trim() || updated.userFullName || 'Customer';
+        const noteSuffix = correctionNote
+          ? ` Note: ${correctionNote}`
+          : rejectionReason
+          ? ` Reason: ${rejectionReason}`
+          : '';
+        await notifyHook(
+          `[${updated.status.toUpperCase()}] ${updated.referenceNumber}`,
+          name,
+          String(snap.phoneNumber || updated.userPhone || ''),
+          String(snap.email || updated.userEmail || ''),
+          `Update on ${updated.affidavitTitleSnapshot} (${updated.referenceNumber}): Status is now "${updated.status}".${noteSuffix}`
+        ).catch(() => {});
+      }
+
       res.json({ success: true, application: updated });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err?.message || 'Failed to update application status.' });
+    }
+  });
+
+  // Generate Automated Official A4 PDF from Assigned Document Template (Uses Customer Submission Date!)
+  app.post('/api/admin/affidavits/applications/:id/generate-pdf', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const appRecord = await affidavitRepo.getApplicationById(req.params.id);
+      if (!appRecord) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      const service = await affidavitRepo.getServiceByIdOrSlug(appRecord.affidavitServiceId);
+      const requestedTemplateId = String(req.body?.templateId || service?.templateId || '').trim();
+      if (!requestedTemplateId) {
+        return res.status(400).json({
+          success: false,
+          message: 'No Document Template is assigned to this service. Assign a template first.'
+        });
+      }
+      const template = await affidavitRepo.getTemplateById(requestedTemplateId);
+      if (!template) {
+        return res.status(404).json({ success: false, message: 'Assigned document template was not found.' });
+      }
+
+      const rawDocs = (
+        await Promise.all((appRecord.documents || []).map((d) => affidavitRepo.getDocumentById(d.id)))
+      ).filter((d): d is NonNullable<typeof d> => Boolean(d));
+
+      const { buffer, submittedDateUsed } = await generateDynamicPdfBuffer({
+        template,
+        application: appRecord,
+        service,
+        categoryName: appRecord.categoryNameSnapshot,
+        uploadRootDir: AFFIDAVIT_UPLOAD_ROOT,
+        isPreviewSample: false,
+        rawDocumentsWithPaths: rawDocs
+      });
+
+      const safeOwnerFolder = appRecord.userId.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const storedFileName = `generated-${crypto.randomUUID()}.pdf`;
+      const relativePath = path.join(safeOwnerFolder, storedFileName);
+      const targetPath = resolveConfinedPath(relativePath);
+      const folderPath = path.dirname(targetPath);
+      if (!fs.existsSync(folderPath)) fs.mkdirSync(folderPath, { recursive: true });
+      fs.writeFileSync(targetPath, buffer);
+
+      const safeTitle = (appRecord.affidavitTitleSnapshot || 'Document').replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 60);
+      const originalFileName = `${appRecord.referenceNumber}_${safeTitle}.pdf`;
+      const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+
+      const docRecord = await affidavitRepo.saveDocumentRecord({
+        id: `aff-gen-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+        applicationId: appRecord.id,
+        userId: appRecord.userId,
+        documentCategory: 'generated_official_pdf',
+        originalFileName,
+        storedRelativePath: relativePath,
+        mimeType: 'application/pdf',
+        fileSize: buffer.length,
+        sha256Checksum: sha256,
+        uploadedByRole: 'admin',
+        isFinalProcessed: true,
+        createdAt: new Date().toISOString()
+      });
+
+      await affidavitRepo.recordGeneratedDocument({
+        applicationId: appRecord.id,
+        templateId: template.id,
+        documentId: docRecord.id,
+        submittedDateUsed
+      });
+
+      const targetStatus: AffidavitStatus =
+        req.body?.targetStatus && AFFIDAVIT_STATUSES.includes(req.body.targetStatus)
+          ? req.body.targetStatus
+          : 'Completed';
+      const now = new Date().toISOString();
+      const adminName = req.auth!.name || 'Administrator';
+
+      const updated = await affidavitRepo.updateApplicationByAdmin(appRecord.id, {
+        status: targetStatus,
+        finalDocumentId: docRecord.id,
+        fulfilmentPayload: {
+          method: 'automatic_pdf',
+          deliveredAt: now,
+          deliveredByName: adminName
+        },
+        fulfilledAt: now,
+        fulfilledBy: req.auth!.userId,
+        adminId: req.auth!.userId,
+        adminName,
+        historyNote: `Generated official PDF (${originalFileName}) from template "${template.name}" using submission date ${submittedDateUsed.slice(0, 10)}.`
+      });
+
+      await attestationRepo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: appRecord.id,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'admin_dynamic_pdf_generated',
+        details: {
+          referenceNumber: appRecord.referenceNumber,
+          templateId: template.id,
+          documentId: docRecord.id,
+          submittedDateUsed
+        },
+        createdAt: now
+      });
+
+      if (notifyHook) {
+        const snap = appRecord.customerInfoSnapshot || {};
+        const name = `${snap.firstName || ''} ${snap.surname || ''}`.trim() || appRecord.userFullName || 'Customer';
+        await notifyHook(
+          `[DOCUMENT READY] ${appRecord.referenceNumber}`,
+          name,
+          String(snap.phoneNumber || appRecord.userPhone || ''),
+          String(snap.email || appRecord.userEmail || ''),
+          `Your ${appRecord.affidavitTitleSnapshot} (${appRecord.referenceNumber}) PDF is ready for download in your dashboard.`
+        ).catch(() => {});
+      }
+
+      const cleanDoc = { ...docRecord };
+      delete cleanDoc.storedRelativePath;
+      res.status(201).json({ success: true, application: updated, document: cleanDoc });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to generate document PDF.' });
+    }
+  });
+
+  // Deliver Digital Product Credentials (PIN, Serial Number, Token, Access Link, Instructions — no fake PDF)
+  app.post('/api/admin/affidavits/applications/:id/deliver-digital', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const appRecord = await affidavitRepo.getApplicationById(req.params.id);
+      if (!appRecord) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+
+      const pin = String(req.body?.pin || '').trim().slice(0, 200);
+      const serialNumber = String(req.body?.serialNumber || '').trim().slice(0, 200);
+      const token = String(req.body?.token || '').trim().slice(0, 500);
+      const accessLink = String(req.body?.accessLink || '').trim().slice(0, 500);
+      const instructions = String(req.body?.instructions || '').trim().slice(0, 1000);
+      const externalReference = String(req.body?.externalReference || '').trim().slice(0, 200);
+
+      if (!pin && !serialNumber && !token && !accessLink && !instructions) {
+        return res.status(400).json({
+          success: false,
+          message: 'Provide at least one credential (PIN, serial number, token, access link, or delivery instructions).'
+        });
+      }
+
+      if (accessLink && !/^https?:\/\//i.test(accessLink)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Access link must start with https:// or http://'
+        });
+      }
+
+      const now = new Date().toISOString();
+      const adminName = req.auth!.name || 'Administrator';
+      const targetStatus: AffidavitStatus =
+        req.body?.targetStatus && AFFIDAVIT_STATUSES.includes(req.body.targetStatus)
+          ? req.body.targetStatus
+          : 'Completed';
+
+      const payload = {
+        method: (appRecord.fulfilmentMethodSnapshot || 'digital_product') as 'digital_product' | 'external_service',
+        ...(pin ? { pin } : {}),
+        ...(serialNumber ? { serialNumber } : {}),
+        ...(token ? { token } : {}),
+        ...(accessLink ? { accessLink } : {}),
+        ...(instructions ? { instructions } : {}),
+        ...(externalReference ? { externalReference } : {}),
+        deliveredAt: now,
+        deliveredByName: adminName
+      };
+
+      const updated = await affidavitRepo.updateApplicationByAdmin(appRecord.id, {
+        status: targetStatus,
+        fulfilmentPayload: payload,
+        fulfilledAt: now,
+        fulfilledBy: req.auth!.userId,
+        adminId: req.auth!.userId,
+        adminName,
+        historyNote: `Delivered digital fulfilment details to customer dashboard.`
+      });
+
+      await attestationRepo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: appRecord.id,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'admin_digital_product_delivered',
+        details: {
+          referenceNumber: appRecord.referenceNumber,
+          hasPin: Boolean(pin),
+          hasSerial: Boolean(serialNumber),
+          hasToken: Boolean(token)
+        },
+        createdAt: now
+      });
+
+      if (notifyHook) {
+        const snap = appRecord.customerInfoSnapshot || {};
+        const name = `${snap.firstName || ''} ${snap.surname || ''}`.trim() || appRecord.userFullName || 'Customer';
+        await notifyHook(
+          `[DIGITAL DELIVERY READY] ${appRecord.referenceNumber}`,
+          name,
+          String(snap.phoneNumber || appRecord.userPhone || ''),
+          String(snap.email || appRecord.userEmail || ''),
+          `Your ${appRecord.affidavitTitleSnapshot} (${appRecord.referenceNumber}) credentials/details have been delivered to your MenMex dashboard.`
+        ).catch(() => {});
+      }
+
+      res.json({ success: true, application: updated });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to deliver digital credentials.' });
     }
   });
 
@@ -934,7 +1666,7 @@ export function registerAffidavitRoutes(
       if (!fs.existsSync(folderPath)) fs.mkdirSync(folderPath, { recursive: true });
       fs.writeFileSync(targetPath, verified.buffer);
 
-      const safeOriginalName = path.basename(String(fileName)).replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 120) || `processed_affidavit${verified.extension}`;
+      const safeOriginalName = path.basename(String(fileName)).replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 120) || `processed_document${verified.extension}`;
 
       const finalDoc = await affidavitRepo.saveDocumentRecord({
         id: `aff-final-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
@@ -958,15 +1690,20 @@ export function registerAffidavitRoutes(
           ? 'Completed'
           : 'Ready for Collection';
 
+      const now = new Date().toISOString();
       const updated = await affidavitRepo.updateApplicationByAdmin(appRecord.id, {
         status: targetStatus,
         finalDocumentId: finalDoc.id,
+        fulfilledAt: now,
+        fulfilledBy: req.auth!.userId,
         adminId: req.auth!.userId,
         adminName: req.auth!.name || 'Administrator',
-        historyNote: `Attached legally processed file (${safeOriginalName})`
+        historyNote: `Attached processed official file (${safeOriginalName})`
       });
 
-      res.status(201).json({ success: true, application: updated, document: finalDoc });
+      const cleanDoc = { ...finalDoc };
+      delete cleanDoc.storedRelativePath;
+      res.status(201).json({ success: true, application: updated, document: cleanDoc });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err?.message || 'Failed to upload processed document.' });
     }

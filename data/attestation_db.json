@@ -1,6 +1,19 @@
 {
   "userProfiles": [
     {
+      "id": "usr-1797531044565-b9ca2e7d",
+      "fullName": "Adaeze Verification Student",
+      "email": "verify.student.1797531044562@example.com",
+      "phoneNumber": "08012345678",
+      "passwordHash": "9cef212d67793499800a6ad0fd6633a6:7a7abe652111f95c2222cc88ae5036a908d3e24f753ce8d5f794e40077d64800744442bebdba1f56e456ae14fcfdfd41ca90f83f6afaa2bce4c49bbe6a2b6d99",
+      "emailVerified": false,
+      "emailVerificationToken": "a433af0ecf854d9633a4bcdbc1c601e201b7d7ed87dfa25d",
+      "profilePhotoUrl": "",
+      "role": "student",
+      "createdAt": "2026-12-17T18:10:44.565Z",
+      "updatedAt": "2026-12-17T18:10:44.565Z"
+    },
+    {
       "id": "usr-1797428287240-08abb630",
       "fullName": "Test Verifier",
       "email": "verify_1797428287219@example.com",
@@ -25,6 +38,17 @@
       "isActive": true,
       "createdAt": "2026-12-16T12:44:32.826Z",
       "updatedAt": "2026-12-16T12:44:32.826Z"
+    },
+    {
+      "id": "cat-1797531044758-5c56",
+      "slug": "verification-test-category-dd86",
+      "title": "Renamed Verification Category",
+      "description": "Temporary category for rename and snapshot testing",
+      "iconName": "FileCheck2",
+      "sortOrder": 99,
+      "isActive": true,
+      "createdAt": "2026-12-17T18:10:44.758Z",
+      "updatedAt": "2026-12-17T18:10:44.770Z"
     }
   ],
   "services": [
@@ -139,6 +163,99 @@
   "reviews": [],
   "generatedDocuments": [],
   "auditLogs": [
+    {
+      "id": "log-1797531044763-a1a35c",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_affidavit_service_created",
+      "details": {
+        "serviceId": "svc-dyn-mxrvkmu1-41a",
+        "title": "Original Service Title",
+        "categoryId": "cat-1797531044758-5c56",
+        "fulfilmentMethod": "admin_processing"
+      },
+      "createdAt": "2026-12-17T18:10:44.763Z"
+    },
+    {
+      "id": "log-1797531044754-146e9d",
+      "applicationId": "aff-app-1797531044747-429",
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_digital_product_delivered",
+      "details": {
+        "referenceNumber": "DOC-2026-223078",
+        "hasPin": true,
+        "hasSerial": true,
+        "hasToken": false
+      },
+      "createdAt": "2026-12-17T18:10:44.752Z"
+    },
+    {
+      "id": "log-1797531044741-7cc27c",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_affidavit_service_created",
+      "details": {
+        "serviceId": "svc-dyn-mxrvkmtf-yt6",
+        "title": "Test WAEC Result Checker PIN",
+        "categoryId": "cat-affidavits-attestations",
+        "fulfilmentMethod": "digital_product"
+      },
+      "createdAt": "2026-12-17T18:10:44.741Z"
+    },
+    {
+      "id": "log-1797531044719-e22ac0",
+      "applicationId": "aff-app-1797531044699-624",
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_dynamic_pdf_generated",
+      "details": {
+        "referenceNumber": "DOC-2026-155623",
+        "templateId": "tpl-mxrvkmqp-3cox",
+        "documentId": "aff-gen-1797531044715-897",
+        "submittedDateUsed": "2026-12-17T18:10:44.699Z"
+      },
+      "createdAt": "2026-12-17T18:10:44.717Z"
+    },
+    {
+      "id": "log-1797531044689-01a56f",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_affidavit_service_created",
+      "details": {
+        "serviceId": "svc-dyn-mxrvkmrz-1kt",
+        "title": "Test Statutory Declaration of Age",
+        "categoryId": "cat-affidavits-attestations",
+        "fulfilmentMethod": "automatic_pdf"
+      },
+      "createdAt": "2026-12-17T18:10:44.689Z"
+    },
+    {
+      "id": "log-1797531044642-645677",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_document_template_created",
+      "details": {
+        "templateId": "tpl-mxrvkmqp-3cox",
+        "name": "Verification Age Declaration Template"
+      },
+      "createdAt": "2026-12-17T18:10:44.642Z"
+    },
+    {
+      "id": "log-1797531044630-bfdcf3",
+      "applicationId": null,
+      "userId": "usr-1797531044565-b9ca2e7d",
+      "actorRole": "student",
+      "action": "student_registered",
+      "details": {
+        "email": "verify.student.1797531044562@example.com"
+      },
+      "createdAt": "2026-12-17T18:10:44.565Z"
+    },
     {
       "id": "log-1797500549090-152757",
       "applicationId": null,

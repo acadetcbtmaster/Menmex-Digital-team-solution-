@@ -2,26 +2,35 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import {
   AFFIDAVIT_STATUSES,
+  DYNAMIC_FIELD_TYPE_OPTIONS,
+  FULFILMENT_METHOD_OPTIONS,
   type AffidavitApplicationRecord,
   type AffidavitDocumentRecord,
   type AffidavitFieldConfig,
   type AffidavitServiceRecord,
   type AffidavitStatus,
-  type CommonCustomerFieldKey
+  type CommonCustomerFieldKey,
+  type DocumentTemplateRecord,
+  type FulfilmentMethod
 } from '../types/affidavit.ts';
+import type { DocumentCategoryRecord } from '../types/attestation.ts';
 import {
   AlertCircle,
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
+  Copy,
   Download,
   Edit3,
   Eye,
-  FileCheck2,
   FileText,
+  KeyRound,
   Loader2,
   Plus,
   RefreshCw,
   Save,
   Search,
+  Sparkles,
   Trash2,
   Upload,
   X
@@ -64,27 +73,43 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
   const [subTab, setSubTab] = useState<'applications' | 'catalogue'>(initialTab);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  // Applications state
+  // Applications & Catalog state
   const [applications, setApplications] = useState<AffidavitApplicationRecord[]>([]);
   const [services, setServices] = useState<AffidavitServiceRecord[]>([]);
+  const [categories, setCategories] = useState<DocumentCategoryRecord[]>([]);
+  const [templates, setTemplates] = useState<DocumentTemplateRecord[]>([]);
   const [loadingApps, setLoadingApps] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
   const [serviceFilter, setServiceFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
 
-  // Selected application detail & editing state
+  // Selected application detail & fulfilment state
   const [selectedApp, setSelectedApp] = useState<AffidavitApplicationRecord | null>(null);
   const [nextStatus, setNextStatus] = useState<AffidavitStatus>('Pending Review');
   const [adminNotes, setAdminNotes] = useState('');
   const [correctionNote, setCorrectionNote] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
+  const [notifyCustomer, setNotifyCustomer] = useState(true);
   const [savingApp, setSavingApp] = useState(false);
   const [uploadingFinal, setUploadingFinal] = useState(false);
+  const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [pdfTemplateOverride, setPdfTemplateOverride] = useState('');
+
+  // Digital product delivery form state
+  const [digitalPin, setDigitalPin] = useState('');
+  const [digitalSerial, setDigitalSerial] = useState('');
+  const [digitalToken, setDigitalToken] = useState('');
+  const [digitalAccessLink, setDigitalAccessLink] = useState('');
+  const [digitalInstructions, setDigitalInstructions] = useState('');
+  const [deliveringDigital, setDeliveringDigital] = useState(false);
+
   const [previewUrl, setPreviewUrl] = useState<{ url: string; mime: string; name: string } | null>(null);
   const finalFileInputRef = useRef<HTMLInputElement>(null);
 
   // Catalogue & field editor state
   const [catalogueSearch, setCatalogueSearch] = useState('');
+  const [catalogueCategoryFilter, setCatalogueCategoryFilter] = useState('');
   const [editingService, setEditingService] = useState<AffidavitServiceRecord | null>(null);
   const [isCreatingService, setIsCreatingService] = useState(false);
   const [editingFields, setEditingFields] = useState<AffidavitFieldConfig[]>([]);
@@ -101,10 +126,24 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
 
   const loadServices = async () => {
     try {
-      const res = await authFetch('/api/admin/affidavits/services', {}, 'admin');
-      const json = await res.json();
-      if (json.success && Array.isArray(json.services)) {
-        setServices(json.services);
+      const [svcRes, catRes, tplRes] = await Promise.all([
+        authFetch('/api/admin/affidavits/services', {}, 'admin'),
+        authFetch('/api/admin/document-services/catalog', {}, 'admin'),
+        authFetch('/api/admin/document-templates', {}, 'admin')
+      ]);
+      const [svcJson, catJson, tplJson] = await Promise.all([
+        svcRes.json(),
+        catRes.json(),
+        tplRes.json()
+      ]);
+      if (svcJson.success && Array.isArray(svcJson.services)) {
+        setServices(svcJson.services);
+      }
+      if (catJson.success && Array.isArray(catJson.categories)) {
+        setCategories(catJson.categories);
+      }
+      if (tplJson.success && Array.isArray(tplJson.templates)) {
+        setTemplates(tplJson.templates);
       }
     } catch {
       // ignore
@@ -116,6 +155,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
     try {
       const params = new URLSearchParams();
       if (searchQuery.trim()) params.set('search', searchQuery.trim());
+      if (categoryFilter) params.set('categoryId', categoryFilter);
       if (serviceFilter) params.set('serviceId', serviceFilter);
       if (statusFilter && statusFilter !== 'All') params.set('status', statusFilter);
 
@@ -129,7 +169,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
         }
       }
     } catch {
-      setBanner({ type: 'error', message: 'Failed to load affidavit applications.' });
+      setBanner({ type: 'error', message: 'Failed to load service applications.' });
     } finally {
       setLoadingApps(false);
     }
@@ -142,7 +182,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
 
   useEffect(() => {
     loadApplications();
-  }, [serviceFilter, statusFilter]);
+  }, [categoryFilter, serviceFilter, statusFilter]);
 
   const openApplicationDetail = (app: AffidavitApplicationRecord) => {
     setSelectedApp(app);
@@ -150,6 +190,13 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
     setAdminNotes(app.adminNotes || '');
     setCorrectionNote(app.correctionNote || '');
     setRejectionReason(app.rejectionReason || '');
+    const matchedSvc = services.find((s) => s.id === app.affidavitServiceId);
+    setPdfTemplateOverride(matchedSvc?.templateId || '');
+    setDigitalPin(app.fulfilmentPayload?.pin || '');
+    setDigitalSerial(app.fulfilmentPayload?.serialNumber || '');
+    setDigitalToken(app.fulfilmentPayload?.token || '');
+    setDigitalAccessLink(app.fulfilmentPayload?.accessLink || '');
+    setDigitalInstructions(app.fulfilmentPayload?.instructions || '');
   };
 
   const handleSaveApplicationReview = async (e: React.FormEvent) => {
@@ -166,7 +213,11 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
           body: JSON.stringify({
             status: nextStatus,
             adminNotes,
-            correctionNote: nextStatus === 'Correction Required' ? correctionNote : correctionNote || null,
+            notifyCustomer,
+            correctionNote:
+              nextStatus === 'Correction Required' || nextStatus === 'Awaiting Additional Information'
+                ? correctionNote
+                : correctionNote || null,
             rejectionReason: nextStatus === 'Rejected' ? rejectionReason : rejectionReason || null
           })
         },
@@ -184,6 +235,81 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       setBanner({ type: 'error', message: 'Network error updating status.' });
     } finally {
       setSavingApp(false);
+    }
+  };
+
+  const handleGeneratePdfFromTemplate = async () => {
+    if (!selectedApp) return;
+    setBanner(null);
+    setGeneratingPdf(true);
+    try {
+      const res = await authFetch(
+        `/api/admin/affidavits/applications/${selectedApp.id}/generate-pdf`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            templateId: pdfTemplateOverride || undefined,
+            targetStatus: 'Completed'
+          })
+        },
+        'admin'
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setBanner({ type: 'error', message: json.message || 'Failed to generate official PDF.' });
+        return;
+      }
+      setBanner({
+        type: 'success',
+        message: `Generated A4 PDF (${json.document?.originalFileName || 'document.pdf'}) using customer submission date and unlocked it for download.`
+      });
+      openApplicationDetail(json.application);
+      loadApplications();
+    } catch {
+      setBanner({ type: 'error', message: 'Network error generating PDF document.' });
+    } finally {
+      setGeneratingPdf(false);
+    }
+  };
+
+  const handleDeliverDigitalProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedApp) return;
+    setBanner(null);
+    setDeliveringDigital(true);
+    try {
+      const res = await authFetch(
+        `/api/admin/affidavits/applications/${selectedApp.id}/deliver-digital`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            pin: digitalPin,
+            serialNumber: digitalSerial,
+            token: digitalToken,
+            accessLink: digitalAccessLink,
+            instructions: digitalInstructions,
+            targetStatus: 'Completed'
+          })
+        },
+        'admin'
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setBanner({ type: 'error', message: json.message || 'Failed to deliver digital credentials.' });
+        return;
+      }
+      setBanner({
+        type: 'success',
+        message: `Digital fulfilment details delivered to customer dashboard for ${selectedApp.referenceNumber}.`
+      });
+      openApplicationDetail(json.application);
+      loadApplications();
+    } catch {
+      setBanner({ type: 'error', message: 'Network error delivering digital credentials.' });
+    } finally {
+      setDeliveringDigital(false);
     }
   };
 
@@ -281,8 +407,23 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
 
   const openServiceEditor = (svc: AffidavitServiceRecord) => {
     setIsCreatingService(false);
-    setEditingService({ ...svc });
-    setEditingFields((svc.fields || []).map((f) => ({ ...f })));
+    setEditingService({
+      ...svc,
+      categoryId: svc.categoryId || categories[0]?.id || 'cat-affidavits-attestations',
+      fulfilmentMethod: svc.fulfilmentMethod || 'admin_processing',
+      templateId: svc.templateId || null,
+      estimatedMinutes: svc.estimatedMinutes ?? 15,
+      processingInfo: svc.processingInfo || '',
+      externalUrl: svc.externalUrl || '',
+      externalInstructions: svc.externalInstructions || '',
+      requiredDocumentTypes: (svc.requiredDocumentTypes || []).map((d) => ({ ...d }))
+    });
+    setEditingFields(
+      (svc.fields || []).map((f) => ({
+        ...f,
+        validationRules: f.validationRules ? { ...f.validationRules } : {}
+      }))
+    );
   };
 
   const openCreateServiceEditor = () => {
@@ -291,30 +432,24 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
     setEditingService({
       id: 'new',
       numberOrder: nextOrder,
-      slug: 'new-affidavit-type',
+      slug: 'new-service',
       title: '',
       description: '',
       instructions:
-        'Complete your reusable customer profile, provide the required affidavit particulars below, and upload any supporting document.',
-      categoryGroup: 'General & Facts',
-      requiredCustomerFields: [
-        'firstName',
-        'surname',
-        'phoneNumber',
-        'email',
-        'residentialAddress',
-        'idType',
-        'idNumber'
-      ],
-      requiredDocumentTypes: [
-        {
-          categoryKey: 'valid_id',
-          label: 'Valid Identification Card (NIN / Voter Card / International Passport)',
-          required: false
-        }
-      ],
+        'Provide the requested profile details, answer the service questions below, and upload any required document.',
+      categoryGroup: 'General & Personal',
+      categoryId: categories[0]?.id || 'cat-affidavits-attestations',
+      fulfilmentMethod: 'automatic_pdf',
+      templateId: templates.find((t) => t.isActive)?.id || null,
+      estimatedMinutes: 15,
+      processingInfo: '',
+      iconName: 'FileText',
+      externalUrl: '',
+      externalInstructions: '',
+      requiredCustomerFields: ['firstName', 'surname', 'phoneNumber', 'email'],
+      requiredDocumentTypes: [],
       requiresPassportPhoto: false,
-      requiresSignature: true,
+      requiresSignature: false,
       feeNgn: bulkFeeNgn || 5000,
       paymentRequired: true,
       isActive: true,
@@ -463,7 +598,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       }
       setBanner({
         type: 'success',
-        message: `Updated all ${services.length || 37} affidavits to ₦${Number(bulkFeeNgn || 0).toLocaleString()} (${bulkPaymentRequired ? 'Payment Required' : 'Free Access'}).`
+        message: `Updated all ${services.length} services to ₦${Number(bulkFeeNgn || 0).toLocaleString()} (${bulkPaymentRequired ? 'Payment Required' : 'Free Access'}).`
       });
     } catch {
       setBanner({ type: 'error', message: 'Network error applying bulk pricing.' });
@@ -474,12 +609,14 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
 
   const filteredCatalogue = services.filter((s) => {
     const q = catalogueSearch.trim().toLowerCase();
-    return (
+    const matchesCat =
+      !catalogueCategoryFilter || (s.categoryId || 'cat-affidavits-attestations') === catalogueCategoryFilter;
+    const matchesSearch =
       !q ||
       s.title.toLowerCase().includes(q) ||
       s.categoryGroup.toLowerCase().includes(q) ||
-      String(s.numberOrder) === q
-    );
+      String(s.numberOrder) === q;
+    return matchesCat && matchesSearch;
   });
 
   return (
@@ -496,7 +633,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                 : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
             }`}
           >
-            Affidavit Applications ({applications.length})
+            Service Applications ({applications.length})
           </button>
           <button
             type="button"
@@ -507,7 +644,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                 : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
             }`}
           >
-            37 Affidavit Catalogue & Dynamic Fields
+            Universal Service Builder ({services.length})
           </button>
         </div>
 
@@ -546,30 +683,45 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
         </div>
       )}
 
-      {/* ================= TAB 1: AFFIDAVIT APPLICATIONS ================= */}
+      {/* ================= TAB 1: UNIVERSAL SERVICE APPLICATIONS ================= */}
       {subTab === 'applications' && (
         <div className="space-y-5">
           {/* Search & Filters */}
           <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 grid grid-cols-1 md:grid-cols-12 gap-3">
-            <div className="md:col-span-5 relative">
+            <div className="md:col-span-4 relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && loadApplications()}
-                placeholder="Search customer name or reference (AFF-...)..."
+                placeholder="Search customer, email, phone, or ref (DOC-...)..."
                 className="w-full min-h-[42px] pl-9 pr-3 py-2 text-xs bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
               />
             </div>
 
             <div className="md:col-span-3">
               <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="w-full min-h-[42px] px-3 py-2 text-xs bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:border-[#2563EB] focus:outline-hidden"
+              >
+                <option value="">All Categories</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <select
                 value={serviceFilter}
                 onChange={(e) => setServiceFilter(e.target.value)}
                 className="w-full min-h-[42px] px-3 py-2 text-xs bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:border-[#2563EB] focus:outline-hidden"
               >
-                <option value="">All 37 Affidavit Types</option>
+                <option value="">All Services</option>
                 {services.map((s) => (
                   <option key={s.id} value={s.id}>
                     #{s.numberOrder} {s.title}
@@ -578,7 +730,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
               </select>
             </div>
 
-            <div className="md:col-span-3">
+            <div className="md:col-span-2">
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
@@ -679,28 +831,191 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                 </div>
               </div>
 
-              {/* Dynamic Affidavit Answers */}
+              {/* Dynamic Service Answers */}
               <div className="rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 space-y-3">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
-                  Affidavit-Specific Responses
+                  Customer Submitted Question Responses
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                  {(selectedApp.answers || []).map((ans) => (
-                    <div key={ans.id} className="p-3 rounded-xl bg-slate-50 border border-[#E5E7EB]">
-                      <span className="text-slate-500 block">{ans.fieldLabel}</span>
-                      <span className="font-semibold text-[#111827] whitespace-pre-wrap">
-                        {ans.fieldValue || '—'}
-                      </span>
-                    </div>
-                  ))}
+                  {(selectedApp.answers || []).map((ans) => {
+                    const matchedDoc = (selectedApp.documents || []).find((d) => d.id === ans.fieldValue);
+                    return (
+                      <div key={ans.id} className="p-3 rounded-xl bg-slate-50 border border-[#E5E7EB] space-y-1">
+                        <span className="text-slate-500 block">{ans.fieldLabel}</span>
+                        {matchedDoc ? (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-[#111827] truncate">{matchedDoc.originalFileName}</span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleAdminDocAccess(matchedDoc, true)}
+                                className="px-2 py-1 rounded bg-white border border-[#E5E7EB] text-[11px] font-semibold text-[#2563EB] cursor-pointer"
+                              >
+                                View
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleAdminDocAccess(matchedDoc, false)}
+                                className="px-2 py-1 rounded bg-[#2563EB] text-white text-[11px] font-semibold cursor-pointer"
+                              >
+                                Save
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="font-semibold text-[#111827] whitespace-pre-wrap">
+                            {ans.fieldValue || '—'}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
+              </div>
+
+              {/* FULFILMENT ENGINE PANEL: Automatic PDF / Digital Product PIN / Manual Final Document */}
+              <div className="rounded-2xl border border-sky-200 bg-[#EFF6FF]/40 p-4 sm:p-5 space-y-5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-extrabold uppercase tracking-wider text-[#2563EB] flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4" />
+                      <span>Fulfilment &amp; Delivery Engine</span>
+                    </h3>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      Method: <strong className="text-[#111827]">{selectedApp.fulfilmentMethodSnapshot || 'admin_processing'}</strong>
+                      {selectedApp.categoryNameSnapshot ? ` · Category: ${selectedApp.categoryNameSnapshot}` : ''}
+                    </p>
+                  </div>
+                  {selectedApp.fulfilledAt && (
+                    <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">
+                      Fulfilled {new Date(selectedApp.fulfilledAt).toLocaleDateString()}
+                    </span>
+                  )}
+                </div>
+
+                {/* 1. Automated Template PDF Generator */}
+                {(selectedApp.fulfilmentMethodSnapshot === 'automatic_pdf' || templates.length > 0) && (
+                  <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <strong className="text-[#111827] block">Automated A4 PDF Generation (Preserves Submission Date)</strong>
+                        <span className="text-[11px] text-slate-500">
+                          Generates a formatted PDF from the Document Template using the applicant&apos;s submitted answers and submission date (
+                          {new Date(selectedApp.submittedAt || selectedApp.createdAt).toLocaleDateString()}).
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <select
+                          value={pdfTemplateOverride}
+                          onChange={(e) => setPdfTemplateOverride(e.target.value)}
+                          className="min-h-[38px] px-2.5 py-1.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl font-semibold"
+                        >
+                          <option value="">Select Template...</option>
+                          {templates.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={generatingPdf || !pdfTemplateOverride}
+                          onClick={handleGeneratePdfFromTemplate}
+                          className="min-h-[38px] px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {generatingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
+                          <span>Generate Official PDF</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* 2. Digital Product / PIN / Serial / Token Delivery */}
+                {(selectedApp.fulfilmentMethodSnapshot === 'digital_product' ||
+                  selectedApp.fulfilmentMethodSnapshot === 'external_service' ||
+                  Boolean(selectedApp.fulfilmentPayload?.pin || selectedApp.fulfilmentPayload?.token)) && (
+                  <form
+                    onSubmit={handleDeliverDigitalProduct}
+                    className="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-3"
+                  >
+                    <div className="flex items-center gap-2">
+                      <KeyRound className="w-4 h-4 text-[#2563EB]" />
+                      <strong className="text-[#111827]">
+                        Digital Credential Delivery (PIN / Serial Number / Token / Access Link)
+                      </strong>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">PIN / Code</label>
+                        <input
+                          type="text"
+                          value={digitalPin}
+                          onChange={(e) => setDigitalPin(e.target.value)}
+                          placeholder="e.g. 9284-1102-8834"
+                          className="w-full px-3 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Serial Number</label>
+                        <input
+                          type="text"
+                          value={digitalSerial}
+                          onChange={(e) => setDigitalSerial(e.target.value)}
+                          placeholder="e.g. WEC-2026-88412"
+                          className="w-full px-3 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Token / License Key</label>
+                        <input
+                          type="text"
+                          value={digitalToken}
+                          onChange={(e) => setDigitalToken(e.target.value)}
+                          placeholder="Optional voucher/license token"
+                          className="w-full px-3 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Portal / Download URL</label>
+                        <input
+                          type="url"
+                          value={digitalAccessLink}
+                          onChange={(e) => setDigitalAccessLink(e.target.value)}
+                          placeholder="https://..."
+                          className="w-full px-3 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Customer Usage Instructions</label>
+                        <textarea
+                          rows={2}
+                          value={digitalInstructions}
+                          onChange={(e) => setDigitalInstructions(e.target.value)}
+                          placeholder="Clear instructions for using this PIN or accessing the service..."
+                          className="w-full p-2.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={deliveringDigital}
+                        className="min-h-[38px] px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        {deliveringDigital ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                        <span>Deliver Digital Credentials &amp; Complete</span>
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
 
               {/* Uploaded Supporting & Final Documents */}
               <div className="rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
-                    Uploaded & Processed Documents ({(selectedApp.documents || []).length})
+                    Uploaded &amp; Processed Documents ({(selectedApp.documents || []).length})
                   </h3>
 
                   <div>
@@ -722,7 +1037,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                       className="min-h-[38px] px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       {uploadingFinal ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                      <span>Attach Final Legally Processed File</span>
+                      <span>Attach Final Processed File</span>
                     </button>
                   </div>
                 </div>
@@ -742,7 +1057,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                       >
                         <div className="min-w-0">
                           <span className="font-bold text-[#111827] block truncate">
-                            {doc.isFinalProcessed && '[FINAL PROCESSED] '}
+                            {doc.isFinalProcessed && '[FINAL OUTPUT] '}
                             {doc.originalFileName}
                           </span>
                           <span className="text-slate-500">
@@ -779,7 +1094,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                 className="rounded-2xl bg-[#EFF6FF]/50 border border-[#E5E7EB] p-4 sm:p-5 space-y-4 text-xs"
               >
                 <h3 className="font-bold uppercase tracking-wider text-[#2563EB]">
-                  Review Decision, Status & Admin Notes
+                  Review Decision, Status &amp; Admin Notes
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -806,23 +1121,23 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                       type="text"
                       value={adminNotes}
                       onChange={(e) => setAdminNotes(e.target.value)}
-                      placeholder="Court filing batch, registry desk, verification notes..."
+                      placeholder="Filing batch, verification notes..."
                       className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl focus:border-[#2563EB] focus:outline-hidden"
                     />
                   </div>
                 </div>
 
-                {nextStatus === 'Correction Required' && (
+                {(nextStatus === 'Correction Required' || nextStatus === 'Awaiting Additional Information') && (
                   <div>
                     <label className="block font-semibold text-rose-700 mb-1">
-                      Correction Instructions for Customer
+                      Instructions / Missing Information Request for Customer
                     </label>
                     <textarea
                       rows={2}
                       required
                       value={correctionNote}
                       onChange={(e) => setCorrectionNote(e.target.value)}
-                      placeholder="Explain clearly what customer must fix or re-upload..."
+                      placeholder="Explain clearly what the customer needs to update or re-upload..."
                       className="w-full p-3 bg-white border border-rose-200 rounded-xl focus:border-rose-400 focus:outline-hidden"
                     />
                   </div>
@@ -842,7 +1157,16 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                   </div>
                 )}
 
-                <div className="flex justify-end">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <label className="inline-flex items-center gap-2 font-semibold text-[#111827] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={notifyCustomer}
+                      onChange={(e) => setNotifyCustomer(e.target.checked)}
+                      className="accent-[#2563EB]"
+                    />
+                    <span>Send customer notification alert</span>
+                  </label>
                   <button
                     type="submit"
                     disabled={savingApp}
@@ -929,7 +1253,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
         </div>
       )}
 
-      {/* ================= TAB 2: 37 AFFIDAVIT CATALOGUE & DYNAMIC FIELD EDITOR ================= */}
+      {/* ================= TAB 2: UNIVERSAL DYNAMIC SERVICE & FORM BUILDER ================= */}
       {subTab === 'catalogue' && (
         <div className="space-y-5">
           {editingService ? (
@@ -946,39 +1270,60 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                   }}
                   className="font-bold text-[#2563EB] hover:underline cursor-pointer"
                 >
-                  ← Back to Affidavit Catalogue
+                  ← Back to Universal Service Builder
                 </button>
                 <span className="font-mono-nums font-bold text-slate-500">
                   {isCreatingService
-                    ? `New Type #${editingService.numberOrder}`
+                    ? `New Service #${editingService.numberOrder}`
                     : `#${editingService.numberOrder} · ${editingService.slug}`}
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
-                  <label className="block font-semibold text-[#111827] mb-1">Affidavit Title</label>
+                  <label className="block font-semibold text-[#111827] mb-1">Service Title *</label>
                   <input
                     type="text"
                     required
                     value={editingService.title}
                     onChange={(e) => setEditingService({ ...editingService, title: e.target.value })}
+                    placeholder="e.g. Statutory Declaration of Age, WAEC Result Checker PIN..."
                     className="w-full min-h-[42px] px-3 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl text-sm font-semibold focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-[#111827] mb-1">Category Group</label>
+                  <label className="block font-semibold text-[#111827] mb-1">Document Category *</label>
+                  <select
+                    value={editingService.categoryId || 'cat-affidavits-attestations'}
+                    onChange={(e) => setEditingService({ ...editingService, categoryId: e.target.value })}
+                    className="w-full min-h-[42px] px-3 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl font-semibold focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                  >
+                    {categories.length === 0 ? (
+                      <option value="cat-affidavits-attestations">Affidavits &amp; Attestations</option>
+                    ) : (
+                      categories.map((cat) => (
+                        <option key={cat.id} value={cat.id}>
+                          {cat.title}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#111827] mb-1">Sub-Group / Filter Tag</label>
                   <input
                     type="text"
                     required
                     value={editingService.categoryGroup}
                     onChange={(e) => setEditingService({ ...editingService, categoryGroup: e.target.value })}
+                    placeholder="e.g. Identity & Vital Records, Exam PINs & Tokens"
                     className="w-full min-h-[42px] px-3 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:col-span-2 items-end">
                   <div>
                     <label className="block font-semibold text-[#111827] mb-1">Fee (NGN)</label>
                     <input
@@ -987,6 +1332,18 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                       value={editingService.feeNgn}
                       onChange={(e) =>
                         setEditingService({ ...editingService, feeNgn: Number(e.target.value || 0) })
+                      }
+                      className="w-full min-h-[42px] px-3 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl font-mono-nums focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1">Est. Mins</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={editingService.estimatedMinutes ?? 15}
+                      onChange={(e) =>
+                        setEditingService({ ...editingService, estimatedMinutes: Number(e.target.value || 15) })
                       }
                       className="w-full min-h-[42px] px-3 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl font-mono-nums focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
                     />
@@ -1017,6 +1374,89 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                   </div>
                 </div>
 
+                {/* Fulfilment Method & Template Configuration */}
+                <div className="sm:col-span-2 p-4 rounded-2xl bg-sky-50/70 border border-sky-200 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-bold text-[#111827] mb-1">Fulfilment / Processing Method *</label>
+                      <select
+                        value={editingService.fulfilmentMethod || 'admin_processing'}
+                        onChange={(e) =>
+                          setEditingService({
+                            ...editingService,
+                            fulfilmentMethod: e.target.value as FulfilmentMethod
+                          })
+                        }
+                        className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-semibold focus:border-[#2563EB] focus:outline-hidden"
+                      >
+                        {FULFILMENT_METHOD_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-[11px] text-slate-600 mt-1">
+                        {FULFILMENT_METHOD_OPTIONS.find((o) => o.value === (editingService.fulfilmentMethod || 'admin_processing'))?.shortDesc}
+                      </p>
+                    </div>
+
+                    {(editingService.fulfilmentMethod || 'admin_processing') === 'automatic_pdf' && (
+                      <div>
+                        <label className="block font-bold text-[#111827] mb-1">
+                          Assigned Document Template *
+                        </label>
+                        <select
+                          value={editingService.templateId || ''}
+                          onChange={(e) =>
+                            setEditingService({ ...editingService, templateId: e.target.value || null })
+                          }
+                          className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-semibold focus:border-[#2563EB] focus:outline-hidden"
+                        >
+                          <option value="">-- Select a Document Template --</option>
+                          {templates.map((tpl) => (
+                            <option key={tpl.id} value={tpl.id}>
+                              {tpl.name} {!tpl.isActive ? '(Inactive)' : ''}
+                            </option>
+                          ))}
+                        </select>
+                        {!editingService.templateId && (
+                          <p className="text-[11px] text-amber-700 font-semibold mt-1">
+                            Service remains hidden from customers until an active template is assigned. Create templates under Document Templates tab.
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {editingService.fulfilmentMethod === 'external_service' && (
+                      <div>
+                        <label className="block font-bold text-[#111827] mb-1">External Portal URL (Optional)</label>
+                        <input
+                          type="url"
+                          value={editingService.externalUrl || ''}
+                          onChange={(e) => setEditingService({ ...editingService, externalUrl: e.target.value })}
+                          placeholder="https://..."
+                          className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {editingService.fulfilmentMethod === 'external_service' && (
+                    <div>
+                      <label className="block font-bold text-[#111827] mb-1">External Processing Instructions</label>
+                      <textarea
+                        rows={2}
+                        value={editingService.externalInstructions || ''}
+                        onChange={(e) =>
+                          setEditingService({ ...editingService, externalInstructions: e.target.value })
+                        }
+                        placeholder="Provide clear external submission steps or collection guidance for customers..."
+                        className="w-full p-2.5 bg-white border border-[#E5E7EB] rounded-xl"
+                      />
+                    </div>
+                  )}
+                </div>
+
                 <div className="sm:col-span-2">
                   <label className="block font-semibold text-[#111827] mb-1">Description</label>
                   <textarea
@@ -1041,7 +1481,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
               {/* Applicable Customer Profile Fields Toggle */}
               <div className="p-4 rounded-2xl bg-[#EFF6FF]/40 border border-[#E5E7EB] space-y-2.5">
                 <h4 className="font-bold text-[#111827] uppercase tracking-wider">
-                  Applicable Reusable Customer Fields (Only selected fields show to applicant)
+                  Reusable Customer Profile Fields (Only selected fields show to applicant &amp; auto-fill from profile)
                 </h4>
                 <div className="flex flex-wrap gap-2">
                   {ALL_CUSTOMER_FIELD_KEYS.map((item) => {
@@ -1073,11 +1513,94 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                 </div>
               </div>
 
-              {/* Dynamic Specific Fields Editor */}
+              {/* Supporting Document Upload Slots Editor */}
+              <div className="p-4 rounded-2xl bg-slate-50 border border-[#E5E7EB] space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-bold text-[#111827] uppercase tracking-wider">
+                    Supporting Document Upload Slots ({(editingService.requiredDocumentTypes || []).length})
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingService({
+                        ...editingService,
+                        requiredDocumentTypes: [
+                          ...(editingService.requiredDocumentTypes || []),
+                          {
+                            categoryKey: `supporting_doc_${(editingService.requiredDocumentTypes || []).length + 1}`,
+                            label: 'Supporting Evidence / ID Copy',
+                            required: false
+                          }
+                        ]
+                      })
+                    }
+                    className="px-3 py-1.5 rounded-xl bg-white border border-[#E5E7EB] text-[#2563EB] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Upload Slot</span>
+                  </button>
+                </div>
+                {(editingService.requiredDocumentTypes || []).map((docSlot, dIdx) => (
+                  <div key={dIdx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2.5 rounded-xl border border-[#E5E7EB]">
+                    <input
+                      type="text"
+                      value={docSlot.label}
+                      onChange={(e) => {
+                        const copy = [...(editingService.requiredDocumentTypes || [])];
+                        copy[dIdx] = { ...docSlot, label: e.target.value };
+                        setEditingService({ ...editingService, requiredDocumentTypes: copy });
+                      }}
+                      placeholder="Slot label (e.g. Birth Certificate Scan)"
+                      className="sm:col-span-6 px-2.5 py-1.5 border border-[#E5E7EB] rounded-lg"
+                    />
+                    <input
+                      type="text"
+                      value={docSlot.categoryKey}
+                      onChange={(e) => {
+                        const copy = [...(editingService.requiredDocumentTypes || [])];
+                        copy[dIdx] = {
+                          ...docSlot,
+                          categoryKey: e.target.value.toLowerCase().replace(/[^a-z0-9_]+/g, '_')
+                        };
+                        setEditingService({ ...editingService, requiredDocumentTypes: copy });
+                      }}
+                      placeholder="slot_key"
+                      className="sm:col-span-3 px-2.5 py-1.5 border border-[#E5E7EB] rounded-lg font-mono"
+                    />
+                    <label className="sm:col-span-2 inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(docSlot.required)}
+                        onChange={(e) => {
+                          const copy = [...(editingService.requiredDocumentTypes || [])];
+                          copy[dIdx] = { ...docSlot, required: e.target.checked };
+                          setEditingService({ ...editingService, requiredDocumentTypes: copy });
+                        }}
+                        className="accent-[#2563EB]"
+                      />
+                      <span>Required</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingService({
+                          ...editingService,
+                          requiredDocumentTypes: (editingService.requiredDocumentTypes || []).filter((_, i) => i !== dIdx)
+                        })
+                      }
+                      className="sm:col-span-1 flex justify-end text-rose-600 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Dynamic Service-Specific Question Builder (13 Types, Ordering, Duplication, Validation Rules) */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="font-bold text-[#111827] uppercase tracking-wider">
-                    Dynamic Affidavit-Specific Questions ({editingFields.length})
+                    Dynamic Service Questions ({editingFields.length})
                   </h4>
                   <button
                     type="button"
@@ -1087,12 +1610,13 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                         {
                           id: `${editingService.id}-fld-${Date.now()}`,
                           affidavitServiceId: editingService.id,
-                          fieldKey: `custom_field_${prev.length + 1}`,
+                          fieldKey: `question_${prev.length + 1}`,
                           label: 'New Custom Question',
                           fieldType: 'text',
                           placeholder: '',
                           helpText: '',
                           options: [],
+                          validationRules: {},
                           isRequired: true,
                           sortOrder: prev.length + 1
                         }
@@ -1106,103 +1630,299 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                 </div>
 
                 <div className="space-y-3">
-                  {editingFields.map((fld, idx) => (
-                    <div key={fld.id} className="p-3.5 rounded-2xl border border-[#E5E7EB] bg-slate-50/70 space-y-2.5">
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-                        <div className="sm:col-span-5">
-                          <label className="text-[11px] text-slate-500 block">Label</label>
-                          <input
-                            type="text"
-                            value={fld.label}
-                            onChange={(e) => {
-                              const copy = [...editingFields];
-                              copy[idx] = { ...fld, label: e.target.value };
-                              setEditingFields(copy);
-                            }}
-                            className="w-full px-2.5 py-1.5 bg-white border border-[#E5E7EB] rounded-lg"
-                          />
-                        </div>
-                        <div className="sm:col-span-3">
-                          <label className="text-[11px] text-slate-500 block">Field Key</label>
-                          <input
-                            type="text"
-                            value={fld.fieldKey}
-                            onChange={(e) => {
-                              const copy = [...editingFields];
-                              copy[idx] = { ...fld, fieldKey: e.target.value };
-                              setEditingFields(copy);
-                            }}
-                            className="w-full px-2.5 py-1.5 bg-white border border-[#E5E7EB] rounded-lg font-mono"
-                          />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="text-[11px] text-slate-500 block">Input Type</label>
-                          <select
-                            value={fld.fieldType}
-                            onChange={(e) => {
-                              const copy = [...editingFields];
-                              copy[idx] = { ...fld, fieldType: e.target.value as AffidavitFieldConfig['fieldType'] };
-                              setEditingFields(copy);
-                            }}
-                            className="w-full px-2.5 py-1.5 bg-white border border-[#E5E7EB] rounded-lg"
-                          >
-                            <option value="text">Text</option>
-                            <option value="textarea">Textarea</option>
-                            <option value="date">Date</option>
-                            <option value="select">Select</option>
-                            <option value="tel">Phone</option>
-                            <option value="number">Number</option>
-                          </select>
-                        </div>
-                        <div className="sm:col-span-2 flex items-center justify-between pt-4">
-                          <label className="inline-flex items-center gap-1 cursor-pointer">
+                  {editingFields.map((fld, idx) => {
+                    const needsOptions = ['select', 'radio', 'checkbox_group'].includes(fld.fieldType);
+                    const isTextOrTel = ['text', 'textarea', 'tel'].includes(fld.fieldType);
+                    const isNumber = fld.fieldType === 'number';
+                    return (
+                      <div key={fld.id} className="p-4 rounded-2xl border border-[#E5E7EB] bg-slate-50/70 space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                          <div className="sm:col-span-4">
+                            <label className="text-[11px] text-slate-500 block">Question Label *</label>
                             <input
-                              type="checkbox"
-                              checked={fld.isRequired}
+                              type="text"
+                              value={fld.label}
                               onChange={(e) => {
                                 const copy = [...editingFields];
-                                copy[idx] = { ...fld, isRequired: e.target.checked };
+                                copy[idx] = { ...fld, label: e.target.value };
                                 setEditingFields(copy);
                               }}
+                              className="w-full px-2.5 py-1.5 bg-white border border-[#E5E7EB] rounded-lg font-semibold"
                             />
-                            <span>Req</span>
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => setEditingFields(editingFields.filter((_, i) => i !== idx))}
-                            className="text-rose-600 hover:text-rose-700 cursor-pointer"
-                            aria-label="Remove question"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          </div>
+                          <div className="sm:col-span-3">
+                            <label className="text-[11px] text-slate-500 block">Template Variable / Key</label>
+                            <input
+                              type="text"
+                              value={fld.fieldKey}
+                              onChange={(e) => {
+                                const copy = [...editingFields];
+                                copy[idx] = {
+                                  ...fld,
+                                  fieldKey: e.target.value.toLowerCase().replace(/[^a-z0-9_]+/g, '_')
+                                };
+                                setEditingFields(copy);
+                              }}
+                              className="w-full px-2.5 py-1.5 bg-white border border-[#E5E7EB] rounded-lg font-mono"
+                            />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <label className="text-[11px] text-slate-500 block">Question Input Type</label>
+                            <select
+                              value={fld.fieldType}
+                              onChange={(e) => {
+                                const copy = [...editingFields];
+                                copy[idx] = { ...fld, fieldType: e.target.value as AffidavitFieldConfig['fieldType'] };
+                                setEditingFields(copy);
+                              }}
+                              className="w-full px-2.5 py-1.5 bg-white border border-[#E5E7EB] rounded-lg font-semibold"
+                            >
+                              {DYNAMIC_FIELD_TYPE_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="sm:col-span-2 flex items-center justify-between pt-4 gap-1">
+                            <label className="inline-flex items-center gap-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={fld.isRequired}
+                                onChange={(e) => {
+                                  const copy = [...editingFields];
+                                  copy[idx] = { ...fld, isRequired: e.target.checked };
+                                  setEditingFields(copy);
+                                }}
+                                className="accent-[#2563EB]"
+                              />
+                              <span>Req</span>
+                            </label>
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => {
+                                const copy = [...editingFields];
+                                [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                                setEditingFields(copy);
+                              }}
+                              className="p-1 rounded bg-white border border-[#E5E7EB] disabled:opacity-40 cursor-pointer"
+                              title="Move Up"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === editingFields.length - 1}
+                              onClick={() => {
+                                const copy = [...editingFields];
+                                [copy[idx + 1], copy[idx]] = [copy[idx], copy[idx + 1]];
+                                setEditingFields(copy);
+                              }}
+                              className="p-1 rounded bg-white border border-[#E5E7EB] disabled:opacity-40 cursor-pointer"
+                              title="Move Down"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const cloned: AffidavitFieldConfig = {
+                                  ...fld,
+                                  id: `${editingService.id}-fld-${Date.now()}`,
+                                  fieldKey: `${fld.fieldKey}_copy`,
+                                  label: `${fld.label} (Copy)`,
+                                  sortOrder: editingFields.length + 1
+                                };
+                                const copy = [...editingFields];
+                                copy.splice(idx + 1, 0, cloned);
+                                setEditingFields(copy);
+                              }}
+                              className="p-1 rounded bg-white border border-[#E5E7EB] text-slate-600 cursor-pointer"
+                              title="Duplicate Question"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingFields(editingFields.filter((_, i) => i !== idx))}
+                              className="p-1 rounded bg-white border border-rose-200 text-rose-600 hover:text-rose-700 cursor-pointer"
+                              aria-label="Remove question"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
-                      </div>
 
-                      {fld.fieldType === 'select' && (
-                        <div>
-                          <label className="text-[11px] text-slate-500 block">
-                            Dropdown Options (comma separated)
-                          </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           <input
                             type="text"
-                            value={(fld.options || []).join(', ')}
+                            value={fld.placeholder || ''}
                             onChange={(e) => {
                               const copy = [...editingFields];
-                              copy[idx] = {
-                                ...fld,
-                                options: e.target.value
-                                  .split(',')
-                                  .map((o) => o.trim())
-                                  .filter(Boolean)
-                              };
+                              copy[idx] = { ...fld, placeholder: e.target.value };
                               setEditingFields(copy);
                             }}
+                            placeholder="Placeholder hint (optional)"
+                            className="w-full px-2.5 py-1.5 bg-white border border-[#E5E7EB] rounded-lg"
+                          />
+                          <input
+                            type="text"
+                            value={fld.helpText || ''}
+                            onChange={(e) => {
+                              const copy = [...editingFields];
+                              copy[idx] = { ...fld, helpText: e.target.value };
+                              setEditingFields(copy);
+                            }}
+                            placeholder="Help text shown below question (optional)"
                             className="w-full px-2.5 py-1.5 bg-white border border-[#E5E7EB] rounded-lg"
                           />
                         </div>
-                      )}
-                    </div>
-                  ))}
+
+                        {needsOptions && (
+                          <div>
+                            <label className="text-[11px] text-slate-500 block">
+                              Choices / Options (comma separated)
+                            </label>
+                            <input
+                              type="text"
+                              value={(fld.options || []).join(', ')}
+                              onChange={(e) => {
+                                const copy = [...editingFields];
+                                copy[idx] = {
+                                  ...fld,
+                                  options: e.target.value
+                                    .split(',')
+                                    .map((o) => o.trim())
+                                    .filter(Boolean)
+                                };
+                                setEditingFields(copy);
+                              }}
+                              placeholder="Option 1, Option 2, Option 3"
+                              className="w-full px-2.5 py-1.5 bg-white border border-[#E5E7EB] rounded-lg"
+                            />
+                          </div>
+                        )}
+
+                        {(isTextOrTel || isNumber) && (
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                            {isTextOrTel && (
+                              <>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={fld.validationRules?.minLength ?? ''}
+                                  onChange={(e) => {
+                                    const copy = [...editingFields];
+                                    copy[idx] = {
+                                      ...fld,
+                                      validationRules: {
+                                        ...fld.validationRules,
+                                        minLength: e.target.value ? Number(e.target.value) : undefined
+                                      }
+                                    };
+                                    setEditingFields(copy);
+                                  }}
+                                  placeholder="Min chars"
+                                  className="px-2 py-1 bg-white border border-[#E5E7EB] rounded-lg text-[11px]"
+                                />
+                                <input
+                                  type="number"
+                                  min={1}
+                                  value={fld.validationRules?.maxLength ?? ''}
+                                  onChange={(e) => {
+                                    const copy = [...editingFields];
+                                    copy[idx] = {
+                                      ...fld,
+                                      validationRules: {
+                                        ...fld.validationRules,
+                                        maxLength: e.target.value ? Number(e.target.value) : undefined
+                                      }
+                                    };
+                                    setEditingFields(copy);
+                                  }}
+                                  placeholder="Max chars"
+                                  className="px-2 py-1 bg-white border border-[#E5E7EB] rounded-lg text-[11px]"
+                                />
+                                <input
+                                  type="text"
+                                  value={fld.validationRules?.pattern ?? ''}
+                                  onChange={(e) => {
+                                    const copy = [...editingFields];
+                                    copy[idx] = {
+                                      ...fld,
+                                      validationRules: {
+                                        ...fld.validationRules,
+                                        pattern: e.target.value || undefined
+                                      }
+                                    };
+                                    setEditingFields(copy);
+                                  }}
+                                  placeholder="Regex (optional)"
+                                  className="px-2 py-1 bg-white border border-[#E5E7EB] rounded-lg text-[11px] font-mono"
+                                />
+                                <input
+                                  type="text"
+                                  value={fld.validationRules?.patternMessage ?? ''}
+                                  onChange={(e) => {
+                                    const copy = [...editingFields];
+                                    copy[idx] = {
+                                      ...fld,
+                                      validationRules: {
+                                        ...fld.validationRules,
+                                        patternMessage: e.target.value || undefined
+                                      }
+                                    };
+                                    setEditingFields(copy);
+                                  }}
+                                  placeholder="Regex error message"
+                                  className="px-2 py-1 bg-white border border-[#E5E7EB] rounded-lg text-[11px]"
+                                />
+                              </>
+                            )}
+                            {isNumber && (
+                              <>
+                                <input
+                                  type="number"
+                                  value={fld.validationRules?.min ?? ''}
+                                  onChange={(e) => {
+                                    const copy = [...editingFields];
+                                    copy[idx] = {
+                                      ...fld,
+                                      validationRules: {
+                                        ...fld.validationRules,
+                                        min: e.target.value !== '' ? Number(e.target.value) : undefined
+                                      }
+                                    };
+                                    setEditingFields(copy);
+                                  }}
+                                  placeholder="Min value"
+                                  className="px-2 py-1 bg-white border border-[#E5E7EB] rounded-lg text-[11px]"
+                                />
+                                <input
+                                  type="number"
+                                  value={fld.validationRules?.max ?? ''}
+                                  onChange={(e) => {
+                                    const copy = [...editingFields];
+                                    copy[idx] = {
+                                      ...fld,
+                                      validationRules: {
+                                        ...fld.validationRules,
+                                        max: e.target.value !== '' ? Number(e.target.value) : undefined
+                                      }
+                                    };
+                                    setEditingFields(copy);
+                                  }}
+                                  placeholder="Max value"
+                                  className="px-2 py-1 bg-white border border-[#E5E7EB] rounded-lg text-[11px]"
+                                />
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1223,7 +1943,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                   className="min-h-[42px] px-6 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {savingService ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  <span>{isCreatingService ? 'Create Affidavit Type' : 'Save Affidavit Configuration'}</span>
+                  <span>{isCreatingService ? 'Create Service' : 'Save Service Configuration'}</span>
                 </button>
               </div>
             </form>
@@ -1235,9 +1955,9 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                 className="bg-[#EFF6FF]/70 rounded-2xl border border-sky-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
               >
                 <div>
-                  <strong className="text-[#111827] block">Bulk Affidavit Fee &amp; Payment Gate</strong>
+                  <strong className="text-[#111827] block">Bulk Service Fee &amp; Payment Gate</strong>
                   <span className="text-slate-600">
-                    Update all {services.length || 37} affidavit types in one click, or edit individual fees below.
+                    Update all {services.length} configured services in one click, or edit individual fees below.
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
@@ -1266,25 +1986,39 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                     className="min-h-[38px] px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     {savingBulkPricing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>Apply to All {services.length || 37}</span>
+                    <span>Apply to All ({services.length})</span>
                   </button>
                 </div>
               </form>
 
-              <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="search"
-                    value={catalogueSearch}
-                    onChange={(e) => setCatalogueSearch(e.target.value)}
-                    placeholder={`Filter ${services.length} affidavit types by title, number (#15, #21), or category...`}
-                    className="w-full min-h-[42px] pl-9 pr-3 py-2 text-xs bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
-                  />
+              <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex flex-1 flex-col sm:flex-row gap-2">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="search"
+                      value={catalogueSearch}
+                      onChange={(e) => setCatalogueSearch(e.target.value)}
+                      placeholder="Filter services by title, number, or sub-group..."
+                      className="w-full min-h-[42px] pl-9 pr-3 py-2 text-xs bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                    />
+                  </div>
+                  <select
+                    value={catalogueCategoryFilter}
+                    onChange={(e) => setCatalogueCategoryFilter(e.target.value)}
+                    className="min-h-[42px] px-3 py-2 text-xs bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:border-[#2563EB] focus:outline-hidden"
+                  >
+                    <option value="">All Document Categories</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.title}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
                   <span className="text-xs font-mono-nums font-semibold text-slate-500">
-                    Showing {filteredCatalogue.length} of {services.length} Affidavit Types
+                    Showing {filteredCatalogue.length} of {services.length} Services
                   </span>
                   <button
                     type="button"
@@ -1292,55 +2026,70 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                     className="min-h-[40px] px-4 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>Add Affidavit Type</span>
+                    <span>Add New Service</span>
                   </button>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {filteredCatalogue.map((svc) => (
-                  <div
-                    key={svc.id}
-                    className="bg-white rounded-2xl border border-[#E5E7EB] p-4 flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono-nums text-xs font-bold text-[#2563EB]">
-                          #{svc.numberOrder}
-                        </span>
-                        <h3 className="text-xs sm:text-sm font-bold text-[#111827] truncate">{svc.title}</h3>
+                {filteredCatalogue.map((svc) => {
+                  const catTitle =
+                    categories.find((c) => c.id === (svc.categoryId || 'cat-affidavits-attestations'))?.title ||
+                    svc.categoryGroup;
+                  return (
+                    <div
+                      key={svc.id}
+                      className="bg-white rounded-2xl border border-[#E5E7EB] p-4 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono-nums text-xs font-bold text-[#2563EB]">
+                            #{svc.numberOrder}
+                          </span>
+                          <h3 className="text-xs sm:text-sm font-bold text-[#111827] truncate">{svc.title}</h3>
+                          {svc.isReady === false && (
+                            <span
+                              title={svc.readinessReason || 'Setup incomplete'}
+                              className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                            >
+                              Incomplete
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {catTitle} · {svc.fulfilmentMethod || 'admin_processing'} · {(svc.fields || []).length} Qs ·{' '}
+                          <span className="font-mono-nums font-semibold text-[#2563EB]">
+                            {svc.paymentRequired && svc.feeNgn > 0
+                              ? `₦${Number(svc.feeNgn).toLocaleString()}`
+                              : 'Free'}
+                          </span>
+                        </p>
+                        {svc.isReady === false && svc.readinessReason && (
+                          <p className="text-[10px] text-amber-700 font-medium">{svc.readinessReason}</p>
+                        )}
                       </div>
-                      <p className="text-[11px] text-slate-500">
-                        {svc.categoryGroup} · {(svc.fields || []).length} fields ·{' '}
-                        <span className="font-mono-nums font-semibold text-[#2563EB]">
-                          {svc.paymentRequired && svc.feeNgn > 0
-                            ? `₦${Number(svc.feeNgn).toLocaleString()} (Paid Gate)`
-                            : 'Free'}
-                        </span>{' '}
-                        · {svc.isActive ? 'Active' : 'Hidden'}
-                      </p>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openServiceEditor(svc)}
+                          className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#EFF6FF] hover:bg-blue-100 text-[#2563EB] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteServiceTarget(svc)}
+                          className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                          title={`Delete ${svc.title}`}
+                          aria-label={`Delete ${svc.title}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openServiceEditor(svc)}
-                        className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#EFF6FF] hover:bg-blue-100 text-[#2563EB] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>Edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteServiceTarget(svc)}
-                        className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                        title={`Delete ${svc.title}`}
-                        aria-label={`Delete ${svc.title}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

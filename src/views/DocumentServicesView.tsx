@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { DocumentServiceIcon } from '../components/DocumentServiceIcon.tsx';
+import type { AffidavitServiceRecord } from '../types/affidavit.ts';
 import { ArrowLeft, ChevronRight, FileText } from 'lucide-react';
 
 export const DocumentServicesView: React.FC = () => {
@@ -13,7 +14,7 @@ export const DocumentServicesView: React.FC = () => {
     refreshDocumentCatalog
   } = useApp();
 
-  const [affidavitCount, setAffidavitCount] = useState<number>(37);
+  const [dynamicServices, setDynamicServices] = useState<AffidavitServiceRecord[]>([]);
 
   useEffect(() => {
     refreshDocumentCatalog();
@@ -21,7 +22,7 @@ export const DocumentServicesView: React.FC = () => {
       .then((res) => res.json())
       .then((json) => {
         if (json.success && Array.isArray(json.services)) {
-          setAffidavitCount(json.services.length);
+          setDynamicServices(json.services);
         }
       })
       .catch(() => {});
@@ -58,11 +59,11 @@ export const DocumentServicesView: React.FC = () => {
             DOCUMENT SERVICES
           </h1>
           <p className="text-sm sm:text-base text-slate-600 max-w-2xl leading-relaxed">
-            Explore and access the documents you need, all in one place.
+            Explore and access the documents and official digital services you need, all in one place.
           </p>
         </div>
 
-        {/* Document Categories Grid (Merged Affidavit Services + Attestations inside Affidavits & Attestations) */}
+        {/* Unified Document & Service Categories Grid */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-500 uppercase tracking-wider">
@@ -75,15 +76,23 @@ export const DocumentServicesView: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
             {documentCategories.map((cat) => {
+              const catDynamic = dynamicServices.filter(
+                (s) => (s.categoryId || 'cat-affidavits-attestations') === cat.id
+              );
+              const dynamicSlugs = new Set(catDynamic.map((d) => d.slug.toLowerCase()));
               const catDocs = documentServices.filter(
                 (s) => (s.categoryId || 'cat-affidavits-attestations') === cat.id
               );
               const baseAvailable = catDocs.filter(
-                (s) => (s.availabilityStatus || 'available') === 'available' && s.isActive
+                (s) =>
+                  (s.availabilityStatus || 'available') === 'available' &&
+                  s.isActive &&
+                  !dynamicSlugs.has(s.slug.toLowerCase())
               ).length;
-              const isAffidavitCat = cat.id === 'cat-affidavits-attestations' || cat.slug === 'affidavits-attestations';
-              const totalAvailable = isAffidavitCat ? baseAvailable + affidavitCount : baseAvailable;
-              const comingSoonCount = catDocs.filter((s) => s.availabilityStatus === 'coming_soon').length;
+              const totalAvailable = baseAvailable + catDynamic.length;
+              const comingSoonCount = catDocs.filter(
+                (s) => s.availabilityStatus === 'coming_soon' && !dynamicSlugs.has(s.slug.toLowerCase())
+              ).length;
 
               return (
                 <button
@@ -101,16 +110,14 @@ export const DocumentServicesView: React.FC = () => {
                         <h3 className="text-base sm:text-lg font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8] transition-colors">
                           {cat.title}
                         </h3>
-                        {isAffidavitCat && (
+                        {totalAvailable > 0 && (
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 bg-white border border-emerald-300 px-2 py-0.5 rounded-md">
                             {totalAvailable} Available
                           </span>
                         )}
                       </div>
                       <p className="text-xs sm:text-sm font-semibold text-[#1E293B] leading-relaxed">
-                        {isAffidavitCat
-                          ? `${cat.description} Includes Parent/Guardian Attestation and all ${affidavitCount} official affidavit types.`
-                          : cat.description}
+                        {cat.description}
                       </p>
                     </div>
                   </div>

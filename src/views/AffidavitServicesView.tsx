@@ -9,6 +9,7 @@ import type {
   CommonCustomerFieldKey,
   CustomerAffidavitProfile
 } from '../types/affidavit.ts';
+import type { DocumentCategoryRecord } from '../types/attestation.ts';
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,10 +17,9 @@ import {
   Check,
   CheckCircle2,
   CreditCard,
-  Download,
   Edit3,
+  ExternalLink,
   FileCheck2,
-  FileText,
   Info,
   Loader2,
   Lock,
@@ -118,8 +118,10 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
 
   // Catalog state
   const [services, setServices] = useState<AffidavitServiceRecord[]>([]);
+  const [categories, setCategories] = useState<DocumentCategoryRecord[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [docCategoryFilter, setDocCategoryFilter] = useState('All');
   const [categoryFilter, setCategoryFilter] = useState('All');
 
   // Gateway & payment gate state
@@ -162,12 +164,15 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
       if (json.success && Array.isArray(json.services)) {
         setServices(json.services);
       }
+      if (Array.isArray(json.categories)) {
+        setCategories(json.categories);
+      }
       if (json.gateway) {
         setGatewayConfigured(Boolean(json.gateway.configured));
         setPaystackPublicKey(json.gateway.publicKey || '');
       }
     } catch {
-      setErrorBanner('Could not load Affidavit Services catalogue. Please refresh.');
+      setErrorBanner('Could not load official services catalogue. Please refresh.');
     } finally {
       setLoadingCatalog(false);
     }
@@ -239,13 +244,19 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
   }, [loadingCatalog, services, selectedAffidavitIdOrSlug, editingAffidavitAppId, studentUser?.id]);
 
   const categoryGroups = useMemo(() => {
-    const groups = Array.from(new Set(services.map((s) => s.categoryGroup))).filter(Boolean);
+    const base =
+      docCategoryFilter === 'All'
+        ? services
+        : services.filter((s) => (s.categoryId || 'cat-affidavits-attestations') === docCategoryFilter);
+    const groups = Array.from(new Set(base.map((s) => s.categoryGroup))).filter(Boolean);
     return ['All', ...groups];
-  }, [services]);
+  }, [services, docCategoryFilter]);
 
   const filteredServices = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return services.filter((svc) => {
+      const matchDocCat =
+        docCategoryFilter === 'All' || (svc.categoryId || 'cat-affidavits-attestations') === docCategoryFilter;
       const matchGroup = categoryFilter === 'All' || svc.categoryGroup === categoryFilter;
       const matchQuery =
         !q ||
@@ -253,9 +264,9 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
         svc.description.toLowerCase().includes(q) ||
         svc.categoryGroup.toLowerCase().includes(q) ||
         String(svc.numberOrder) === q;
-      return matchGroup && matchQuery;
+      return matchDocCat && matchGroup && matchQuery;
     });
-  }, [services, searchTerm, categoryFilter]);
+  }, [services, searchTerm, categoryFilter, docCategoryFilter]);
 
   const checkAvailablePayment = async (svc: AffidavitServiceRecord) => {
     const svcRequiresPay = Boolean(svc.paymentRequired) && Number(svc.feeNgn || 0) > 0;
@@ -435,7 +446,11 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
       (selectedService.requiresSignature || selectedService.requiredCustomerFields.includes('signature'))
   );
 
-  const handleUploadFile = async (file: File, documentCategory: string, assignToProfile?: 'passportPhoto' | 'signature') => {
+  const handleUploadFile = async (
+    file: File,
+    documentCategory: string,
+    assignTo?: 'passportPhoto' | 'signature' | { answerFieldKey: string }
+  ) => {
     setErrorBanner(null);
     const allowedTypes = ['image/jpeg', 'image/png', 'application/pdf'];
     if (!allowedTypes.includes(file.type)) {
@@ -470,7 +485,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
       const uploaded: AffidavitDocumentRecord = json.document;
       setUploadedDocs((prev) => [uploaded, ...prev]);
 
-      if (assignToProfile === 'passportPhoto') {
+      if (assignTo === 'passportPhoto') {
         const nextProfile = { ...customerInfo, passportPhotoDocId: uploaded.id };
         setCustomerInfo(nextProfile);
         await authFetch('/api/affidavits/customer-profile', {
@@ -478,7 +493,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ passportPhotoDocId: uploaded.id })
         });
-      } else if (assignToProfile === 'signature') {
+      } else if (assignTo === 'signature') {
         const nextProfile = { ...customerInfo, signatureDocId: uploaded.id };
         setCustomerInfo(nextProfile);
         await authFetch('/api/affidavits/customer-profile', {
@@ -486,6 +501,11 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ signatureDocId: uploaded.id })
         });
+      } else if (assignTo && typeof assignTo === 'object' && assignTo.answerFieldKey) {
+        setAnswersMap((prev) => ({
+          ...prev,
+          [assignTo.answerFieldKey]: uploaded.id
+        }));
       }
     } catch (err: any) {
       setErrorBanner(err?.message || 'Network error uploading document.');
@@ -562,9 +582,67 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
     setErrorBanner(null);
     const dynamicFields = selectedService?.fields || [];
     for (const fld of dynamicFields) {
-      if (fld.isRequired && !String(answersMap[fld.fieldKey] || '').trim()) {
-        setErrorBanner(`Please fill in "${fld.label}".`);
+      const rawVal = String(answersMap[fld.fieldKey] || '').trim();
+      if (fld.fieldType === 'checkbox_group') {
+        let arr: string[] = [];
+        try {
+          const parsed = JSON.parse(rawVal || '[]');
+          if (Array.isArray(parsed)) arr = parsed.map((v) => String(v).trim()).filter(Boolean);
+        } catch {
+          arr = rawVal ? rawVal.split(',').map((s) => s.trim()).filter(Boolean) : [];
+        }
+        if (fld.isRequired && arr.length === 0) {
+          setErrorBanner(`Please select at least one option for "${fld.label}".`);
+          return;
+        }
+        continue;
+      }
+
+      if (fld.isRequired && !rawVal) {
+        setErrorBanner(
+          fld.fieldType === 'file' || fld.fieldType === 'image' || fld.fieldType === 'document' || fld.fieldType === 'signature'
+            ? `Please upload the required file for "${fld.label}".`
+            : `Please fill in "${fld.label}".`
+        );
         return;
+      }
+
+      if (rawVal && fld.validationRules) {
+        const rules = fld.validationRules;
+        if (rules.minLength !== undefined && rawVal.length < rules.minLength) {
+          setErrorBanner(`"${fld.label}" must be at least ${rules.minLength} characters.`);
+          return;
+        }
+        if (rules.maxLength !== undefined && rawVal.length > rules.maxLength) {
+          setErrorBanner(`"${fld.label}" must not exceed ${rules.maxLength} characters.`);
+          return;
+        }
+        if (fld.fieldType === 'number') {
+          const num = Number(rawVal);
+          if (Number.isNaN(num)) {
+            setErrorBanner(`"${fld.label}" must be a valid number.`);
+            return;
+          }
+          if (rules.min !== undefined && num < rules.min) {
+            setErrorBanner(`"${fld.label}" must be at least ${rules.min}.`);
+            return;
+          }
+          if (rules.max !== undefined && num > rules.max) {
+            setErrorBanner(`"${fld.label}" must not exceed ${rules.max}.`);
+            return;
+          }
+        }
+        if (rules.pattern) {
+          try {
+            const re = new RegExp(rules.pattern);
+            if (!re.test(rawVal)) {
+              setErrorBanner(rules.patternMessage || `"${fld.label}" format is invalid.`);
+              return;
+            }
+          } catch {
+            // ignore invalid admin regex pattern
+          }
+        }
       }
     }
     setWizardStep(3);
@@ -620,10 +698,27 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
       setEditingAffidavitAppId(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
-      setErrorBanner('Network error submitting affidavit application.');
+      setErrorBanner('Network error submitting application.');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const formatAnswerDisplay = (fld: AffidavitFieldConfig, rawVal: string): string => {
+    if (!rawVal) return '—';
+    if (fld.fieldType === 'checkbox_group') {
+      try {
+        const parsed = JSON.parse(rawVal);
+        if (Array.isArray(parsed)) return parsed.length ? parsed.join(', ') : '—';
+      } catch {
+        return rawVal;
+      }
+    }
+    if (fld.fieldType === 'file' || fld.fieldType === 'image' || fld.fieldType === 'document' || fld.fieldType === 'signature') {
+      const matched = uploadedDocs.find((d) => d.id === rawVal);
+      return matched ? `${matched.originalFileName} (${Math.max(1, Math.round(matched.fileSize / 1024))} KB)` : rawVal;
+    }
+    return rawVal;
   };
 
   const renderDynamicInput = (fld: AffidavitFieldConfig) => {
@@ -642,6 +737,8 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
         <textarea
           rows={3}
           required={fld.isRequired}
+          minLength={fld.validationRules?.minLength}
+          maxLength={fld.validationRules?.maxLength}
           placeholder={fld.placeholder}
           value={val}
           onChange={(e) => onChange(e.target.value)}
@@ -666,10 +763,161 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
         </select>
       );
     }
+    if (fld.fieldType === 'radio') {
+      return (
+        <div className="flex flex-wrap gap-2">
+          {(fld.options || []).map((opt) => {
+            const active = val === opt;
+            return (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => onChange(opt)}
+                className={`min-h-[40px] px-4 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white border-transparent'
+                    : 'bg-[#EFF6FF]/40 text-[#111827] border-[#E5E7EB] hover:border-[#38BDF8]'
+                }`}
+              >
+                {opt}
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
+    if (fld.fieldType === 'yes_no') {
+      return (
+        <div className="flex flex-wrap gap-2.5">
+          {['Yes', 'No'].map((opt) => {
+            const active = val === opt;
+            return (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => onChange(opt)}
+                className={`min-h-[42px] px-5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white border-transparent'
+                    : 'bg-[#EFF6FF]/40 text-[#111827] border-[#E5E7EB] hover:border-[#38BDF8]'
+                }`}
+              >
+                {opt}
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
+    if (fld.fieldType === 'checkbox_group') {
+      let selectedList: string[] = [];
+      try {
+        const parsed = JSON.parse(val || '[]');
+        if (Array.isArray(parsed)) selectedList = parsed.map(String);
+      } catch {
+        selectedList = val ? val.split(',').map((s) => s.trim()).filter(Boolean) : [];
+      }
+      const toggleOption = (opt: string) => {
+        const next = selectedList.includes(opt)
+          ? selectedList.filter((item) => item !== opt)
+          : [...selectedList, opt];
+        onChange(JSON.stringify(next));
+      };
+      return (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {(fld.options || []).map((opt) => {
+            const checked = selectedList.includes(opt);
+            return (
+              <label
+                key={opt}
+                className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                  checked
+                    ? 'bg-[#EFF6FF] border-[#2563EB] text-[#1D4ED8]'
+                    : 'bg-[#EFF6FF]/30 border-[#E5E7EB] text-[#111827]'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => toggleOption(opt)}
+                  className="w-4 h-4 accent-[#2563EB]"
+                />
+                <span>{opt}</span>
+              </label>
+            );
+          })}
+        </div>
+      );
+    }
+    if (fld.fieldType === 'file' || fld.fieldType === 'image' || fld.fieldType === 'document' || fld.fieldType === 'signature') {
+      const catKey = `question_${fld.fieldKey}`;
+      const matchedDoc = uploadedDocs.find((d) => d.id === val || d.documentCategory === catKey);
+      const acceptAttr = fld.fieldType === 'image' ? 'image/jpeg,image/png' : 'image/jpeg,image/png,application/pdf';
+      const inputDomId = `q-upload-${fld.fieldKey}`;
+      return (
+        <div className="p-3.5 rounded-2xl bg-[#EFF6FF]/40 border border-[#E5E7EB] space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-slate-600">
+              {fld.fieldType === 'image'
+                ? 'Accepted: JPG or PNG (Max 5MB)'
+                : fld.fieldType === 'signature'
+                ? 'Upload clear signature specimen (JPG, PNG, or PDF)'
+                : 'Accepted: JPG, PNG, or PDF (Max 5MB)'}
+            </span>
+            <div>
+              <input
+                id={inputDomId}
+                type="file"
+                accept={acceptAttr}
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleUploadFile(file, catKey, { answerFieldKey: fld.fieldKey });
+                  e.target.value = '';
+                }}
+              />
+              <label
+                htmlFor={inputDomId}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#2563EB] text-xs font-bold text-[#2563EB] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {uploadingKey === catKey ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5" />
+                )}
+                <span>{matchedDoc ? 'Replace File' : 'Upload File'}</span>
+              </label>
+            </div>
+          </div>
+          {matchedDoc && (
+            <div className="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-emerald-200 text-xs">
+              <span className="truncate font-semibold text-[#111827]">
+                {matchedDoc.originalFileName} ({Math.max(1, Math.round(matchedDoc.fileSize / 1024))} KB)
+              </span>
+              <button
+                type="button"
+                onClick={async () => {
+                  await handleDeleteDocument(matchedDoc.id);
+                  onChange('');
+                }}
+                className="text-rose-600 hover:text-rose-700 cursor-pointer shrink-0"
+                aria-label="Remove uploaded file"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      );
+    }
     return (
       <input
         type={fld.fieldType}
         required={fld.isRequired}
+        min={fld.fieldType === 'number' ? fld.validationRules?.min : undefined}
+        max={fld.fieldType === 'number' ? fld.validationRules?.max : undefined}
+        minLength={fld.validationRules?.minLength}
+        maxLength={fld.validationRules?.maxLength}
         placeholder={fld.placeholder}
         value={val}
         onChange={(e) => onChange(e.target.value)}
@@ -680,6 +928,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
 
   // ================= CONFIRMATION SCREEN =================
   if (submittedApp) {
+    const fulfilment = submittedApp.fulfilmentMethodSnapshot || selectedService?.fulfilmentMethod || 'admin_processing';
     return (
       <div className={embeddedInPortal ? 'space-y-5' : 'bg-white py-8 sm:py-12 min-h-[75vh]'}>
         <div className="max-w-2xl mx-auto px-4 sm:px-6">
@@ -696,7 +945,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                 {submittedApp.affidavitTitleSnapshot}
               </h1>
               <p className="text-sm text-slate-600">
-                Your application has been recorded and queued for administrative review and legal processing.
+                Your application has been recorded and queued for verification and processing.
               </p>
             </div>
 
@@ -712,9 +961,19 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
 
             <div className="text-left bg-slate-50 rounded-2xl border border-[#E5E7EB] p-4 text-xs text-slate-600 space-y-1.5">
               <strong className="text-[#111827] block">What happens next:</strong>
-              <p>• Your saved customer information is preserved for future affidavit requests.</p>
-              <p>• An administrator will review your details, uploaded supporting documents, and notify you if any correction is needed.</p>
-              <p>• Official notarization or court commissioning is completed after verification before final document delivery.</p>
+              <p>• Your saved customer profile is preserved for future MenMex service requests.</p>
+              {fulfilment === 'automatic_pdf' && (
+                <p>• Once reviewed and approved by an administrator, your official A4 PDF document is generated automatically for download in My Applications &amp; My Documents.</p>
+              )}
+              {fulfilment === 'digital_product' && (
+                <p>• Your digital PIN, serial number, token, or access credentials will be delivered straight to this application card once fulfilled by an administrator.</p>
+              )}
+              {fulfilment === 'external_service' && (
+                <p>• An administrator is processing your external portal submission and will attach your confirmation slip or receipt here.</p>
+              )}
+              {fulfilment === 'admin_processing' && (
+                <p>• An administrator will review your details, uploaded supporting documents, and deliver your finalized document or notify you if a correction is needed.</p>
+              )}
             </div>
 
             <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
@@ -741,7 +1000,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                 }}
                 className="min-h-[46px] px-5 py-2.5 rounded-xl bg-white border border-[#E5E7EB] text-[#111827] text-sm font-semibold hover:bg-[#EFF6FF] cursor-pointer"
               >
-                Browse Other Affidavits
+                Browse Other Services
               </button>
             </div>
           </div>
@@ -750,7 +1009,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
     );
   }
 
-  // ================= SELECTED AFFIDAVIT DETAIL / APPLICATION WIZARD =================
+  // ================= SELECTED SERVICE DETAIL / APPLICATION WIZARD =================
   if (selectedService) {
     return (
       <div className={embeddedInPortal ? 'space-y-5' : 'bg-white py-6 sm:py-10 min-h-[75vh]'}>
@@ -767,22 +1026,26 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
               className="min-h-[44px] inline-flex items-center gap-2 text-sm font-semibold text-[#111827] hover:text-[#2563EB] cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>All 37 Affidavit Services</span>
+              <span>All Official Services</span>
             </button>
             <span className="text-xs font-mono-nums font-bold text-[#2563EB]">
               #{selectedService.numberOrder} · {selectedService.categoryGroup}
             </span>
           </div>
 
-          {/* Affidavit Summary Banner */}
+          {/* Service Summary Banner */}
           <div className="rounded-3xl bg-gradient-to-br from-[#EFF6FF] to-white border border-[#E5E7EB] p-5 sm:p-7 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h1 className="text-xl sm:text-2xl font-extrabold text-[#111827]">
                 {selectedService.title}
               </h1>
-              {selectedService.paymentRequired && selectedService.feeNgn > 0 && (
+              {selectedService.paymentRequired && selectedService.feeNgn > 0 ? (
                 <span className="px-3 py-1 rounded-xl bg-white border border-sky-200 text-xs font-bold text-[#2563EB] font-mono-nums">
                   Processing Fee: ₦{selectedService.feeNgn.toLocaleString()}
+                </span>
+              ) : (
+                <span className="px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700">
+                  Free Service
                 </span>
               )}
             </div>
@@ -796,6 +1059,28 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                 {selectedService.instructions}
               </div>
             </div>
+            {selectedService.fulfilmentMethod === 'external_service' &&
+              (selectedService.externalInstructions || selectedService.externalUrl) && (
+                <div className="p-3.5 rounded-2xl bg-sky-50/70 border border-sky-200 space-y-2 text-xs text-[#0F172A]">
+                  {selectedService.externalInstructions && (
+                    <p>
+                      <strong>External Portal Guide: </strong>
+                      {selectedService.externalInstructions}
+                    </p>
+                  )}
+                  {selectedService.externalUrl && /^https?:\/\//i.test(selectedService.externalUrl) && (
+                    <a
+                      href={selectedService.externalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 font-bold text-[#2563EB] hover:underline"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Open Official External Portal</span>
+                    </a>
+                  )}
+                </div>
+              )}
           </div>
 
           {/* Auth Gate if user isn't logged in yet */}
@@ -936,7 +1221,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
               <div className="grid grid-cols-4 gap-2">
                 {[
                   { step: 1 as const, label: '1. Applicant Info' },
-                  { step: 2 as const, label: '2. Affidavit Details' },
+                  { step: 2 as const, label: '2. Service Details' },
                   { step: 3 as const, label: '3. Documents' },
                   { step: 4 as const, label: '4. Review & Submit' }
                 ].map((item) => {
@@ -982,7 +1267,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                         Step 1: Applicant Personal Information
                       </h2>
                       <p className="text-xs text-slate-600 mt-0.5">
-                        Only showing fields relevant to {selectedService.title}.
+                        Only showing fields configured for {selectedService.title}.
                       </p>
                     </div>
                     {profileLoadedFromSaved && (
@@ -993,7 +1278,12 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                  {applicableCustomerFields.length === 0 && !showPassportUploader && !showSignatureUploader ? (
+                    <div className="p-4 rounded-2xl bg-[#EFF6FF]/60 border border-sky-200 text-xs text-[#111827]">
+                      Your MenMex account details ({studentUser.fullName} · {studentUser.email}) are already linked. Click Continue below to answer the service-specific questions.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                     {applicableCustomerFields.map((meta) => {
                       const val = getProfileValue(customerInfo, meta.key);
                       const spanClass = meta.colSpan === 2 ? 'sm:col-span-2' : '';
@@ -1047,7 +1337,8 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                         </div>
                       );
                     })}
-                  </div>
+                    </div>
+                  )}
 
                   {/* Passport Photo / Signature optional uploads when applicable */}
                   {(showPassportUploader || showSignatureUploader) && (
@@ -1139,14 +1430,14 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                       className="min-h-[46px] px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
                     >
                       {savingStep && <Loader2 className="w-4 h-4 animate-spin" />}
-                      <span>Save & Continue to Affidavit Questions</span>
+                      <span>Save &amp; Continue to Service Questions</span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   </div>
                 </form>
               )}
 
-              {/* STEP 2: DYNAMIC AFFIDAVIT-SPECIFIC REQUIREMENTS */}
+              {/* STEP 2: DYNAMIC SERVICE-SPECIFIC REQUIREMENTS */}
               {wizardStep === 2 && (
                 <form
                   onSubmit={validateAndContinueStep2}
@@ -1157,7 +1448,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                       Step 2: {selectedService.title} Requirements
                     </h2>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      Provide the exact details needed specifically for this affidavit type.
+                      Provide the exact details needed specifically for this service.
                     </p>
                   </div>
 
@@ -1440,7 +1731,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                         <div key={fld.id} className="border-b border-sky-100 last:border-0 pb-1.5 last:pb-0">
                           <span className="text-slate-500 block">{fld.label}</span>
                           <span className="font-semibold text-[#111827] whitespace-pre-wrap">
-                            {answersMap[fld.fieldKey] || '—'}
+                            {formatAnswerDisplay(fld, answersMap[fld.fieldKey] || '')}
                           </span>
                         </div>
                       ))}
@@ -1524,7 +1815,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
     );
   }
 
-  // ================= MAIN AFFIDAVIT SERVICES CATALOGUE (37 TYPES) =================
+  // ================= MAIN UNIVERSAL SERVICES CATALOGUE =================
   return (
     <div className={embeddedInPortal ? 'space-y-5' : 'bg-white text-[#111827] py-6 sm:py-10 min-h-[75vh]'}>
       <div className={embeddedInPortal ? 'space-y-5' : 'max-w-5xl mx-auto px-4 sm:px-6 space-y-6'}>
@@ -1536,10 +1827,10 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
               className="min-h-[44px] inline-flex items-center gap-2 text-sm font-semibold text-[#111827] hover:text-[#2563EB] cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Affidavits &amp; Attestations</span>
+              <span>Document Categories</span>
             </button>
             <span className="text-xs font-mono-nums font-semibold text-[#2563EB]">
-              {services.length} Affidavit Types
+              {services.length} Official Services
             </span>
           </div>
         )}
@@ -1553,10 +1844,10 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
               </div>
               <div className="space-y-1">
                 <h1 className="text-xl sm:text-3xl font-extrabold text-[#111827] tracking-tight">
-                  AFFIDAVIT SERVICES
+                  OFFICIAL DOCUMENT &amp; AFFIDAVIT SERVICES
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-600 max-w-2xl leading-relaxed">
-                  Select from all {services.length || 37} official affidavit services. Fill your reusable customer profile once, answer only the requirements for your chosen affidavit, upload supporting files securely, and track processing.
+                  Browse all {services.length} official configurable services. Fill your reusable customer profile once, answer only the requirements for your chosen service, upload supporting files securely, and track processing.
                 </p>
               </div>
             </div>
@@ -1567,24 +1858,41 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                 onClick={() => setActiveTab('student-portal')}
                 className="min-h-[42px] px-4 py-2 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#2563EB] text-xs font-bold text-[#2563EB] cursor-pointer"
               >
-                My Affidavit Applications
+                My Applications
               </button>
             )}
           </div>
 
-          {/* Search & Category Filter */}
+          {/* Search, Category & Sub-Group Filter */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-2">
-            <div className="md:col-span-8 relative">
+            <div className="md:col-span-6 relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="search"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search any of the 37 affidavit types (e.g., Change of Name, Age, Loss of Phone, Sponsorship)..."
+                placeholder="Search services (e.g., Change of Name, Age, PIN, Sponsorship)..."
                 className="w-full min-h-[46px] pl-10 pr-4 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-xl focus:border-[#2563EB] focus:outline-hidden text-[#111827]"
               />
             </div>
-            <div className="md:col-span-4">
+            <div className="md:col-span-3">
+              <select
+                value={docCategoryFilter}
+                onChange={(e) => {
+                  setDocCategoryFilter(e.target.value);
+                  setCategoryFilter('All');
+                }}
+                className="w-full min-h-[46px] px-3.5 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-xl focus:border-[#2563EB] focus:outline-hidden text-[#111827]"
+              >
+                <option value="All">All Document Categories</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="md:col-span-3">
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
@@ -1592,7 +1900,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
               >
                 {categoryGroups.map((grp) => (
                   <option key={grp} value={grp}>
-                    {grp === 'All' ? 'All Affidavit Categories' : grp}
+                    {grp === 'All' ? 'All Sub-Groups' : grp}
                   </option>
                 ))}
               </select>
@@ -1604,12 +1912,12 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
         {loadingCatalog ? (
           <div className="py-14 text-center text-sm text-slate-500 flex items-center justify-center gap-2">
             <Loader2 className="w-5 h-5 animate-spin text-[#2563EB]" />
-            <span>Loading Affidavit Services catalogue...</span>
+            <span>Loading Official Services catalogue...</span>
           </div>
         ) : filteredServices.length === 0 ? (
           <div className="rounded-3xl bg-[#EFF6FF]/40 border border-[#E5E7EB] p-8 text-center space-y-2">
-            <p className="text-sm font-bold text-[#111827]">No matching affidavit service found.</p>
-            <p className="text-xs text-slate-600">Try clearing your search filter or choosing "All Affidavit Categories".</p>
+            <p className="text-sm font-bold text-[#111827]">No matching service found.</p>
+            <p className="text-xs text-slate-600">Try clearing your search filter or choosing &quot;All Document Categories&quot;.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">

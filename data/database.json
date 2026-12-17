@@ -452,6 +452,126 @@
   ],
   "notificationLogs": [
     {
+      "id": "notif-1797531044767-813",
+      "type": "enquiry",
+      "referenceOrSubject": "[SERVICE] DOC-2026-593123",
+      "senderName": "Adaeze Okafor",
+      "senderPhone": "08012345678",
+      "timestamp": "2026-12-17 18:10:44",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "sent",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Automated notification sent to idrismohamed2521@gmail.com"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
+      "id": "notif-1797531044754-569",
+      "type": "enquiry",
+      "referenceOrSubject": "[DIGITAL DELIVERY READY] DOC-2026-223078",
+      "senderName": "Adaeze Okafor",
+      "senderPhone": "",
+      "timestamp": "2026-12-17 18:10:44",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "sent",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Automated notification sent to idrismohamed2521@gmail.com"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
+      "id": "notif-1797531044748-124",
+      "type": "enquiry",
+      "referenceOrSubject": "[SERVICE] DOC-2026-223078",
+      "senderName": "Adaeze Okafor",
+      "senderPhone": "08012345678",
+      "timestamp": "2026-12-17 18:10:44",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "sent",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Automated notification sent to idrismohamed2521@gmail.com"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
+      "id": "notif-1797531044719-165",
+      "type": "enquiry",
+      "referenceOrSubject": "[DOCUMENT READY] DOC-2026-155623",
+      "senderName": "Adaeze Okafor",
+      "senderPhone": "08012345678",
+      "timestamp": "2026-12-17 18:10:44",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "sent",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Automated notification sent to idrismohamed2521@gmail.com"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
+      "id": "notif-1797531044701-573",
+      "type": "enquiry",
+      "referenceOrSubject": "[SERVICE] DOC-2026-155623",
+      "senderName": "Adaeze Okafor",
+      "senderPhone": "08012345678",
+      "timestamp": "2026-12-17 18:10:44",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "sent",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Automated notification sent to idrismohamed2521@gmail.com"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
       "id": "notif-1797425687635-336",
       "type": "enquiry",
       "referenceOrSubject": "[AFFIDAVIT] AFF-2026-484806",
@@ -607,7 +727,7 @@
       "metaDescription": "Online Consultancy & Advisory. Professional guidance for resolving complex online service and educational challenges. Request Service."
     },
     "adminPassword": "mnx2026",
-    "websiteViews": 1429,
+    "websiteViews": 1431,
     "automation": {
       "autoNotifyAdmin": true,
       "notifyEmail": "idrismohamed2521@gmail.com",

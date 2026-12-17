@@ -6,6 +6,7 @@ import { VerifiedBadge, GoogleVerifiedBusinessCard } from '../components/Verifie
 import { AdminAttestationPanel } from '../components/AdminAttestationPanel.tsx';
 import { AdminAffidavitPanel } from '../components/AdminAffidavitPanel.tsx';
 import { AdminDocumentCatalogManager } from '../components/AdminDocumentCatalogManager.tsx';
+import { AdminDocumentTemplatesPanel } from '../components/AdminDocumentTemplatesPanel.tsx';
 import { 
   ShieldCheck, 
   Lock, 
@@ -92,7 +93,7 @@ export const AdminDashboardView: React.FC = () => {
 
   // Active Admin Sub-Section
   const [activeAdminTab, setActiveAdminTab] = useState<
-    'overview' | 'enquiries' | 'attestation' | 'affidavits' | 'articles' | 'projects' | 'services' | 'founder' | 'announcements' | 'contacts' | 'settings' | 'automation' | 'security' | 'attestation-users' | 'attestation-service' | 'attestation-payments' | 'attestation-documents' | 'document-catalog' | 'affidavit-catalog'
+    'overview' | 'enquiries' | 'attestation' | 'affidavits' | 'articles' | 'projects' | 'services' | 'founder' | 'announcements' | 'contacts' | 'settings' | 'automation' | 'security' | 'attestation-users' | 'attestation-service' | 'attestation-payments' | 'attestation-documents' | 'document-catalog' | 'affidavit-catalog' | 'document-templates'
   >('overview');
 
   const selectAdminSection = (section: AdminSection) => {
@@ -666,7 +667,7 @@ export const AdminDashboardView: React.FC = () => {
                     : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
                 }`}
               >
-                Affidavit Applications
+                Universal Service Applications
               </button>
               <button
                 type="button"
@@ -731,7 +732,18 @@ export const AdminDashboardView: React.FC = () => {
                     : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
                 }`}
               >
-                37 Affidavit Catalogue & Fields
+                Universal Service Builder
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveAdminTab('document-templates')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'document-templates'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                Document Templates (PDF)
               </button>
               <button
                 type="button"
@@ -969,6 +981,9 @@ export const AdminDashboardView: React.FC = () => {
           )}
           {adminSection !== 'overview' && activeAdminTab === 'affidavit-catalog' && (
             <AdminAffidavitPanel initialTab="catalogue" />
+          )}
+          {adminSection !== 'overview' && activeAdminTab === 'document-templates' && (
+            <AdminDocumentTemplatesPanel />
           )}
           {adminSection !== 'overview' && activeAdminTab === 'document-catalog' && (
             <AdminDocumentCatalogManager />

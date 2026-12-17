@@ -40,7 +40,9 @@ import {
   ExternalLink,
   Search,
   X,
-  Eye
+  Eye,
+  Copy,
+  KeyRound
 } from 'lucide-react';
 
 declare global {
@@ -1434,16 +1436,22 @@ export const StudentPortalView: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {documentCategories.map((cat) => {
+                  const catDynamic = affidavitServicesList.filter(
+                    (s) => (s.categoryId || 'cat-affidavits-attestations') === cat.id
+                  );
+                  const dynSlugs = new Set(catDynamic.map((d) => d.slug.toLowerCase()));
                   const catDocs = documentServices.filter(
                     (s) => (s.categoryId || 'cat-affidavits-attestations') === cat.id
                   );
                   const baseAvailable = catDocs.filter(
-                    (s) => (s.availabilityStatus || 'available') === 'available' && s.isActive
+                    (s) =>
+                      (s.availabilityStatus || 'available') === 'available' &&
+                      s.isActive &&
+                      !dynSlugs.has(s.slug.toLowerCase())
                   ).length;
-                  const isAffidavitCat =
-                    cat.id === 'cat-affidavits-attestations' || cat.slug === 'affidavits-attestations';
-                  const affCount = affidavitServicesList.length || 37;
-                  const availableCount = isAffidavitCat ? baseAvailable + affCount : baseAvailable;
+                  const availableCount = baseAvailable + catDynamic.length;
+                  const totalCatCount =
+                    catDocs.filter((s) => !dynSlugs.has(s.slug.toLowerCase())).length + catDynamic.length;
 
                   return (
                     <button
@@ -1451,6 +1459,8 @@ export const StudentPortalView: React.FC = () => {
                       key={cat.id}
                       onClick={() => {
                         setPortalDocCategoryId(cat.id);
+                        setPortalAffidavitGroup('All');
+                        setPortalAffidavitSearch('');
                         setServicesDrillMode('document-list');
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
@@ -1465,22 +1475,20 @@ export const StudentPortalView: React.FC = () => {
                             <h2 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8]">
                               {cat.title}
                             </h2>
-                            {isAffidavitCat && (
+                            {availableCount > 0 && (
                               <span className="text-[10px] font-bold uppercase text-emerald-700 bg-white border border-emerald-300 px-2 py-0.5 rounded-md">
                                 {availableCount} Available
                               </span>
                             )}
                           </div>
                           <p className="text-xs font-semibold text-[#1E293B] leading-relaxed">
-                            {isAffidavitCat
-                              ? `${cat.description} Includes Parent/Guardian Attestation and all ${affCount} official affidavit types.`
-                              : cat.description}
+                            {cat.description}
                           </p>
                         </div>
                       </div>
                       <div className="pt-3 border-t border-sky-300/70 flex items-center justify-between text-xs font-extrabold text-[#1D4ED8]">
                         <span className="font-mono-nums">
-                          {availableCount} Available · {catDocs.length + (isAffidavitCat ? affCount : 0)} Total
+                          {availableCount} Available · {totalCatCount} Total
                         </span>
                         <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                       </div>
@@ -1491,7 +1499,7 @@ export const StudentPortalView: React.FC = () => {
             </div>
           )}
 
-          {/* ================= 2B. EMBEDDED AFFIDAVIT SERVICES ================= */}
+          {/* ================= 2B. EMBEDDED UNIVERSAL DOCUMENT & AFFIDAVIT SERVICES ================= */}
           {portalTab === 'affidavit-services' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
@@ -1504,10 +1512,10 @@ export const StudentPortalView: React.FC = () => {
                   className="min-h-[40px] inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#111827] hover:text-[#2563EB] cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
-                  <span>Affidavits &amp; Attestations</span>
+                  <span>Document Category</span>
                 </button>
                 <span className="text-xs font-mono-nums font-semibold text-[#2563EB]">
-                  {affidavitServicesList.length || 37} Affidavit Types
+                  {affidavitServicesList.length} Official Services
                 </span>
               </div>
               <AffidavitServicesView
@@ -1525,18 +1533,22 @@ export const StudentPortalView: React.FC = () => {
               {(() => {
                 const activeCategory =
                   documentCategories.find((c) => c.id === portalDocCategoryId) || documentCategories[0];
-                const isAffidavitCat =
-                  activeCategory?.id === 'cat-affidavits-attestations' ||
-                  activeCategory?.slug === 'affidavits-attestations';
+                const activeCatId = activeCategory?.id || 'cat-affidavits-attestations';
+                const catDynamicServices = affidavitServicesList.filter(
+                  (s) => (s.categoryId || 'cat-affidavits-attestations') === activeCatId
+                );
+                const dynSlugs = new Set(catDynamicServices.map((s) => s.slug.toLowerCase()));
                 const docsInCat = documentServices.filter(
-                  (s) => (s.categoryId || 'cat-affidavits-attestations') === (activeCategory?.id || 'cat-affidavits-attestations')
+                  (s) =>
+                    (s.categoryId || 'cat-affidavits-attestations') === activeCatId &&
+                    !dynSlugs.has(s.slug.toLowerCase())
                 );
                 const affidavitGroups = [
                   'All',
-                  ...Array.from(new Set(affidavitServicesList.map((s) => s.categoryGroup))).filter(Boolean)
+                  ...Array.from(new Set(catDynamicServices.map((s) => s.categoryGroup))).filter(Boolean)
                 ];
                 const q = portalAffidavitSearch.trim().toLowerCase();
-                const filteredPortalAffidavits = affidavitServicesList.filter((svc) => {
+                const filteredPortalAffidavits = catDynamicServices.filter((svc) => {
                   const matchGrp = portalAffidavitGroup === 'All' || svc.categoryGroup === portalAffidavitGroup;
                   const matchSearch =
                     !q ||
@@ -1571,103 +1583,105 @@ export const StudentPortalView: React.FC = () => {
                         </h1>
                         <p className="text-xs sm:text-sm text-slate-600">
                           {activeCategory?.description ||
-                            'Access different affidavit and attestation services for your personal, educational and administrative needs.'}
+                            'Access official document, affidavit and digital services in one place.'}
                         </p>
                       </div>
                     </div>
 
-                    {/* Existing Attestation & Document Options */}
-                    <div className="space-y-3">
-                      {docsInCat.map((svc) => {
-                        const status = svc.availabilityStatus || 'available';
-                        const isAvail = status === 'available' && svc.isActive;
+                    {/* Core Attestation & Special Catalog Services */}
+                    {docsInCat.length > 0 && (
+                      <div className="space-y-3">
+                        {docsInCat.map((svc) => {
+                          const status = svc.availabilityStatus || 'available';
+                          const isAvail = status === 'available' && svc.isActive;
 
-                        if (isAvail) {
+                          if (isAvail) {
+                            return (
+                              <button
+                                type="button"
+                                key={svc.id}
+                                onClick={() => {
+                                  if (svc.slug === 'parent-guardian-attestation') {
+                                    startOrContinueAttestation();
+                                  } else {
+                                    setPortalBanner({
+                                      type: 'info',
+                                      message: `${svc.title} is marked available. Contact support or use Consultancy if a dedicated form is not yet active.`
+                                    });
+                                  }
+                                }}
+                                className="w-full text-left bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] rounded-2xl border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 sm:p-5 flex items-center justify-between gap-4 shadow-sm transition-all cursor-pointer group"
+                              >
+                                <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-xs">
+                                    <DocumentServiceIcon name={svc.iconName} className="w-6 h-6" />
+                                  </div>
+                                  <div className="min-w-0 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8]">
+                                        {svc.title}
+                                      </h3>
+                                      <span className="text-[11px] font-bold uppercase text-emerald-700 bg-white border border-emerald-300 px-2 py-0.5 rounded-md">
+                                        Available
+                                      </span>
+                                    </div>
+                                    <p className="text-xs font-semibold text-[#1E293B] line-clamp-2">{svc.description}</p>
+                                    <div className="text-xs font-extrabold text-[#1D4ED8] font-mono-nums">
+                                      Fee: ₦{Number(svc.feeNgn ?? 5000).toLocaleString()} · ≈ {svc.estimatedMinutes || 5} mins
+                                    </div>
+                                  </div>
+                                </div>
+                                <ChevronRight className="w-5 h-5 text-[#1D4ED8] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                              </button>
+                            );
+                          }
+
+                          const label = status === 'unavailable' ? 'Unavailable' : 'Coming Soon';
                           return (
-                            <button
-                              type="button"
+                            <div
                               key={svc.id}
-                              onClick={() => {
-                                if (svc.slug === 'parent-guardian-attestation') {
-                                  startOrContinueAttestation();
-                                } else {
-                                  setPortalBanner({
-                                    type: 'info',
-                                    message: `${svc.title} is marked available. Contact support or use Consultancy if a dedicated form is not yet active.`
-                                  });
-                                }
-                              }}
-                              className="w-full text-left bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] rounded-2xl border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 sm:p-5 flex items-center justify-between gap-4 shadow-sm transition-all cursor-pointer group"
+                              aria-disabled="true"
+                              className="w-full text-left bg-[#E0F2FE]/55 rounded-2xl border-2 border-[#7DD3FC]/70 p-4 sm:p-5 flex items-center justify-between gap-4 opacity-90"
                             >
                               <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-                                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-xs">
+                                <div className="w-12 h-12 rounded-2xl bg-white border border-sky-200 text-[#0284C7] flex items-center justify-center shrink-0">
                                   <DocumentServiceIcon name={svc.iconName} className="w-6 h-6" />
                                 </div>
                                 <div className="min-w-0 space-y-1">
                                   <div className="flex flex-wrap items-center gap-2">
-                                    <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8]">
-                                      {svc.title}
-                                    </h3>
-                                    <span className="text-[11px] font-bold uppercase text-emerald-700 bg-white border border-emerald-300 px-2 py-0.5 rounded-md">
-                                      Available
+                                    <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A]">{svc.title}</h3>
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1D4ED8] bg-white border border-sky-200 px-2 py-0.5 rounded-md">
+                                      <Clock className="w-3 h-3 text-[#2563EB]" />
+                                      <span>{label}</span>
                                     </span>
                                   </div>
                                   <p className="text-xs font-semibold text-[#1E293B] line-clamp-2">{svc.description}</p>
-                                  <div className="text-xs font-extrabold text-[#1D4ED8] font-mono-nums">
-                                    Fee: ₦{Number(svc.feeNgn ?? 5000).toLocaleString()} · ≈ {svc.estimatedMinutes || 5} mins
-                                  </div>
                                 </div>
                               </div>
-                              <ChevronRight className="w-5 h-5 text-[#1D4ED8] shrink-0 group-hover:translate-x-0.5 transition-transform" />
-                            </button>
-                          );
-                        }
-
-                        const label = status === 'unavailable' ? 'Unavailable' : 'Coming Soon';
-                        return (
-                          <div
-                            key={svc.id}
-                            aria-disabled="true"
-                            className="w-full text-left bg-[#E0F2FE]/55 rounded-2xl border-2 border-[#7DD3FC]/70 p-4 sm:p-5 flex items-center justify-between gap-4 opacity-90"
-                          >
-                            <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-                              <div className="w-12 h-12 rounded-2xl bg-white border border-sky-200 text-[#0284C7] flex items-center justify-center shrink-0">
-                                <DocumentServiceIcon name={svc.iconName} className="w-6 h-6" />
-                              </div>
-                              <div className="min-w-0 space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A]">{svc.title}</h3>
-                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1D4ED8] bg-white border border-sky-200 px-2 py-0.5 rounded-md">
-                                    <Clock className="w-3 h-3 text-[#2563EB]" />
-                                    <span>{label}</span>
-                                  </span>
-                                </div>
-                                <p className="text-xs font-semibold text-[#1E293B] line-clamp-2">{svc.description}</p>
-                              </div>
+                              <Lock className="w-4 h-4 text-[#0284C7] shrink-0" />
                             </div>
-                            <Lock className="w-4 h-4 text-[#0284C7] shrink-0" />
-                          </div>
-                        );
-                      })}
-                    </div>
+                          );
+                        })}
+                      </div>
+                    )}
 
-                    {/* Merged 37 Official Affidavit Types */}
-                    {isAffidavitCat && affidavitServicesList.length > 0 && (
-                      <div className="pt-4 border-t border-[#E5E7EB] space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <h2 className="text-sm sm:text-base font-extrabold text-[#111827] uppercase tracking-wider">
-                              Official Affidavit Services ({affidavitServicesList.length} Types)
-                            </h2>
-                            <p className="text-xs text-slate-600">
-                              Select any affidavit below to pay and unlock its tailored form with saved profile reuse.
-                            </p>
-                          </div>
-                          <span className="text-xs font-mono-nums font-bold text-[#2563EB]">
-                            Showing {filteredPortalAffidavits.length} of {affidavitServicesList.length}
-                          </span>
+                    {/* Dynamic Services inside this Category */}
+                    <div className="pt-4 border-t border-[#E5E7EB] space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h2 className="text-sm sm:text-base font-extrabold text-[#111827] uppercase tracking-wider">
+                            Available Application Services ({catDynamicServices.length})
+                          </h2>
+                          <p className="text-xs text-slate-600">
+                            Select any service below to complete its tailored form with saved profile reuse.
+                          </p>
                         </div>
+                        <span className="text-xs font-mono-nums font-bold text-[#2563EB]">
+                          Showing {filteredPortalAffidavits.length} of {catDynamicServices.length}
+                        </span>
+                      </div>
 
+                      {catDynamicServices.length > 0 && (
                         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
                           <div className="md:col-span-8 relative">
                             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -1675,7 +1689,7 @@ export const StudentPortalView: React.FC = () => {
                               type="search"
                               value={portalAffidavitSearch}
                               onChange={(e) => setPortalAffidavitSearch(e.target.value)}
-                              placeholder="Search all 37 affidavit types (e.g., Age, Name, Sponsorship, Loss)..."
+                              placeholder="Search services in this category..."
                               className="w-full min-h-[44px] pl-10 pr-4 py-2 text-xs sm:text-sm bg-white border border-[#E5E7EB] rounded-xl focus:border-[#2563EB] focus:outline-hidden text-[#111827]"
                             />
                           </div>
@@ -1687,69 +1701,73 @@ export const StudentPortalView: React.FC = () => {
                             >
                               {affidavitGroups.map((grp) => (
                                 <option key={grp} value={grp}>
-                                  {grp === 'All' ? 'All Affidavit Categories' : grp}
+                                  {grp === 'All' ? 'All Sub-Groups' : grp}
                                 </option>
                               ))}
                             </select>
                           </div>
                         </div>
+                      )}
 
-                        {filteredPortalAffidavits.length === 0 ? (
+                      {filteredPortalAffidavits.length === 0 ? (
+                        docsInCat.length === 0 ? (
                           <div className="rounded-2xl bg-[#EFF6FF]/40 border border-[#E5E7EB] p-6 text-center text-xs text-slate-600">
-                            No matching affidavit service found. Try clearing your search filter.
+                            {catDynamicServices.length === 0
+                              ? 'No application services are currently published inside this category.'
+                              : 'No matching service found. Try clearing your search filter.'}
                           </div>
-                        ) : (
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                            {filteredPortalAffidavits.map((svc) => (
-                              <button
-                                type="button"
-                                key={svc.id}
-                                onClick={() => {
-                                  setSelectedAffidavitIdOrSlug(svc.slug);
-                                  setPortalTab('affidavit-services');
-                                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                                }}
-                                className="w-full text-left rounded-2xl bg-gradient-to-br from-[#BAE6FD]/85 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 flex flex-col justify-between gap-3 shadow-sm transition-all cursor-pointer group"
-                              >
-                                <div className="flex items-start gap-3">
-                                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white font-mono-nums text-xs font-extrabold flex items-center justify-center shrink-0 shadow-xs">
-                                    {String(svc.numberOrder).padStart(2, '0')}
-                                  </div>
-                                  <div className="min-w-0 space-y-1 flex-1">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#1D4ED8] block">
-                                        {svc.categoryGroup}
-                                      </span>
-                                      <span className="text-[11px] font-mono-nums font-extrabold text-[#1D4ED8] bg-white border border-sky-200 px-2 py-0.5 rounded-md">
-                                        {svc.paymentRequired && svc.feeNgn > 0
-                                          ? `₦${Number(svc.feeNgn).toLocaleString()}`
-                                          : 'Free'}
-                                      </span>
-                                    </div>
-                                    <h3 className="text-sm font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8] leading-snug">
-                                      {svc.title}
-                                    </h3>
-                                    <p className="text-xs font-semibold text-[#1E293B] leading-relaxed line-clamp-2">
-                                      {svc.description}
-                                    </p>
-                                  </div>
+                        ) : null
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                          {filteredPortalAffidavits.map((svc) => (
+                            <button
+                              type="button"
+                              key={svc.id}
+                              onClick={() => {
+                                setSelectedAffidavitIdOrSlug(svc.id);
+                                setPortalTab('affidavit-services');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className="w-full text-left rounded-2xl bg-gradient-to-br from-[#BAE6FD]/85 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 flex flex-col justify-between gap-3 shadow-sm transition-all cursor-pointer group"
+                            >
+                              <div className="flex items-start gap-3">
+                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white font-mono-nums text-xs font-extrabold flex items-center justify-center shrink-0 shadow-xs">
+                                  {String(svc.numberOrder).padStart(2, '0')}
                                 </div>
+                                <div className="min-w-0 space-y-1 flex-1">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#1D4ED8] block">
+                                      {svc.categoryGroup}
+                                    </span>
+                                    <span className="text-[11px] font-mono-nums font-extrabold text-[#1D4ED8] bg-white border border-sky-200 px-2 py-0.5 rounded-md">
+                                      {svc.paymentRequired && svc.feeNgn > 0
+                                        ? `₦${Number(svc.feeNgn).toLocaleString()}`
+                                        : 'Free'}
+                                    </span>
+                                  </div>
+                                  <h3 className="text-sm font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8] leading-snug">
+                                    {svc.title}
+                                  </h3>
+                                  <p className="text-xs font-semibold text-[#1E293B] leading-relaxed line-clamp-2">
+                                    {svc.description}
+                                  </p>
+                                </div>
+                              </div>
 
-                                <div className="pt-2 border-t border-sky-300/70 flex items-center justify-between text-xs">
-                                  <span className="text-[#1E293B] font-semibold font-mono-nums">
-                                    {(svc.fields || []).length} questions · {svc.requiredDocumentTypes.length} doc slots
-                                  </span>
-                                  <span className="inline-flex items-center gap-1 font-extrabold text-[#1D4ED8]">
-                                    <span>Apply</span>
-                                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                                  </span>
-                                </div>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
+                              <div className="pt-2 border-t border-sky-300/70 flex items-center justify-between text-xs">
+                                <span className="text-[#1E293B] font-semibold font-mono-nums">
+                                  {(svc.fields || []).length} questions · {svc.requiredDocumentTypes.length} doc slots
+                                </span>
+                                <span className="inline-flex items-center gap-1 font-extrabold text-[#1D4ED8]">
+                                  <span>Apply</span>
+                                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                                </span>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </>
                 );
               })()}
@@ -2003,13 +2021,15 @@ export const StudentPortalView: React.FC = () => {
                 </div>
               )}
 
-              {/* Customer Affidavit Applications Section */}
+              {/* Customer Universal Service & Affidavit Applications Section */}
               <div className="pt-4 border-t border-[#E5E7EB] space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-lg font-extrabold text-[#111827]">My Affidavit Applications ({affidavitApps.length})</h2>
+                    <h2 className="text-lg font-extrabold text-[#111827]">
+                      My Service &amp; Affidavit Applications ({affidavitApps.length})
+                    </h2>
                     <p className="text-xs text-slate-600">
-                      Track submitted affidavits across all stages, edit correction requests, and download final processed documents.
+                      Track submitted services across all stages, edit correction requests, view digital deliveries, and download official PDFs.
                     </p>
                   </div>
                   <button
@@ -2021,7 +2041,7 @@ export const StudentPortalView: React.FC = () => {
                     className="min-h-[40px] px-4 py-2 rounded-xl bg-[#EFF6FF] hover:bg-blue-100/70 text-[#2563EB] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer self-start"
                   >
                     <FilePlus2 className="w-3.5 h-3.5" />
-                    <span>Browse 37 Affidavits</span>
+                    <span>Browse Services</span>
                   </button>
                 </div>
 
@@ -2034,7 +2054,7 @@ export const StudentPortalView: React.FC = () => {
                         className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2563EB] cursor-pointer"
                       >
                         <ArrowLeft className="w-4 h-4" />
-                        <span>Back to Affidavit List</span>
+                        <span>Back to Applications</span>
                       </button>
                       <span className="px-3 py-1 rounded-full border border-sky-200 bg-[#EFF6FF] text-[#2563EB] text-xs font-bold">
                         {selectedAffidavitDetail.status}
@@ -2047,8 +2067,11 @@ export const StudentPortalView: React.FC = () => {
                         <span className="font-mono-nums font-bold text-[#111827]">{selectedAffidavitDetail.referenceNumber}</span>
                       </div>
                       <div className="p-3 rounded-xl bg-[#EFF6FF]/60 border border-[#E5E7EB]">
-                        <span className="text-slate-500 block">Affidavit Type</span>
+                        <span className="text-slate-500 block">Service Title</span>
                         <span className="font-bold text-[#111827]">{selectedAffidavitDetail.affidavitTitleSnapshot}</span>
+                        {selectedAffidavitDetail.categoryNameSnapshot && (
+                          <span className="text-[11px] text-slate-500 block">{selectedAffidavitDetail.categoryNameSnapshot}</span>
+                        )}
                       </div>
                       <div className="p-3 rounded-xl bg-[#EFF6FF]/60 border border-[#E5E7EB]">
                         <span className="text-slate-500 block">Submitted</span>
@@ -2058,9 +2081,112 @@ export const StudentPortalView: React.FC = () => {
                       </div>
                     </div>
 
+                    {/* Digital Product / Credential Fulfilment Output */}
+                    {selectedAffidavitDetail.fulfilmentPayload &&
+                      (selectedAffidavitDetail.fulfilmentPayload.pin ||
+                        selectedAffidavitDetail.fulfilmentPayload.serialNumber ||
+                        selectedAffidavitDetail.fulfilmentPayload.token ||
+                        selectedAffidavitDetail.fulfilmentPayload.accessLink ||
+                        selectedAffidavitDetail.fulfilmentPayload.instructions) && (
+                        <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-[#EFF6FF] border-2 border-emerald-300 space-y-2.5 text-xs">
+                          <div className="flex items-center gap-2 text-emerald-800 font-extrabold uppercase tracking-wider">
+                            <KeyRound className="w-4 h-4" />
+                            <span>Digital Product &amp; Credentials Delivered</span>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {selectedAffidavitDetail.fulfilmentPayload.pin && (
+                              <div className="p-2.5 rounded-xl bg-white border border-emerald-200 flex items-center justify-between gap-2">
+                                <div>
+                                  <span className="text-[10px] text-slate-500 uppercase block">PIN / Code</span>
+                                  <span className="font-mono-nums font-extrabold text-sm text-[#111827]">
+                                    {selectedAffidavitDetail.fulfilmentPayload.pin}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(selectedAffidavitDetail.fulfilmentPayload?.pin || '');
+                                    setPortalBanner({ type: 'success', message: 'PIN copied to clipboard.' });
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-[#EFF6FF] text-[#2563EB] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Copy className="w-3 h-3" />
+                                  <span>Copy</span>
+                                </button>
+                              </div>
+                            )}
+                            {selectedAffidavitDetail.fulfilmentPayload.serialNumber && (
+                              <div className="p-2.5 rounded-xl bg-white border border-emerald-200 flex items-center justify-between gap-2">
+                                <div>
+                                  <span className="text-[10px] text-slate-500 uppercase block">Serial Number</span>
+                                  <span className="font-mono-nums font-extrabold text-sm text-[#111827]">
+                                    {selectedAffidavitDetail.fulfilmentPayload.serialNumber}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(selectedAffidavitDetail.fulfilmentPayload?.serialNumber || '');
+                                    setPortalBanner({ type: 'success', message: 'Serial number copied to clipboard.' });
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-[#EFF6FF] text-[#2563EB] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Copy className="w-3 h-3" />
+                                  <span>Copy</span>
+                                </button>
+                              </div>
+                            )}
+                            {selectedAffidavitDetail.fulfilmentPayload.token && (
+                              <div className="p-2.5 rounded-xl bg-white border border-emerald-200 flex items-center justify-between gap-2">
+                                <div>
+                                  <span className="text-[10px] text-slate-500 uppercase block">Access Token</span>
+                                  <span className="font-mono-nums font-extrabold text-sm text-[#111827]">
+                                    {selectedAffidavitDetail.fulfilmentPayload.token}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(selectedAffidavitDetail.fulfilmentPayload?.token || '');
+                                    setPortalBanner({ type: 'success', message: 'Token copied to clipboard.' });
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-[#EFF6FF] text-[#2563EB] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Copy className="w-3 h-3" />
+                                  <span>Copy</span>
+                                </button>
+                              </div>
+                            )}
+                            {selectedAffidavitDetail.fulfilmentPayload.accessLink &&
+                              /^https?:\/\//i.test(selectedAffidavitDetail.fulfilmentPayload.accessLink) && (
+                                <div className="p-2.5 rounded-xl bg-white border border-emerald-200 flex items-center justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <span className="text-[10px] text-slate-500 uppercase block">Portal Link</span>
+                                    <a
+                                      href={selectedAffidavitDetail.fulfilmentPayload.accessLink}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="font-bold text-[#2563EB] hover:underline inline-flex items-center gap-1 truncate"
+                                    >
+                                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                                      <span>Open Access Link</span>
+                                    </a>
+                                  </div>
+                                </div>
+                              )}
+                          </div>
+                          {selectedAffidavitDetail.fulfilmentPayload.instructions && (
+                            <p className="text-slate-700 bg-white/80 p-2.5 rounded-xl border border-emerald-100">
+                              <strong className="text-[#111827]">Instructions: </strong>
+                              {selectedAffidavitDetail.fulfilmentPayload.instructions}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
                     {selectedAffidavitDetail.correctionNote && (
                       <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
-                        <strong className="block mb-0.5">Correction Requested by Admin:</strong>
+                        <strong className="block mb-0.5">Administrator Note:</strong>
                         {selectedAffidavitDetail.correctionNote}
                       </div>
                     )}
@@ -2073,14 +2199,31 @@ export const StudentPortalView: React.FC = () => {
                     )}
 
                     <div className="space-y-2 text-xs">
-                      <h3 className="font-bold text-[#2563EB] uppercase">Submitted Affidavit Responses</h3>
+                      <h3 className="font-bold text-[#2563EB] uppercase">Submitted Responses</h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {(selectedAffidavitDetail.answers || []).map((ans) => (
-                          <div key={ans.id} className="p-3 rounded-xl bg-slate-50 border border-[#E5E7EB]">
-                            <span className="text-slate-500 block">{ans.fieldLabel}</span>
-                            <span className="font-semibold text-[#111827] whitespace-pre-wrap">{ans.fieldValue || '—'}</span>
-                          </div>
-                        ))}
+                        {(selectedAffidavitDetail.answers || []).map((ans) => {
+                          let displayVal = ans.fieldValue || '—';
+                          if (displayVal.startsWith('[') && displayVal.endsWith(']')) {
+                            try {
+                              const parsed = JSON.parse(displayVal);
+                              if (Array.isArray(parsed)) displayVal = parsed.join(', ') || '—';
+                            } catch {
+                              // keep raw
+                            }
+                          }
+                          const matchedFile = (selectedAffidavitDetail.documents || []).find(
+                            (d) => d.id === ans.fieldValue
+                          );
+                          if (matchedFile) {
+                            displayVal = matchedFile.originalFileName;
+                          }
+                          return (
+                            <div key={ans.id} className="p-3 rounded-xl bg-slate-50 border border-[#E5E7EB]">
+                              <span className="text-slate-500 block">{ans.fieldLabel}</span>
+                              <span className="font-semibold text-[#111827] whitespace-pre-wrap">{displayVal}</span>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
 
@@ -2101,7 +2244,8 @@ export const StudentPortalView: React.FC = () => {
                     )}
 
                     <div className="flex flex-wrap gap-2.5 pt-2 border-t border-[#E5E7EB]">
-                      {selectedAffidavitDetail.status === 'Correction Required' && (
+                      {(selectedAffidavitDetail.status === 'Correction Required' ||
+                        selectedAffidavitDetail.status === 'Awaiting Additional Information') && (
                         <button
                           type="button"
                           onClick={() => {
@@ -2112,7 +2256,7 @@ export const StudentPortalView: React.FC = () => {
                           className="min-h-[42px] px-4 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
-                          <span>Edit & Resubmit Application</span>
+                          <span>Edit &amp; Resubmit Application</span>
                         </button>
                       )}
                       {selectedAffidavitDetail.finalDocument && (
@@ -2136,165 +2280,191 @@ export const StudentPortalView: React.FC = () => {
                           className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Download className="w-3.5 h-3.5" />
-                          <span>Download Processed Document</span>
+                          <span>Download Official PDF / Document</span>
                         </button>
                       )}
                     </div>
                   </div>
                 ) : affidavitApps.length === 0 ? (
                   <div className="bg-white rounded-2xl border border-[#E5E7EB] p-6 text-center text-xs text-slate-600">
-                    No affidavit applications submitted yet. Click <strong>Browse 37 Affidavits</strong> above to get started.
+                    No dynamic service applications submitted yet. Click <strong>Browse Services</strong> above to get started.
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {affidavitApps.map((app) => (
-                      <div key={app.id} className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 space-y-3">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-sm font-bold text-[#111827]">{app.affidavitTitleSnapshot}</span>
-                              <span className="font-mono-nums text-xs font-bold text-[#2563EB] bg-[#EFF6FF] px-2 py-0.5 rounded-md">
-                                {app.referenceNumber}
-                              </span>
+                    {affidavitApps.map((app) => {
+                      const hasDigital = Boolean(
+                        app.fulfilmentPayload &&
+                          (app.fulfilmentPayload.pin ||
+                            app.fulfilmentPayload.serialNumber ||
+                            app.fulfilmentPayload.token ||
+                            app.fulfilmentPayload.accessLink)
+                      );
+                      const canFix =
+                        app.status === 'Correction Required' ||
+                        app.status === 'Awaiting Additional Information';
+                      return (
+                        <div key={app.id} className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 space-y-3">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-bold text-[#111827]">{app.affidavitTitleSnapshot}</span>
+                                <span className="font-mono-nums text-xs font-bold text-[#2563EB] bg-[#EFF6FF] px-2 py-0.5 rounded-md">
+                                  {app.referenceNumber}
+                                </span>
+                                {hasDigital && (
+                                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    Credentials Ready
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-xs text-slate-500 font-mono-nums mt-0.5">
+                                {app.categoryNameSnapshot ? `${app.categoryNameSnapshot} · ` : ''}
+                                Submitted {new Date(app.submittedAt || app.createdAt).toLocaleDateString()}
+                              </div>
                             </div>
-                            <div className="text-xs text-slate-500 font-mono-nums mt-0.5">
-                              Submitted {new Date(app.submittedAt || app.createdAt).toLocaleDateString()}
+                            <span className="self-start sm:self-center px-3 py-1 rounded-full border border-sky-200 bg-[#EFF6FF] text-[#2563EB] text-xs font-semibold">
+                              {app.status}
+                            </span>
+                          </div>
+                          {canFix && app.correctionNote && (
+                            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                              <strong>Action Needed:</strong> {app.correctionNote}
+                            </div>
+                          )}
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E7EB]">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedAffidavitDetail(app)}
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] text-xs font-semibold text-[#111827] inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5 text-[#2563EB]" />
+                              <span>{hasDigital ? 'View PIN / Details' : 'View Details'}</span>
+                            </button>
+                            <div className="flex flex-wrap gap-2">
+                              {canFix && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingAffidavitAppId(app.id);
+                                    setPortalTab('affidavit-services');
+                                  }}
+                                  className="min-h-[38px] px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                  <span>Fix &amp; Resubmit</span>
+                                </button>
+                              )}
+                              {app.finalDocument && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const doc = app.finalDocument!;
+                                    const res = await authFetch(`/api/affidavits/documents/${doc.id}/download`);
+                                    if (res.ok) {
+                                      const blob = await res.blob();
+                                      const url = URL.createObjectURL(blob);
+                                      const a = document.createElement('a');
+                                      a.href = url;
+                                      a.download = doc.originalFileName;
+                                      document.body.appendChild(a);
+                                      a.click();
+                                      a.remove();
+                                      setTimeout(() => URL.revokeObjectURL(url), 4000);
+                                    }
+                                  }}
+                                  className="min-h-[38px] px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  <span>Download PDF / File</span>
+                                </button>
+                              )}
                             </div>
                           </div>
-                          <span className="self-start sm:self-center px-3 py-1 rounded-full border border-sky-200 bg-[#EFF6FF] text-[#2563EB] text-xs font-semibold">
-                            {app.status}
-                          </span>
                         </div>
-                        {app.status === 'Correction Required' && app.correctionNote && (
-                          <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
-                            <strong>Correction Needed:</strong> {app.correctionNote}
-                          </div>
-                        )}
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E7EB]">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedAffidavitDetail(app)}
-                            className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] text-xs font-semibold text-[#111827] inline-flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <Eye className="w-3.5 h-3.5 text-[#2563EB]" />
-                            <span>View Details</span>
-                          </button>
-                          <div className="flex flex-wrap gap-2">
-                            {app.status === 'Correction Required' && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingAffidavitAppId(app.id);
-                                  setPortalTab('affidavit-services');
-                                }}
-                                className="min-h-[38px] px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                                <span>Fix & Resubmit</span>
-                              </button>
-                            )}
-                            {app.finalDocument && (
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  const doc = app.finalDocument!;
-                                  const res = await authFetch(`/api/affidavits/documents/${doc.id}/download`);
-                                  if (res.ok) {
-                                    const blob = await res.blob();
-                                    const url = URL.createObjectURL(blob);
-                                    const a = document.createElement('a');
-                                    a.href = url;
-                                    a.download = doc.originalFileName;
-                                    document.body.appendChild(a);
-                                    a.click();
-                                    a.remove();
-                                    setTimeout(() => URL.revokeObjectURL(url), 4000);
-                                  }
-                                }}
-                                className="min-h-[38px] px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                              >
-                                <Download className="w-3.5 h-3.5" />
-                                <span>Download Processed File</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
             </div>
           )}
 
-          {/* ================= 4. MY DOCUMENTS ================= */}
-          {portalTab === 'documents' && (
-            <div className="space-y-5">
-              <div>
-                <h1 className="text-xl font-extrabold text-[#111827]">My Documents</h1>
-                <p className="text-xs sm:text-sm text-slate-600">
-                  Download your administrator-approved official attestation PDF letters and processed affidavits.
-                </p>
-              </div>
+          {/* ================= 4. MY DOCUMENTS & DIGITAL DELIVERIES ================= */}
+          {portalTab === 'documents' && (() => {
+            const digitalDeliveredApps = affidavitApps.filter((a) =>
+              Boolean(
+                a.fulfilmentPayload &&
+                  (a.fulfilmentPayload.pin ||
+                    a.fulfilmentPayload.serialNumber ||
+                    a.fulfilmentPayload.token ||
+                    a.fulfilmentPayload.accessLink)
+              )
+            );
+            const processedDocApps = affidavitApps.filter((a) => Boolean(a.finalDocument));
 
-              {approvedDocuments.length === 0 && affidavitApps.filter((a) => Boolean(a.finalDocument)).length === 0 ? (
-                <div className="bg-white rounded-3xl border border-[#E5E7EB] p-8 text-center space-y-3">
-                  <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center mx-auto">
-                    <FileCheck2 className="w-6 h-6" />
-                  </div>
-                  <div className="text-base font-bold text-[#111827]">No approved documents ready yet</div>
-                  <p className="text-xs text-slate-600 max-w-md mx-auto">
-                    Once your submitted Parent/Guardian Attestation or Affidavit application is verified and completed, your downloadable file will appear here.
+            return (
+              <div className="space-y-5">
+                <div>
+                  <h1 className="text-xl font-extrabold text-[#111827]">My Documents &amp; Fulfilment</h1>
+                  <p className="text-xs sm:text-sm text-slate-600">
+                    Download your official attestation PDF letters, generated documents, and delivered digital PINs.
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => switchSection('applications')}
-                    className="min-h-[42px] px-5 py-2 rounded-xl bg-[#EFF6FF] text-[#2563EB] text-xs font-bold cursor-pointer"
-                  >
-                    Check Application Status
-                  </button>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {approvedDocuments.map((app) => (
-                    <div
-                      key={app.id}
-                      className="bg-white rounded-2xl border border-[#E5E7EB] p-5 flex flex-col justify-between gap-4"
-                    >
-                      <div className="flex items-start gap-3.5">
-                        <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                          <FileCheck2 className="w-6 h-6" />
-                        </div>
-                        <div className="min-w-0 space-y-1">
-                          <div className="text-xs font-mono-nums font-bold text-[#2563EB]">
-                            {app.referenceNumber} {app.latestDocument ? `· v${app.latestDocument.version}` : ''}
-                          </div>
-                          <h3 className="text-sm font-bold text-[#111827] truncate">
-                            Parent/Guardian Attestation Letter
-                          </h3>
-                          <p className="text-xs text-slate-600 truncate">
-                            {app.institutionName}
-                          </p>
-                          <p className="text-[11px] text-slate-500">
-                            Student: {app.studentFullName}
-                          </p>
-                        </div>
-                      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadPdf(app)}
-                        className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        <Download className="w-4 h-4" />
-                        <span>Download Official A4 PDF</span>
-                      </button>
+                {approvedDocuments.length === 0 &&
+                processedDocApps.length === 0 &&
+                digitalDeliveredApps.length === 0 ? (
+                  <div className="bg-white rounded-3xl border border-[#E5E7EB] p-8 text-center space-y-3">
+                    <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center mx-auto">
+                      <FileCheck2 className="w-6 h-6" />
                     </div>
-                  ))}
+                    <div className="text-base font-bold text-[#111827]">No approved documents ready yet</div>
+                    <p className="text-xs text-slate-600 max-w-md mx-auto">
+                      Once your submitted Parent/Guardian Attestation or service application is verified and completed, your downloadable PDF or digital credentials will appear here.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => switchSection('applications')}
+                      className="min-h-[42px] px-5 py-2 rounded-xl bg-[#EFF6FF] text-[#2563EB] text-xs font-bold cursor-pointer"
+                    >
+                      Check Application Status
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {approvedDocuments.map((app) => (
+                      <div
+                        key={app.id}
+                        className="bg-white rounded-2xl border border-[#E5E7EB] p-5 flex flex-col justify-between gap-4"
+                      >
+                        <div className="flex items-start gap-3.5">
+                          <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                            <FileCheck2 className="w-6 h-6" />
+                          </div>
+                          <div className="min-w-0 space-y-1">
+                            <div className="text-xs font-mono-nums font-bold text-[#2563EB]">
+                              {app.referenceNumber} {app.latestDocument ? `· v${app.latestDocument.version}` : ''}
+                            </div>
+                            <h3 className="text-sm font-bold text-[#111827] truncate">
+                              Parent/Guardian Attestation Letter
+                            </h3>
+                            <p className="text-xs text-slate-600 truncate">{app.institutionName}</p>
+                            <p className="text-[11px] text-slate-500">Student: {app.studentFullName}</p>
+                          </div>
+                        </div>
 
-                  {affidavitApps
-                    .filter((a) => Boolean(a.finalDocument))
-                    .map((app) => (
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadPdf(app)}
+                          className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                          <Download className="w-4 h-4" />
+                          <span>Download Official A4 PDF</span>
+                        </button>
+                      </div>
+                    ))}
+
+                    {processedDocApps.map((app) => (
                       <div
                         key={app.id}
                         className="bg-white rounded-2xl border border-[#E5E7EB] p-5 flex flex-col justify-between gap-4"
@@ -2336,14 +2506,55 @@ export const StudentPortalView: React.FC = () => {
                           className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
                         >
                           <Download className="w-4 h-4" />
-                          <span>Download Processed Affidavit</span>
+                          <span>Download Official Document</span>
                         </button>
                       </div>
                     ))}
-                </div>
-              )}
-            </div>
-          )}
+
+                    {digitalDeliveredApps.map((app) => (
+                      <div
+                        key={`dig-${app.id}`}
+                        className="bg-gradient-to-br from-emerald-50 to-white rounded-2xl border-2 border-emerald-200 p-5 flex flex-col justify-between gap-3"
+                      >
+                        <div className="flex items-start gap-3">
+                          <div className="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                            <KeyRound className="w-5 h-5" />
+                          </div>
+                          <div className="min-w-0 space-y-1">
+                            <div className="text-xs font-mono-nums font-bold text-[#2563EB]">
+                              {app.referenceNumber} · Digital Delivery
+                            </div>
+                            <h3 className="text-sm font-bold text-[#111827] truncate">
+                              {app.affidavitTitleSnapshot}
+                            </h3>
+                            <div className="text-xs font-mono-nums text-[#111827] space-y-0.5 pt-1">
+                              {app.fulfilmentPayload?.pin && <div>PIN: <strong>{app.fulfilmentPayload.pin}</strong></div>}
+                              {app.fulfilmentPayload?.serialNumber && (
+                                <div>Serial: <strong>{app.fulfilmentPayload.serialNumber}</strong></div>
+                              )}
+                              {app.fulfilmentPayload?.token && <div>Token: <strong>{app.fulfilmentPayload.token}</strong></div>}
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedAffidavitDetail(app);
+                            setPortalTab('applications');
+                          }}
+                          className="w-full min-h-[42px] py-2 px-4 rounded-xl bg-white border border-emerald-300 text-emerald-800 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-emerald-50"
+                        >
+                          <Eye className="w-4 h-4" />
+                          <span>Open Full Credentials</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* ================= 5. PAYMENT & STEP-BY-STEP APPLICATION WIZARD ================= */}
           {portalTab === 'apply' && (

@@ -1,19 +1,28 @@
 export type AffidavitStatus =
+  | 'Pending Payment'
+  | 'Awaiting Payment'
+  | 'Awaiting Submission'
+  | 'Submitted'
   | 'Pending Review'
   | 'Under Review'
-  | 'Correction Required'
-  | 'Awaiting Payment'
   | 'Processing'
+  | 'Awaiting Additional Information'
+  | 'Correction Required'
+  | 'Approved'
   | 'Ready for Collection'
   | 'Completed'
   | 'Rejected';
 
 export const AFFIDAVIT_STATUSES: AffidavitStatus[] = [
+  'Pending Payment',
+  'Awaiting Submission',
+  'Submitted',
   'Pending Review',
   'Under Review',
-  'Correction Required',
-  'Awaiting Payment',
   'Processing',
+  'Awaiting Additional Information',
+  'Correction Required',
+  'Approved',
   'Ready for Collection',
   'Completed',
   'Rejected'
@@ -39,7 +48,78 @@ export type CommonCustomerFieldKey =
   | 'passportPhoto'
   | 'signature';
 
-export type DynamicFieldType = 'text' | 'textarea' | 'date' | 'select' | 'tel' | 'number';
+export type DynamicFieldType =
+  | 'text'
+  | 'textarea'
+  | 'number'
+  | 'date'
+  | 'select'
+  | 'radio'
+  | 'checkbox_group'
+  | 'yes_no'
+  | 'file'
+  | 'image'
+  | 'document'
+  | 'signature'
+  | 'tel';
+
+export const DYNAMIC_FIELD_TYPE_OPTIONS: { value: DynamicFieldType; label: string; description: string }[] = [
+  { value: 'text', label: 'Short Text', description: 'Single-line text input' },
+  { value: 'textarea', label: 'Long Text', description: 'Multi-line paragraph response' },
+  { value: 'number', label: 'Number', description: 'Numeric value with optional min/max' },
+  { value: 'date', label: 'Date', description: 'Calendar date picker' },
+  { value: 'tel', label: 'Phone Number', description: 'Telephone contact input' },
+  { value: 'select', label: 'Dropdown', description: 'Dropdown list selection' },
+  { value: 'radio', label: 'Single-Choice Radio', description: 'Select one option via radio buttons' },
+  { value: 'checkbox_group', label: 'Multiple-Choice Checkbox', description: 'Select one or more options' },
+  { value: 'yes_no', label: 'Yes / No Question', description: 'Boolean Yes or No toggle' },
+  { value: 'file', label: 'File Upload', description: 'Any permitted document or image upload' },
+  { value: 'image', label: 'Image Upload', description: 'JPG or PNG image upload' },
+  { value: 'document', label: 'Document Upload', description: 'Official PDF or scanned document' },
+  { value: 'signature', label: 'Signature Upload', description: 'Signed specimen image or PDF' }
+];
+
+export interface FieldValidationRules {
+  minLength?: number;
+  maxLength?: number;
+  min?: number;
+  max?: number;
+  pattern?: string;
+  patternMessage?: string;
+}
+
+export type FulfilmentMethod =
+  | 'automatic_pdf'
+  | 'admin_processing'
+  | 'digital_product'
+  | 'external_service';
+
+export const FULFILMENT_METHOD_OPTIONS: {
+  value: FulfilmentMethod;
+  label: string;
+  shortDesc: string;
+}[] = [
+  {
+    value: 'automatic_pdf',
+    label: 'Automatic PDF Generation from Document Template',
+    shortDesc: 'Generate formatted A4 PDF from an assigned template populated with customer submission answers and date.'
+  },
+  {
+    value: 'admin_processing',
+    label: 'Manual Admin Processing + Upload Processed Document',
+    shortDesc: 'Administrator reviews application and attaches a processed legal/official file for download.'
+  },
+  {
+    value: 'digital_product',
+    label: 'Digital Product Delivery (PIN / Serial / Token / Download)',
+    shortDesc: 'Administrator fulfills request by delivering a PIN, serial number, token, or digital code to customer dashboard.'
+  },
+  {
+    value: 'external_service',
+    label: 'External Service / Assisted Processing + Instructions',
+    shortDesc: 'Provides assisted external portal/institutional processing instructions, links, and status updates.'
+  }
+];
 
 export interface CustomerAffidavitProfile {
   userId: string;
@@ -73,6 +153,7 @@ export interface AffidavitFieldConfig {
   placeholder?: string;
   helpText?: string;
   options?: string[];
+  validationRules?: FieldValidationRules;
   isRequired: boolean;
   sortOrder: number;
 }
@@ -92,6 +173,14 @@ export interface AffidavitServiceRecord {
   description: string;
   instructions: string;
   categoryGroup: string;
+  categoryId?: string;
+  fulfilmentMethod?: FulfilmentMethod;
+  templateId?: string | null;
+  estimatedMinutes?: number;
+  processingInfo?: string;
+  iconName?: string;
+  externalUrl?: string | null;
+  externalInstructions?: string | null;
   requiredCustomerFields: CommonCustomerFieldKey[];
   requiredDocumentTypes: RequiredDocumentOption[];
   requiresPassportPhoto: boolean;
@@ -99,8 +188,69 @@ export interface AffidavitServiceRecord {
   feeNgn: number;
   paymentRequired: boolean;
   isActive: boolean;
+  isReady?: boolean;
+  readinessReason?: string | null;
   updatedAt: string;
   fields?: AffidavitFieldConfig[];
+}
+
+export interface TemplateBodyBlock {
+  id: string;
+  text: string;
+  align?: 'left' | 'center' | 'right' | 'justify';
+  bold?: boolean;
+  fontSize?: number;
+  marginBottom?: number;
+}
+
+export interface DocumentTemplateRecord {
+  id: string;
+  name: string;
+  description: string;
+  headerBannerText: string;
+  subHeaderText: string;
+  recipientBlock: string;
+  documentTitle: string;
+  bodyBlocks: TemplateBodyBlock[];
+  footerSignatureText: string;
+  fontFamily: 'Times' | 'Helvetica';
+  titleFontSize: number;
+  bodyFontSize: number;
+  lineGap: number;
+  marginTop: number;
+  marginRight: number;
+  marginBottom: number;
+  marginLeft: number;
+  showReferenceHeader: boolean;
+  showSubmissionDate: boolean;
+  fieldMappings: Record<string, string>;
+  sampleFileName?: string | null;
+  sampleFileMime?: string | null;
+  sampleFilePath?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ServiceGeneratedDocumentRecord {
+  id: string;
+  applicationId: string;
+  templateId: string;
+  documentId: string;
+  submittedDateUsed: string;
+  createdAt: string;
+}
+
+export interface FulfilmentPayload {
+  method: FulfilmentMethod;
+  pin?: string;
+  serialNumber?: string;
+  token?: string;
+  accessLink?: string;
+  instructions?: string;
+  externalReference?: string;
+  deliveredAt?: string;
+  deliveredByName?: string;
 }
 
 export interface AffidavitAnswerRecord {
@@ -161,6 +311,9 @@ export interface AffidavitApplicationRecord {
   userId: string;
   affidavitServiceId: string;
   affidavitTitleSnapshot: string;
+  categoryIdSnapshot?: string | null;
+  categoryNameSnapshot?: string | null;
+  fulfilmentMethodSnapshot?: FulfilmentMethod;
   status: AffidavitStatus;
   paymentId?: string | null;
   paymentReference?: string | null;
@@ -170,6 +323,9 @@ export interface AffidavitApplicationRecord {
   correctionNote?: string | null;
   rejectionReason?: string | null;
   finalDocumentId?: string | null;
+  fulfilmentPayload?: FulfilmentPayload | null;
+  fulfilledAt?: string | null;
+  fulfilledBy?: string | null;
   submittedAt?: string | null;
   createdAt: string;
   updatedAt: string;

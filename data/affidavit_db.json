@@ -1,5 +1,28 @@
 {
-  "customerProfiles": [],
+  "customerProfiles": [
+    {
+      "userId": "usr-1797531044565-b9ca2e7d",
+      "firstName": "Adaeze",
+      "middleName": "Verification",
+      "surname": "Okafor",
+      "dateOfBirth": "",
+      "gender": "",
+      "maritalStatus": "",
+      "occupation": "",
+      "phoneNumber": "08012345678",
+      "email": "verify.student.1797531044562@example.com",
+      "residentialAddress": "",
+      "nationality": "Nigerian",
+      "stateOfOrigin": "",
+      "lga": "",
+      "townOfOrigin": "",
+      "idType": "NIN",
+      "idNumber": "",
+      "passportPhotoDocId": null,
+      "signatureDocId": null,
+      "updatedAt": "2026-12-17T18:10:44.765Z"
+    }
+  ],
   "services": [
     {
       "id": "aff-svc-01",
@@ -1860,6 +1883,95 @@
       "paymentRequired": true,
       "isActive": true,
       "updatedAt": "2026-12-16T12:54:12.535Z"
+    },
+    {
+      "id": "svc-dyn-mxrvkmrz-1kt",
+      "numberOrder": 38,
+      "slug": "test-statutory-declaration-of-age",
+      "title": "Test Statutory Declaration of Age",
+      "description": "Automated age declaration verification service",
+      "instructions": "Complete all 5 questions accurately.",
+      "categoryGroup": "Identity & Vital Records",
+      "categoryId": "cat-affidavits-attestations",
+      "fulfilmentMethod": "automatic_pdf",
+      "templateId": "tpl-mxrvkmqp-3cox",
+      "estimatedMinutes": 15,
+      "processingInfo": "Instant PDF upon approval.",
+      "iconName": "FileText",
+      "externalUrl": "",
+      "externalInstructions": "",
+      "requiredCustomerFields": [
+        "firstName",
+        "surname",
+        "email",
+        "phoneNumber"
+      ],
+      "requiredDocumentTypes": [],
+      "requiresPassportPhoto": false,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-17T18:10:44.687Z"
+    },
+    {
+      "id": "svc-dyn-mxrvkmtf-yt6",
+      "numberOrder": 39,
+      "slug": "test-waec-result-checker-pin",
+      "title": "Test WAEC Result Checker PIN",
+      "description": "Order official WAEC result checker PIN & serial number.",
+      "instructions": "Complete your customer profile, fill all required details, and upload any supporting document.",
+      "categoryGroup": "Digital Academic Pins",
+      "categoryId": "cat-affidavits-attestations",
+      "fulfilmentMethod": "digital_product",
+      "templateId": null,
+      "estimatedMinutes": 15,
+      "processingInfo": "",
+      "iconName": "FileText",
+      "externalUrl": "",
+      "externalInstructions": "",
+      "requiredCustomerFields": [
+        "firstName",
+        "surname",
+        "email"
+      ],
+      "requiredDocumentTypes": [],
+      "requiresPassportPhoto": false,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-17T18:10:44.739Z"
+    },
+    {
+      "id": "svc-dyn-mxrvkmu1-41a",
+      "numberOrder": 40,
+      "slug": "original-service-title",
+      "title": "Renamed Service Title",
+      "description": "Service before rename",
+      "instructions": "Complete your customer profile, fill all required details, and upload any supporting document.",
+      "categoryGroup": "General",
+      "categoryId": "cat-1797531044758-5c56",
+      "fulfilmentMethod": "admin_processing",
+      "templateId": null,
+      "estimatedMinutes": 15,
+      "processingInfo": "",
+      "iconName": "FileText",
+      "externalUrl": "",
+      "externalInstructions": "",
+      "requiredCustomerFields": [
+        "firstName",
+        "surname"
+      ],
+      "requiredDocumentTypes": [],
+      "requiresPassportPhoto": false,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-17T18:10:44.797Z",
+      "isReady": true,
+      "readinessReason": null
     }
   ],
   "fieldConfigs": [
@@ -4049,12 +4161,420 @@
       "options": [],
       "isRequired": true,
       "sortOrder": 7
+    },
+    {
+      "id": "svc-dyn-mxrvkmrz-1kt-fld-1797531044688-1",
+      "affidavitServiceId": "svc-dyn-mxrvkmrz-1kt",
+      "fieldKey": "declared_birth_date",
+      "label": "Declared Date of Birth",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "validationRules": {},
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "svc-dyn-mxrvkmrz-1kt-fld-1797531044688-2",
+      "affidavitServiceId": "svc-dyn-mxrvkmrz-1kt",
+      "fieldKey": "birth_place",
+      "label": "Place of Birth",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "validationRules": {
+        "minLength": 3
+      },
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "svc-dyn-mxrvkmrz-1kt-fld-1797531044688-3",
+      "affidavitServiceId": "svc-dyn-mxrvkmrz-1kt",
+      "fieldKey": "gender_choice",
+      "label": "Gender",
+      "fieldType": "radio",
+      "placeholder": "",
+      "helpText": "",
+      "options": [
+        "Male",
+        "Female"
+      ],
+      "validationRules": {},
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "svc-dyn-mxrvkmrz-1kt-fld-1797531044688-4",
+      "affidavitServiceId": "svc-dyn-mxrvkmrz-1kt",
+      "fieldKey": "has_hospital_record",
+      "label": "Hospital Record Available?",
+      "fieldType": "yes_no",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "validationRules": {},
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "svc-dyn-mxrvkmrz-1kt-fld-1797531044688-5",
+      "affidavitServiceId": "svc-dyn-mxrvkmrz-1kt",
+      "fieldKey": "declaration_reasons",
+      "label": "Purposes",
+      "fieldType": "checkbox_group",
+      "placeholder": "",
+      "helpText": "",
+      "options": [
+        "University Admission",
+        "Passport Application",
+        "Employment"
+      ],
+      "validationRules": {},
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "svc-dyn-mxrvkmtf-yt6-fld-1797531044740-1",
+      "affidavitServiceId": "svc-dyn-mxrvkmtf-yt6",
+      "fieldKey": "exam_type",
+      "label": "Examination Diet",
+      "fieldType": "select",
+      "placeholder": "",
+      "helpText": "",
+      "options": [
+        "May/June WASSCE",
+        "Nov/Dec GCE"
+      ],
+      "validationRules": {},
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "svc-dyn-mxrvkmtf-yt6-fld-1797531044740-2",
+      "affidavitServiceId": "svc-dyn-mxrvkmtf-yt6",
+      "fieldKey": "exam_year",
+      "label": "Exam Year",
+      "fieldType": "number",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "validationRules": {
+        "min": 1990,
+        "max": 2026
+      },
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "svc-dyn-mxrvkmu1-41a-fld-1797531044783-1",
+      "affidavitServiceId": "svc-dyn-mxrvkmu1-41a",
+      "fieldKey": "reason_text",
+      "label": "Purpose",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "validationRules": {},
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "svc-dyn-mxrvkmu1-41a-fld-1797531044783-2",
+      "affidavitServiceId": "svc-dyn-mxrvkmu1-41a",
+      "fieldKey": "extra_code",
+      "label": "Verification Code",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "validationRules": {
+        "minLength": 5
+      },
+      "isRequired": true,
+      "sortOrder": 2
     }
   ],
-  "applications": [],
-  "answers": [],
-  "documents": [],
-  "statusHistory": [],
+  "templates": [
+    {
+      "id": "tpl-mxrvkmqp-3cox",
+      "name": "Verification Age Declaration Template",
+      "description": "Template for automated Statutory Declaration of Age testing",
+      "headerBannerText": "IN THE HIGH COURT OF JUSTICE",
+      "subHeaderText": "STATUTORY DECLARATION OF AGE",
+      "recipientBlock": "TO WHOM IT MAY CONCERN",
+      "documentTitle": "AFFIDAVIT OF STATUTORY DECLARATION OF AGE",
+      "bodyBlocks": [
+        {
+          "id": "b1",
+          "text": "I, {{full_name}}, hereby solemnly declare on {{submission_date}} that I was born on {{declared_birth_date}} at {{birth_place}}.",
+          "align": "justify",
+          "bold": false,
+          "fontSize": 11
+        },
+        {
+          "id": "b2",
+          "text": "Hospital Record Available: {{has_hospital_record}} | Gender: {{gender_choice}} | Reasons: {{declaration_reasons}}.",
+          "align": "left",
+          "bold": false,
+          "fontSize": 11
+        }
+      ],
+      "footerSignatureText": "Declarant: {{full_name}}",
+      "fontFamily": "Times",
+      "titleFontSize": 15,
+      "bodyFontSize": 11,
+      "lineGap": 4,
+      "marginTop": 56,
+      "marginRight": 56,
+      "marginBottom": 56,
+      "marginLeft": 56,
+      "showReferenceHeader": true,
+      "showSubmissionDate": true,
+      "fieldMappings": {
+        "full_name": "firstName"
+      },
+      "sampleFileName": null,
+      "sampleFileMime": null,
+      "sampleFilePath": null,
+      "isActive": true,
+      "createdAt": "2026-12-17T18:10:44.641Z",
+      "updatedAt": "2026-12-17T18:10:44.641Z"
+    }
+  ],
+  "generatedDocuments": [
+    {
+      "id": "sgd-1797531044716-bga0",
+      "applicationId": "aff-app-1797531044699-624",
+      "templateId": "tpl-mxrvkmqp-3cox",
+      "documentId": "aff-gen-1797531044715-897",
+      "submittedDateUsed": "2026-12-17T18:10:44.699Z",
+      "createdAt": "2026-12-17T18:10:44.716Z"
+    }
+  ],
+  "applications": [
+    {
+      "id": "aff-app-1797531044766-518",
+      "referenceNumber": "DOC-2026-593123",
+      "userId": "usr-1797531044565-b9ca2e7d",
+      "affidavitServiceId": "svc-dyn-mxrvkmu1-41a",
+      "affidavitTitleSnapshot": "Original Service Title",
+      "categoryIdSnapshot": "cat-1797531044758-5c56",
+      "categoryNameSnapshot": "Verification Test Category",
+      "fulfilmentMethodSnapshot": "admin_processing",
+      "status": "Submitted",
+      "paymentId": null,
+      "paymentReference": null,
+      "customerInfoSnapshot": {
+        "firstName": "Adaeze",
+        "surname": "Okafor"
+      },
+      "declarationConfirmed": true,
+      "adminNotes": "",
+      "correctionNote": null,
+      "rejectionReason": null,
+      "finalDocumentId": null,
+      "fulfilmentPayload": null,
+      "fulfilledAt": null,
+      "fulfilledBy": null,
+      "submittedAt": "2026-12-17T18:10:44.766Z",
+      "createdAt": "2026-12-17T18:10:44.766Z",
+      "updatedAt": "2026-12-17T18:10:44.766Z"
+    },
+    {
+      "id": "aff-app-1797531044747-429",
+      "referenceNumber": "DOC-2026-223078",
+      "userId": "usr-1797531044565-b9ca2e7d",
+      "affidavitServiceId": "svc-dyn-mxrvkmtf-yt6",
+      "affidavitTitleSnapshot": "Test WAEC Result Checker PIN",
+      "categoryIdSnapshot": "cat-affidavits-attestations",
+      "categoryNameSnapshot": "AFFIDAVITS & ATTESTATIONS",
+      "fulfilmentMethodSnapshot": "digital_product",
+      "status": "Completed",
+      "paymentId": null,
+      "paymentReference": null,
+      "customerInfoSnapshot": {
+        "firstName": "Adaeze",
+        "surname": "Okafor",
+        "email": "verify.student.1797531044562@example.com"
+      },
+      "declarationConfirmed": true,
+      "adminNotes": "",
+      "correctionNote": null,
+      "rejectionReason": null,
+      "finalDocumentId": null,
+      "fulfilmentPayload": {
+        "method": "digital_product",
+        "pin": "9988-7766-5544",
+        "serialNumber": "WRN20260001",
+        "instructions": "Enter PIN and Serial at https://www.waecdirect.org",
+        "deliveredAt": "2026-12-17T18:10:44.752Z",
+        "deliveredByName": "Isaiah (MNX)"
+      },
+      "fulfilledAt": "2026-12-17T18:10:44.752Z",
+      "fulfilledBy": "admin",
+      "submittedAt": "2026-12-17T18:10:44.747Z",
+      "createdAt": "2026-12-17T18:10:44.747Z",
+      "updatedAt": "2026-12-17T18:10:44.753Z"
+    },
+    {
+      "id": "aff-app-1797531044699-624",
+      "referenceNumber": "DOC-2026-155623",
+      "userId": "usr-1797531044565-b9ca2e7d",
+      "affidavitServiceId": "svc-dyn-mxrvkmrz-1kt",
+      "affidavitTitleSnapshot": "Test Statutory Declaration of Age",
+      "categoryIdSnapshot": "cat-affidavits-attestations",
+      "categoryNameSnapshot": "AFFIDAVITS & ATTESTATIONS",
+      "fulfilmentMethodSnapshot": "automatic_pdf",
+      "status": "Completed",
+      "paymentId": null,
+      "paymentReference": null,
+      "customerInfoSnapshot": {
+        "firstName": "Adaeze",
+        "surname": "Okafor",
+        "email": "verify.student.1797531044562@example.com",
+        "phoneNumber": "08012345678"
+      },
+      "declarationConfirmed": true,
+      "adminNotes": "",
+      "correctionNote": null,
+      "rejectionReason": null,
+      "finalDocumentId": "aff-gen-1797531044715-897",
+      "fulfilmentPayload": {
+        "method": "automatic_pdf",
+        "deliveredAt": "2026-12-17T18:10:44.717Z",
+        "deliveredByName": "Isaiah (MNX)"
+      },
+      "fulfilledAt": "2026-12-17T18:10:44.717Z",
+      "fulfilledBy": "admin",
+      "submittedAt": "2026-12-17T18:10:44.699Z",
+      "createdAt": "2026-12-17T18:10:44.699Z",
+      "updatedAt": "2026-12-17T18:10:44.717Z"
+    }
+  ],
+  "answers": [
+    {
+      "id": "aff-app-1797531044699-624-ans-1",
+      "applicationId": "aff-app-1797531044699-624",
+      "fieldKey": "declared_birth_date",
+      "fieldLabel": "Declared Date of Birth",
+      "fieldValue": "2004-05-14"
+    },
+    {
+      "id": "aff-app-1797531044699-624-ans-2",
+      "applicationId": "aff-app-1797531044699-624",
+      "fieldKey": "birth_place",
+      "fieldLabel": "Place of Birth",
+      "fieldValue": "Enugu Teaching Hospital"
+    },
+    {
+      "id": "aff-app-1797531044699-624-ans-3",
+      "applicationId": "aff-app-1797531044699-624",
+      "fieldKey": "gender_choice",
+      "fieldLabel": "Gender",
+      "fieldValue": "Female"
+    },
+    {
+      "id": "aff-app-1797531044699-624-ans-4",
+      "applicationId": "aff-app-1797531044699-624",
+      "fieldKey": "has_hospital_record",
+      "fieldLabel": "Hospital Record Available?",
+      "fieldValue": "Yes"
+    },
+    {
+      "id": "aff-app-1797531044699-624-ans-5",
+      "applicationId": "aff-app-1797531044699-624",
+      "fieldKey": "declaration_reasons",
+      "fieldLabel": "Purposes",
+      "fieldValue": "University Admission, Passport Application"
+    },
+    {
+      "id": "aff-app-1797531044747-429-ans-1",
+      "applicationId": "aff-app-1797531044747-429",
+      "fieldKey": "exam_type",
+      "fieldLabel": "Examination Diet",
+      "fieldValue": "May/June WASSCE"
+    },
+    {
+      "id": "aff-app-1797531044747-429-ans-2",
+      "applicationId": "aff-app-1797531044747-429",
+      "fieldKey": "exam_year",
+      "fieldLabel": "Exam Year",
+      "fieldValue": "2025"
+    },
+    {
+      "id": "aff-app-1797531044766-518-ans-1",
+      "applicationId": "aff-app-1797531044766-518",
+      "fieldKey": "reason_text",
+      "fieldLabel": "Purpose",
+      "fieldValue": "Snapshot verification"
+    }
+  ],
+  "documents": [
+    {
+      "id": "aff-gen-1797531044715-897",
+      "applicationId": "aff-app-1797531044699-624",
+      "userId": "usr-1797531044565-b9ca2e7d",
+      "documentCategory": "generated_official_pdf",
+      "originalFileName": "DOC-2026-155623_Test Statutory Declaration of Age.pdf",
+      "storedRelativePath": "usr-1797531044565-b9ca2e7d/generated-e269546c-1ee5-493f-8059-750542cbd891.pdf",
+      "mimeType": "application/pdf",
+      "fileSize": 2343,
+      "sha256Checksum": "6e54e1fb1f65bd5d5536e53faace0ef1a5398693d17426943945c261bf6f5e3d",
+      "uploadedByRole": "admin",
+      "isFinalProcessed": true,
+      "createdAt": "2026-12-17T18:10:44.715Z"
+    }
+  ],
+  "statusHistory": [
+    {
+      "id": "aff-app-1797531044766-518-hist-1",
+      "applicationId": "aff-app-1797531044766-518",
+      "status": "Submitted",
+      "changedById": "usr-1797531044565-b9ca2e7d",
+      "changedByName": "Adaeze Verification Student",
+      "note": "Application submitted by customer.",
+      "createdAt": "2026-12-17T18:10:44.766Z"
+    },
+    {
+      "id": "aff-app-1797531044747-429-hist-1797531044753",
+      "applicationId": "aff-app-1797531044747-429",
+      "status": "Completed",
+      "changedById": "admin",
+      "changedByName": "Isaiah (MNX)",
+      "note": "Delivered digital fulfilment details to customer dashboard.",
+      "createdAt": "2026-12-17T18:10:44.753Z"
+    },
+    {
+      "id": "aff-app-1797531044747-429-hist-1",
+      "applicationId": "aff-app-1797531044747-429",
+      "status": "Submitted",
+      "changedById": "usr-1797531044565-b9ca2e7d",
+      "changedByName": "Adaeze Verification Student",
+      "note": "Application submitted by customer.",
+      "createdAt": "2026-12-17T18:10:44.747Z"
+    },
+    {
+      "id": "aff-app-1797531044699-624-hist-1797531044717",
+      "applicationId": "aff-app-1797531044699-624",
+      "status": "Completed",
+      "changedById": "admin",
+      "changedByName": "Isaiah (MNX)",
+      "note": "Generated official PDF (DOC-2026-155623_Test Statutory Declaration of Age.pdf) from template \"Verification Age Declaration Template\" using submission date 2026-12-17.",
+      "createdAt": "2026-12-17T18:10:44.717Z"
+    },
+    {
+      "id": "aff-app-1797531044699-624-hist-1",
+      "applicationId": "aff-app-1797531044699-624",
+      "status": "Submitted",
+      "changedById": "usr-1797531044565-b9ca2e7d",
+      "changedByName": "Adaeze Verification Student",
+      "note": "Application submitted by customer.",
+      "createdAt": "2026-12-17T18:10:44.699Z"
+    }
+  ],
   "payments": [],
   "pricingMigratedV2": true,
   "catalogSeeded": true
