@@ -18,7 +18,8 @@ interface AttestationDocumentPreviewProps {
 }
 
 function formatOrdinalDate(date: Date): { day: string; suffix: string; monthYear: string } {
-  const dayNum = date.getDate();
+  const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
+  const dayNum = safeDate.getDate();
   const months = [
     'January',
     'February',
@@ -42,7 +43,7 @@ function formatOrdinalDate(date: Date): { day: string; suffix: string; monthYear
   return {
     day: String(dayNum),
     suffix,
-    monthYear: `${months[date.getMonth()]}, ${date.getFullYear()}`
+    monthYear: `${months[safeDate.getMonth()]}, ${safeDate.getFullYear()}`
   };
 }
 
@@ -59,6 +60,10 @@ function getRelationshipWording(rel: RelationshipType): string {
   }
 }
 
+function getClosingDesignation(rel: RelationshipType): '(Parent)' | '(Guardian)' {
+  return rel === 'Guardian' ? '(Guardian)' : '(Parent)';
+}
+
 export const AttestationDocumentPreview: React.FC<AttestationDocumentPreviewProps> = ({
   institutionName,
   recipientDesignation,
@@ -71,11 +76,11 @@ export const AttestationDocumentPreview: React.FC<AttestationDocumentPreviewProp
   relationshipType,
   parentPhone,
   parentAddress,
-  issueDate = new Date(),
-  referenceNumber
+  issueDate = new Date()
 }) => {
   const dateParts = formatOrdinalDate(issueDate);
   const relPhrase = getRelationshipWording(relationshipType);
+  const closingDesignation = getClosingDesignation(relationshipType);
   const cleanDesignation = (recipientDesignation || 'The Registrar').trim().replace(/,+$/, '');
   const cleanInst = (institutionName || '[Institution Name]').trim().replace(/,+$/, '');
   const cleanAddr = (institutionAddress || '').trim().replace(/[.,]+$/, '');
@@ -86,30 +91,22 @@ export const AttestationDocumentPreview: React.FC<AttestationDocumentPreviewProp
 
   return (
     <div
-      className="bg-white text-black border border-slate-300 shadow-md mx-auto w-full max-w-[720px] p-6 sm:p-10 select-text"
+      className="bg-white text-black border border-slate-300 shadow-md mx-auto w-full max-w-[720px] p-6 sm:p-11 select-text"
       style={{ fontFamily: '"Times New Roman", Times, Georgia, serif' }}
     >
-      {/* Top Heading Banner */}
-      <div className="w-[88%] mx-auto bg-[#092B5C] text-white rounded-md py-2 px-4 text-center">
-        <h2 className="text-sm sm:text-lg font-bold tracking-wide uppercase m-0">
-          PARENT/GUARDIAN ATTESTATION LETTER
-        </h2>
-      </div>
+      {/* Top Heading: Centered, Bold, Uppercase, Underlined */}
+      <h2 className="text-center text-sm sm:text-lg font-bold uppercase underline underline-offset-4 tracking-wide m-0">
+        LETTER OF PARENT/GUARDIAN ATTESTATION
+      </h2>
 
-      {/* Double Navy-Blue Horizontal Lines */}
-      <div className="mt-2 space-y-[3px]">
-        <div className="h-[2.5px] bg-[#092B5C] w-full" />
-        <div className="h-[1px] bg-[#092B5C] w-full" />
-      </div>
-
-      {/* Date (Upper Right) */}
-      <div className="mt-4 text-right text-sm sm:text-[15px]">
+      {/* Submission Date (Upper Right) */}
+      <div className="mt-5 text-right text-sm sm:text-[15px]">
         Date: {dateParts.day}
         <sup className="text-[10px]">{dateParts.suffix}</sup> {dateParts.monthYear}
       </div>
 
       {/* Recipient Block (Left) */}
-      <div className="mt-2 font-bold text-sm sm:text-[15px] leading-snug space-y-0.5">
+      <div className="mt-3 font-bold text-sm sm:text-[15px] leading-snug space-y-0.5">
         <div>To:</div>
         <div>{cleanDesignation},</div>
         <div>{cleanInst},</div>
@@ -126,81 +123,77 @@ export const AttestationDocumentPreview: React.FC<AttestationDocumentPreviewProp
       {/* Salutation */}
       <div className="mt-4 text-sm sm:text-[15px]">Dear Sir/Madam,</div>
 
-      {/* Second Heading Banner */}
-      <div className="mt-4 w-[88%] mx-auto bg-[#092B5C] text-white rounded-md py-1.5 px-4 text-center">
-        <h3 className="text-xs sm:text-base font-bold tracking-wide uppercase m-0">
-          LETTER OF PARENT/GUARDIAN ATTESTATION
-        </h3>
-      </div>
+      {/* Numbered Justified Body Paragraphs */}
+      <div className="mt-4 space-y-3 text-sm sm:text-[15px] leading-relaxed text-justify">
+        <div className="flex items-start gap-2.5">
+          <span className="shrink-0 w-4">1.</span>
+          <p className="m-0 flex-1">
+            I, <strong>{parentFullName || '[PARENT/GUARDIAN FULL NAME]'}</strong>, being the{' '}
+            {relPhrase} of <strong>{studentFullName || '[STUDENT FULL NAME]'}</strong>, with
+            Registration Number{' '}
+            <strong>{(registrationNumber || '[REGISTRATION NUMBER]').toUpperCase()}</strong>, hereby
+            solemnly attest that the information on my personal particulars provided by my child
+            based on the institution are true, accurate and correct to the best of my knowledge and
+            belief.
+          </p>
+        </div>
 
-      {/* Justified Body Paragraphs */}
-      <div className="mt-5 space-y-3.5 text-sm sm:text-[15px] leading-relaxed text-justify">
-        <p>
-          I, <strong>{parentFullName || '[PARENT/GUARDIAN FULL NAME]'}</strong>, being the{' '}
-          {relPhrase} of <strong>{studentFullName || '[STUDENT FULL NAME]'}</strong>, with
-          Registration Number{' '}
-          <strong>{(registrationNumber || '[REGISTRATION NUMBER]').toUpperCase()}</strong>, hereby
-          solemnly attest that the information and personal particulars provided by my child/ward to
-          the institution are true, accurate and correct to the best of my knowledge and belief.
-        </p>
+        <div className="flex items-start gap-2.5">
+          <span className="shrink-0 w-4">2.</span>
+          <p className="m-0 flex-1">
+            I further affirm that I acknowledge and accept responsibility for the authenticity of
+            the document supplied and undertake to provide any accessory clarification or supporting
+            documentation if required by the institution.
+          </p>
+        </div>
 
-        <p>
-          I further affirm that I acknowledge and accept responsibility for the authenticity of the
-          information supplied and undertake to provide any necessary clarification or supporting
-          documentation if required by the institution.
-        </p>
-
-        <p>
-          I make this attestation voluntarily and in good faith for official documentation and
-          administrative purposes.
-        </p>
+        <div className="flex items-start gap-2.5">
+          <span className="shrink-0 w-4">3.</span>
+          <p className="m-0 flex-1">
+            I made this attestation voluntarily and in good faith for official documentation and
+            administrative purposes.
+          </p>
+        </div>
       </div>
 
       {/* Closing */}
       <div className="mt-4 text-sm sm:text-[15px]">Thank you for your consideration.</div>
 
-      <div className="mt-5 font-bold text-sm sm:text-[15px]">Yours faithfully,</div>
+      <div className="mt-4 text-sm sm:text-[15px]">Yours faithfully,</div>
 
-      {/* Blank Physical Signature Space */}
-      <div className="mt-10 w-56 border-b border-black" />
-
-      <div className="mt-1.5 font-bold text-sm sm:text-[15px] leading-tight">
-        <div className="uppercase">{parentFullName || '[GUARDIAN FULL NAME]'}</div>
-        <div>(Parent/Guardian)</div>
+      <div className="mt-8 text-sm sm:text-[15px] leading-tight">
+        <div className="font-bold uppercase">{parentFullName || '[PARENT/GUARDIAN FULL NAME]'}</div>
+        <div className="mt-0.5">{closingDesignation}</div>
       </div>
 
-      {/* Bottom Details Grid */}
+      {/* Left Contact Information */}
       <div className="mt-5 text-sm sm:text-[15px] space-y-1.5">
-        <div className="grid grid-cols-[138px_12px_1fr] items-start">
+        <div className="grid grid-cols-[142px_12px_1fr] items-start">
           <span className="font-bold">Phone Number</span>
           <span className="font-bold">:</span>
-          <span className="font-bold">{parentPhone || '[PHONE NUMBER]'}</span>
+          <span>{parentPhone || '[PHONE NUMBER]'}</span>
         </div>
-        <div className="grid grid-cols-[138px_12px_1fr] items-start">
+        <div className="grid grid-cols-[142px_12px_1fr] items-start">
           <span className="font-bold">Residential Address</span>
           <span className="font-bold">:</span>
           <span>{parentAddress || '[RESIDENTIAL ADDRESS]'}</span>
         </div>
-        <div className="grid grid-cols-[138px_12px_1fr] items-end pt-3">
-          <span className="font-bold">Signature</span>
-          <span className="font-bold">:</span>
-          <span className="inline-block w-44 border-b border-black mb-1" />
-        </div>
-        <div className="grid grid-cols-[138px_12px_1fr] items-start pt-1">
-          <span className="font-bold">Date</span>
-          <span className="font-bold">:</span>
-          <span>
-            {dateParts.day}
-            <sup className="text-[10px]">{dateParts.suffix}</sup> {dateParts.monthYear}
-          </span>
-        </div>
       </div>
 
-      {referenceNumber && (
-        <div className="mt-6 pt-2 border-t border-slate-200 text-right text-[10px] text-slate-500">
-          Preview Reference: {referenceNumber}
+      {/* Physical Signature Section (Lower-Right Side) */}
+      <div className="mt-10 flex justify-end">
+        <div className="w-56 text-sm sm:text-[15px]">
+          <div className="border-b border-black h-6 w-full" />
+          <div className="mt-1 font-bold">Signature</div>
+          <div className="mt-2">
+            <span className="font-bold">Date: </span>
+            <span>
+              {dateParts.day}
+              <sup className="text-[10px]">{dateParts.suffix}</sup> {dateParts.monthYear}
+            </span>
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 };

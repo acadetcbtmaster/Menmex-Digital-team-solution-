@@ -869,7 +869,7 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                   relationshipType={selectedApp.relationshipType}
                   parentPhone={selectedApp.parentPhone}
                   parentAddress={selectedApp.parentAddress}
-                  issueDate={selectedApp.approvedAt ? new Date(selectedApp.approvedAt) : new Date()}
+                  issueDate={selectedApp.submittedAt ? new Date(selectedApp.submittedAt) : new Date(selectedApp.createdAt || Date.now())}
                   referenceNumber={selectedApp.referenceNumber}
                 />
               )}

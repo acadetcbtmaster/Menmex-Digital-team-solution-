@@ -13,9 +13,7 @@ interface WordToken {
   width: number;
 }
 
-const NAVY_BLUE = '#092B5C';
 const BLACK = '#000000';
-const MUTED_GRAY = '#64748B';
 
 export function getRelationshipPhrase(relationship: RelationshipType): string {
   switch (relationship) {
@@ -28,6 +26,10 @@ export function getRelationshipPhrase(relationship: RelationshipType): string {
     default:
       return 'parent/guardian';
   }
+}
+
+export function getClosingDesignation(relationship: RelationshipType): '(Parent)' | '(Guardian)' {
+  return relationship === 'Guardian' ? '(Guardian)' : '(Parent)';
 }
 
 export function formatOrdinalDateParts(date: Date): { day: string; suffix: string; rest: string } {
@@ -70,10 +72,13 @@ function drawDateWithOrdinal(
   x: number,
   y: number,
   fontSize: number,
-  alignRightEdge?: number
+  alignRightEdge?: number,
+  boldPrefix: boolean = false
 ) {
-  doc.font('Times-Roman').fontSize(fontSize).fillColor(BLACK);
+  doc.font(boldPrefix ? 'Times-Bold' : 'Times-Roman').fontSize(fontSize).fillColor(BLACK);
   const prefixW = prefix ? doc.widthOfString(prefix) : 0;
+
+  doc.font('Times-Roman').fontSize(fontSize);
   const dayW = doc.widthOfString(parts.day);
   doc.fontSize(fontSize * 0.65);
   const suffixW = doc.widthOfString(parts.suffix);
@@ -84,19 +89,25 @@ function drawDateWithOrdinal(
   let cursorX = alignRightEdge !== undefined ? alignRightEdge - totalW : x;
 
   if (prefix) {
-    doc.font('Times-Roman').fontSize(fontSize).text(prefix, cursorX, y, { lineBreak: false });
+    doc
+      .font(boldPrefix ? 'Times-Bold' : 'Times-Roman')
+      .fontSize(fontSize)
+      .fillColor(BLACK)
+      .text(prefix, cursorX, y, { lineBreak: false });
     cursorX += prefixW;
   }
-  doc.font('Times-Roman').fontSize(fontSize).text(parts.day, cursorX, y, { lineBreak: false });
+
+  doc.font('Times-Roman').fontSize(fontSize).fillColor(BLACK).text(parts.day, cursorX, y, { lineBreak: false });
   cursorX += dayW;
 
   doc
     .font('Times-Roman')
     .fontSize(fontSize * 0.65)
+    .fillColor(BLACK)
     .text(parts.suffix, cursorX, y - fontSize * 0.16, { lineBreak: false });
   cursorX += suffixW;
 
-  doc.font('Times-Roman').fontSize(fontSize).text(parts.rest, cursorX, y, { lineBreak: false });
+  doc.font('Times-Roman').fontSize(fontSize).fillColor(BLACK).text(parts.rest, cursorX, y, { lineBreak: false });
 }
 
 function drawJustifiedRuns(
@@ -171,6 +182,34 @@ function drawJustifiedRuns(
   return y;
 }
 
+function drawNumberedJustifiedParagraph(
+  doc: PDFKit.PDFDocument,
+  itemNumber: string,
+  runs: TextRun[],
+  x: number,
+  startY: number,
+  maxWidth: number,
+  fontSize: number,
+  lineHeight: number
+): number {
+  const numberIndent = 20;
+  doc
+    .font('Times-Roman')
+    .fontSize(fontSize)
+    .fillColor(BLACK)
+    .text(itemNumber, x, startY, { lineBreak: false });
+
+  return drawJustifiedRuns(
+    doc,
+    runs,
+    x + numberIndent,
+    startY,
+    maxWidth - numberIndent,
+    fontSize,
+    lineHeight
+  );
+}
+
 export async function generateAttestationPdfBuffer(
   app: AttestationApplicationRecord,
   options: {
@@ -185,9 +224,9 @@ export async function generateAttestationPdfBuffer(
     const doc = new PDFDocument({
       size: 'A4',
       layout: 'portrait',
-      margins: { top: 34, bottom: 18, left: 50, right: 50 },
+      margins: { top: 44, bottom: 36, left: 54, right: 54 },
       info: {
-        Title: `Parent/Guardian Attestation Letter - ${app.referenceNumber}`,
+        Title: `Letter of Parent/Guardian Attestation - ${app.referenceNumber}`,
         Author: 'Menmex Digital Solution team network',
         Subject: `Parent/Guardian Attestation Letter for ${app.studentFullName}`,
         Keywords: `Attestation, ${app.referenceNumber}, ${docRef}`
@@ -204,66 +243,38 @@ export async function generateAttestationPdfBuffer(
     });
 
     const pageWidth = 595.28;
-    const marginLeft = 50;
-    const marginRight = 50;
-    const contentWidth = pageWidth - marginLeft - marginRight; // 495.28pt
+    const marginLeft = 54;
+    const marginRight = 54;
+    const contentWidth = pageWidth - marginLeft - marginRight; // 487.28pt
     const rightEdge = pageWidth - marginRight;
 
-    const issueDate = options.generatedAt || (app.approvedAt ? new Date(app.approvedAt) : new Date());
+    // Strictly use saved application submission date (fallback only for unsubmitted drafts)
+    const rawSubmissionDate = app.submittedAt || options.generatedAt || app.createdAt;
+    const parsedDate = rawSubmissionDate ? new Date(rawSubmissionDate) : new Date();
+    const issueDate = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
     const dateParts = formatOrdinalDateParts(issueDate);
 
-    let y = 38;
+    let y = 46;
 
-    // 1. TOP HEADING BANNER: PARENT/GUARDIAN ATTESTATION LETTER
-    const topBannerWidth = contentWidth * 0.86;
-    const topBannerHeight = 29;
-    const topBannerX = marginLeft + (contentWidth - topBannerWidth) / 2;
-
-    doc
-      .save()
-      .roundedRect(topBannerX, y, topBannerWidth, topBannerHeight, 5.5)
-      .fill(NAVY_BLUE)
-      .restore();
-
+    // 1. TOP HEADING: Centered, bold, uppercase, underlined — nothing above it
     doc
       .font('Times-Bold')
-      .fontSize(14.5)
-      .fillColor('#FFFFFF')
-      .text('PARENT/GUARDIAN ATTESTATION LETTER', topBannerX, y + 7.5, {
-        width: topBannerWidth,
+      .fontSize(15)
+      .fillColor(BLACK)
+      .text('LETTER OF PARENT/GUARDIAN ATTESTATION', marginLeft, y, {
+        width: contentWidth,
         align: 'center',
-        lineBreak: false
+        underline: true
       });
 
-    y += topBannerHeight + 7;
+    y = doc.y + 18;
 
-    // 2. DOUBLE NAVY-BLUE HORIZONTAL LINES
-    doc
-      .save()
-      .moveTo(marginLeft, y)
-      .lineTo(rightEdge, y)
-      .lineWidth(2.0)
-      .strokeColor(NAVY_BLUE)
-      .stroke()
-      .restore();
+    // 2. DATE TOWARDS UPPER-RIGHT SIDE (Submission Date)
+    drawDateWithOrdinal(doc, 'Date: ', dateParts, marginLeft, y, 12, rightEdge, false);
 
-    doc
-      .save()
-      .moveTo(marginLeft, y + 3.8)
-      .lineTo(rightEdge, y + 3.8)
-      .lineWidth(1.0)
-      .strokeColor(NAVY_BLUE)
-      .stroke()
-      .restore();
+    y += 22;
 
-    y += 16;
-
-    // 3. DATE TOWARDS UPPER-RIGHT SIDE
-    drawDateWithOrdinal(doc, 'Date: ', dateParts, marginLeft, y, 12.2, rightEdge);
-
-    y += 20;
-
-    // 4. RECIPIENT BLOCK (LEFT SIDE, BOLD SERIF)
+    // 3. RECIPIENT BLOCK (LEFT SIDE)
     const recipientLines: string[] = ['To:'];
     const designation = (app.recipientDesignation || 'The Registrar').trim().replace(/,+$/, '');
     const instName = (app.institutionName || '').trim().replace(/,+$/, '');
@@ -284,50 +295,28 @@ export async function generateAttestationPdfBuffer(
       recipientLines.push(`${instAddr}.`);
     }
 
-    doc.font('Times-Bold').fontSize(12.2).fillColor(BLACK);
+    doc.font('Times-Bold').fontSize(12).fillColor(BLACK);
     for (const line of recipientLines) {
       doc.text(line, marginLeft, y, { width: contentWidth * 0.78 });
-      y = doc.y + 1.5;
+      y = doc.y + 2;
     }
 
-    y += 12;
+    y += 14;
 
-    // 5. SALUTATION
+    // 4. SALUTATION
     doc
       .font('Times-Roman')
-      .fontSize(12.2)
+      .fontSize(12)
       .fillColor(BLACK)
       .text('Dear Sir/Madam,', marginLeft, y);
 
-    y += 22;
+    y = doc.y + 16;
 
-    // 6. SECOND HEADING BANNER: LETTER OF PARENT/GUARDIAN ATTESTATION
-    const secondBannerWidth = contentWidth * 0.86;
-    const secondBannerHeight = 27;
-    const secondBannerX = marginLeft + (contentWidth - secondBannerWidth) / 2;
-
-    doc
-      .save()
-      .roundedRect(secondBannerX, y, secondBannerWidth, secondBannerHeight, 5.5)
-      .fill(NAVY_BLUE)
-      .restore();
-
-    doc
-      .font('Times-Bold')
-      .fontSize(13.5)
-      .fillColor('#FFFFFF')
-      .text('LETTER OF PARENT/GUARDIAN ATTESTATION', secondBannerX, y + 6.8, {
-        width: secondBannerWidth,
-        align: 'center',
-        lineBreak: false
-      });
-
-    y += secondBannerHeight + 16;
-
-    // 7. BODY PARAGRAPHS (JUSTIFIED, EXACT PRESERVED WORDING)
-    const bodyFontSize = 12.1;
+    // 5. THREE NUMBERED, JUSTIFIED PARAGRAPHS (EXACT REQUIRED WORDING)
+    const bodyFontSize = 12;
     const bodyLineHeight = 17.5;
     const relationshipPhrase = getRelationshipPhrase(app.relationshipType);
+    const closingDesignation = getClosingDesignation(app.relationshipType);
 
     const para1Runs: TextRun[] = [
       { text: 'I, ' },
@@ -337,90 +326,102 @@ export async function generateAttestationPdfBuffer(
       { text: ' with Registration Number ' },
       { text: `${app.registrationNumber.trim().toUpperCase()},`, bold: true },
       {
-        text: ' hereby solemnly attest that the information and personal particulars provided by my child/ward to the institution are true, accurate and correct to the best of my knowledge and belief.'
+        text: ' hereby solemnly attest that the information on my personal particulars provided by my child based on the institution are true, accurate and correct to the best of my knowledge and belief.'
       }
     ];
 
-    y = drawJustifiedRuns(doc, para1Runs, marginLeft, y, contentWidth, bodyFontSize, bodyLineHeight);
+    y = drawNumberedJustifiedParagraph(
+      doc,
+      '1.',
+      para1Runs,
+      marginLeft,
+      y,
+      contentWidth,
+      bodyFontSize,
+      bodyLineHeight
+    );
     y += 11;
 
     const para2Runs: TextRun[] = [
       {
-        text: 'I further affirm that I acknowledge and accept responsibility for the authenticity of the information supplied and undertake to provide any necessary clarification or supporting documentation if required by the institution.'
+        text: 'I further affirm that I acknowledge and accept responsibility for the authenticity of the document supplied and undertake to provide any accessory clarification or supporting documentation if required by the institution.'
       }
     ];
-    y = drawJustifiedRuns(doc, para2Runs, marginLeft, y, contentWidth, bodyFontSize, bodyLineHeight);
+    y = drawNumberedJustifiedParagraph(
+      doc,
+      '2.',
+      para2Runs,
+      marginLeft,
+      y,
+      contentWidth,
+      bodyFontSize,
+      bodyLineHeight
+    );
     y += 11;
 
     const para3Runs: TextRun[] = [
       {
-        text: 'I make this attestation voluntarily and in good faith for official documentation and administrative purposes.'
+        text: 'I made this attestation voluntarily and in good faith for official documentation and administrative purposes.'
       }
     ];
-    y = drawJustifiedRuns(doc, para3Runs, marginLeft, y, contentWidth, bodyFontSize, bodyLineHeight);
-    y += 12;
+    y = drawNumberedJustifiedParagraph(
+      doc,
+      '3.',
+      para3Runs,
+      marginLeft,
+      y,
+      contentWidth,
+      bodyFontSize,
+      bodyLineHeight
+    );
+    y += 14;
 
-    // 8. CLOSING & PHYSICAL SIGNATURE SPACE
+    // 6. CLOSING SECTION
     doc
       .font('Times-Roman')
-      .fontSize(12.2)
+      .fontSize(12)
       .fillColor(BLACK)
       .text('Thank you for your consideration.', marginLeft, y);
 
-    y += 22;
+    y = doc.y + 16;
 
     doc
-      .font('Times-Bold')
-      .fontSize(12.2)
+      .font('Times-Roman')
+      .fontSize(12)
       .fillColor(BLACK)
       .text('Yours faithfully,', marginLeft, y);
 
-    // Leave clean blank space for physical signature (no artificial/copied signature)
-    y += 42;
+    // Physical signing space before parent/guardian printed name
+    y = doc.y + 28;
 
-    // Signature horizontal rule
-    doc
-      .save()
-      .moveTo(marginLeft, y)
-      .lineTo(marginLeft + 230, y)
-      .lineWidth(1.0)
-      .strokeColor(BLACK)
-      .stroke()
-      .restore();
-
-    y += 5;
-
-    // GUARDIAN FULL NAME IN BOLD UPPERCASE + (Parent/Guardian)
     doc
       .font('Times-Bold')
-      .fontSize(11.8)
+      .fontSize(12)
       .fillColor(BLACK)
       .text(app.parentFullName.trim().toUpperCase(), marginLeft, y);
 
-    y = doc.y + 1;
+    y = doc.y + 2;
 
     doc
-      .font('Times-Bold')
-      .fontSize(11.5)
+      .font('Times-Roman')
+      .fontSize(12)
       .fillColor(BLACK)
-      .text('(Parent/Guardian)', marginLeft, y);
+      .text(closingDesignation, marginLeft, y);
 
-    y = doc.y + 18;
+    y = doc.y + 20;
 
-    // 9. BOTTOM DETAILS BLOCK WITH ALIGNED COLONS
+    // 7. CONTACT INFORMATION (LEFT ALIGNED BELOW CLOSING)
     const labelX = marginLeft;
-    const colonX = marginLeft + 128;
-    const valueX = marginLeft + 140;
+    const colonX = marginLeft + 126;
+    const valueX = marginLeft + 138;
     const valueWidth = rightEdge - valueX;
 
-    // Phone Number
     doc.font('Times-Bold').fontSize(11.8).fillColor(BLACK).text('Phone Number', labelX, y, { lineBreak: false });
     doc.font('Times-Bold').fontSize(11.8).text(':', colonX, y, { lineBreak: false });
-    doc.font('Times-Bold').fontSize(11.8).text(app.parentPhone.trim(), valueX, y, { width: valueWidth });
+    doc.font('Times-Roman').fontSize(11.8).text(app.parentPhone.trim(), valueX, y, { width: valueWidth });
 
-    y = doc.y + 5;
+    y = doc.y + 6;
 
-    // Residential Address
     doc.font('Times-Bold').fontSize(11.8).text('Residential Address', labelX, y, { lineBreak: false });
     doc.font('Times-Bold').fontSize(11.8).text(':', colonX, y, { lineBreak: false });
     doc.font('Times-Roman').fontSize(11.8).text(app.parentAddress.trim(), valueX, y, {
@@ -428,39 +429,36 @@ export async function generateAttestationPdfBuffer(
       lineGap: 2
     });
 
-    y = Math.max(doc.y + 14, y + 26);
+    // 8. PHYSICAL SIGNATURE SECTION (LOWER-RIGHT SIDE)
+    const sigSectionX = rightEdge - 210;
+    const sigStartY = Math.max(doc.y + 42, 660);
 
-    // Signature line
-    doc.font('Times-Bold').fontSize(11.8).text('Signature', labelX, y, { lineBreak: false });
-    doc.font('Times-Bold').fontSize(11.8).text(':', colonX, y, { lineBreak: false });
+    // Empty horizontal physical signature line (never insert artificial signature image)
     doc
       .save()
-      .moveTo(valueX, y + 11)
-      .lineTo(valueX + 165, y + 11)
+      .moveTo(sigSectionX, sigStartY)
+      .lineTo(rightEdge, sigStartY)
       .lineWidth(1.0)
       .strokeColor(BLACK)
       .stroke()
       .restore();
 
-    y += 18;
-
-    // Date line
-    doc.font('Times-Bold').fontSize(11.8).text('Date', labelX, y, { lineBreak: false });
-    doc.font('Times-Bold').fontSize(11.8).text(':', colonX, y, { lineBreak: false });
-    drawDateWithOrdinal(doc, '', dateParts, valueX, y, 11.8);
-
-    // Discreet single-line document reference footer inside page bottom margin
-    const footerY = Math.min(800, Math.max(y + 22, 792));
     doc
-      .font('Times-Roman')
-      .fontSize(7.5)
-      .fillColor(MUTED_GRAY)
-      .text(
-        `Document Ref: ${docRef}  |  Application Ref: ${app.referenceNumber}  |  Version v${version}`,
-        marginLeft,
-        footerY,
-        { width: contentWidth, align: 'right', lineBreak: false }
-      );
+      .font('Times-Bold')
+      .fontSize(11.8)
+      .fillColor(BLACK)
+      .text('Signature', sigSectionX, sigStartY + 5, { lineBreak: false });
+
+    drawDateWithOrdinal(
+      doc,
+      'Date: ',
+      dateParts,
+      sigSectionX,
+      sigStartY + 24,
+      11.8,
+      undefined,
+      true
+    );
 
     doc.end();
   });

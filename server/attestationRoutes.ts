@@ -776,7 +776,7 @@ export function registerAttestationRoutes(
         validationReport,
         correctionNote: null,
         status: 'Under Review',
-        submittedAt: now
+        submittedAt: existing.submittedAt || now
       });
 
       if (notifyAdminHook) {
@@ -923,8 +923,7 @@ export function registerAttestationRoutes(
       const docReference = `DOC-${appRecord.referenceNumber}-V${version}`;
       const { buffer, sha256Checksum } = await generateAttestationPdfBuffer(approvedApp || appRecord, {
         documentReference: docReference,
-        version,
-        generatedAt: new Date(now)
+        version
       });
 
       const docSummary = await repo.saveGeneratedDocument({

@@ -2770,6 +2770,7 @@ export const StudentPortalView: React.FC = () => {
                           relationshipType={relationshipType}
                           parentPhone={parentPhone}
                           parentAddress={parentAddress}
+                          issueDate={activeApp.submittedAt ? new Date(activeApp.submittedAt) : new Date()}
                           referenceNumber={activeApp.referenceNumber}
                         />
                       </div>
