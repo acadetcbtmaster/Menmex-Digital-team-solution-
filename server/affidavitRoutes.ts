@@ -785,6 +785,28 @@ export function registerAffidavitRoutes(
     }
   });
 
+  app.post('/api/admin/affidavits/services', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const title = String(req.body?.title || '').trim();
+      if (title.length < 3) {
+        return res.status(400).json({ success: false, message: 'Affidavit title is required (min 3 characters).' });
+      }
+      const created = await affidavitRepo.createService(req.body || {});
+      await attestationRepo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'admin_affidavit_service_created',
+        details: { serviceId: created.id, title: created.title },
+        createdAt: new Date().toISOString()
+      });
+      res.status(201).json({ success: true, service: created, message: `Added "${created.title}" to catalogue.` });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to create affidavit service.' });
+    }
+  });
+
   app.put('/api/admin/affidavits/services/:id', requireAdmin, async (req, res) => {
     try {
       const updated = await affidavitRepo.updateServiceMetadata(req.params.id, req.body || {});
@@ -794,6 +816,28 @@ export function registerAffidavitRoutes(
       res.json({ success: true, service: updated });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err?.message || 'Failed to update affidavit service.' });
+    }
+  });
+
+  app.delete('/api/admin/affidavits/services/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const result = await affidavitRepo.deleteService(req.params.id);
+      if (!result.deleted) {
+        const status = result.code === 'NOT_FOUND' ? 404 : 400;
+        return res.status(status).json({ success: false, message: result.message });
+      }
+      await attestationRepo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'admin_affidavit_service_deleted',
+        details: { serviceId: req.params.id, message: result.message },
+        createdAt: new Date().toISOString()
+      });
+      res.json({ success: true, message: result.message });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to delete affidavit service.' });
     }
   });
 

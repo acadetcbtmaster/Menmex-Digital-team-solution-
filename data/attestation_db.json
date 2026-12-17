@@ -140,6 +140,30 @@
   "generatedDocuments": [],
   "auditLogs": [
     {
+      "id": "log-1797500549090-152757",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_affidavit_service_deleted",
+      "details": {
+        "serviceId": "aff-custom-mxrdf07l-334",
+        "message": "\"Temporary Verification Affidavit\" deleted successfully."
+      },
+      "createdAt": "2026-12-17T09:42:29.090Z"
+    },
+    {
+      "id": "log-1797500549075-705862",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_affidavit_service_created",
+      "details": {
+        "serviceId": "aff-custom-mxrdf07l-334",
+        "title": "Temporary Verification Affidavit"
+      },
+      "createdAt": "2026-12-17T09:42:29.076Z"
+    },
+    {
       "id": "log-1797499850689-7c0de0",
       "applicationId": null,
       "userId": "admin",

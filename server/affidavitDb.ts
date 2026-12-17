@@ -25,6 +25,7 @@ interface LocalAffidavitStore {
   statusHistory: AffidavitStatusHistoryRecord[];
   payments: AffidavitPaymentRecord[];
   pricingMigratedV2?: boolean;
+  catalogSeeded?: boolean;
 }
 
 export class AffidavitRepository {
@@ -58,7 +59,8 @@ export class AffidavitRepository {
       documents: [],
       statusHistory: [],
       payments: [],
-      pricingMigratedV2: true
+      pricingMigratedV2: true,
+      catalogSeeded: true
     };
   }
 
@@ -74,6 +76,7 @@ export class AffidavitRepository {
         const existingServices: AffidavitServiceRecord[] = Array.isArray(raw.services) ? raw.services : [];
         const existingFields: AffidavitFieldConfig[] = Array.isArray(raw.fieldConfigs) ? raw.fieldConfigs : [];
 
+        const shouldSeedCatalog = !raw.catalogSeeded && existingServices.length === 0;
         const shouldUpgradeSeedPricing = !raw.pricingMigratedV2;
         const svcMap = new Map(
           existingServices.map((s) => {
@@ -83,16 +86,20 @@ export class AffidavitRepository {
             return [s.id, s];
           })
         );
-        for (const seedSvc of seeded.services) {
-          if (!svcMap.has(seedSvc.id)) {
-            svcMap.set(seedSvc.id, seedSvc);
+        if (shouldSeedCatalog) {
+          for (const seedSvc of seeded.services) {
+            if (!svcMap.has(seedSvc.id)) {
+              svcMap.set(seedSvc.id, seedSvc);
+            }
           }
         }
 
         const fldMap = new Map(existingFields.map((f) => [f.id, f]));
-        for (const seedFld of seeded.fieldConfigs) {
-          if (!fldMap.has(seedFld.id)) {
-            fldMap.set(seedFld.id, seedFld);
+        if (shouldSeedCatalog) {
+          for (const seedFld of seeded.fieldConfigs) {
+            if (!fldMap.has(seedFld.id)) {
+              fldMap.set(seedFld.id, seedFld);
+            }
           }
         }
 
@@ -105,9 +112,10 @@ export class AffidavitRepository {
           documents: Array.isArray(raw.documents) ? raw.documents : [],
           statusHistory: Array.isArray(raw.statusHistory) ? raw.statusHistory : [],
           payments: Array.isArray(raw.payments) ? raw.payments : [],
-          pricingMigratedV2: true
+          pricingMigratedV2: true,
+          catalogSeeded: true
         };
-        if (shouldUpgradeSeedPricing) {
+        if (shouldUpgradeSeedPricing || !raw.catalogSeeded) {
           this.saveLocalStore(migrated);
         }
         return migrated;
@@ -165,56 +173,61 @@ export class AffidavitRepository {
         );
       }
 
-      for (const svc of AFFIDAVIT_CATALOG_SEED) {
-        await this.pool.query(
-          `INSERT INTO affidavit_services (
-            id, number_order, slug, title, description, instructions, category_group,
-            required_customer_fields, required_document_types,
-            requires_passport_photo, requires_signature, fee_ngn, payment_required, is_active
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-          ON CONFLICT (id) DO NOTHING`,
-          [
-            svc.id,
-            svc.numberOrder,
-            svc.slug,
-            svc.title,
-            svc.description,
-            svc.instructions,
-            svc.categoryGroup,
-            JSON.stringify(svc.requiredCustomerFields),
-            JSON.stringify(svc.requiredDocumentTypes),
-            svc.requiresPassportPhoto,
-            svc.requiresSignature,
-            svc.feeNgn,
-            svc.paymentRequired,
-            svc.isActive
-          ]
-        );
+      const countRes = await this.pool.query('SELECT COUNT(*)::int AS cnt FROM affidavit_services');
+      const existingServiceCount = Number(countRes.rows?.[0]?.cnt || 0);
 
-        for (const fld of svc.fields || []) {
+      if (existingServiceCount === 0) {
+        for (const svc of AFFIDAVIT_CATALOG_SEED) {
           await this.pool.query(
-            `INSERT INTO affidavit_field_configs (
-              id, affidavit_service_id, field_key, label, field_type,
-              placeholder, help_text, options, is_required, sort_order
-            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-            ON CONFLICT (affidavit_service_id, field_key) DO NOTHING`,
+            `INSERT INTO affidavit_services (
+              id, number_order, slug, title, description, instructions, category_group,
+              required_customer_fields, required_document_types,
+              requires_passport_photo, requires_signature, fee_ngn, payment_required, is_active
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+            ON CONFLICT (id) DO NOTHING`,
             [
-              fld.id,
               svc.id,
-              fld.fieldKey,
-              fld.label,
-              fld.fieldType,
-              fld.placeholder || '',
-              fld.helpText || '',
-              JSON.stringify(fld.options || []),
-              fld.isRequired,
-              fld.sortOrder
+              svc.numberOrder,
+              svc.slug,
+              svc.title,
+              svc.description,
+              svc.instructions,
+              svc.categoryGroup,
+              JSON.stringify(svc.requiredCustomerFields),
+              JSON.stringify(svc.requiredDocumentTypes),
+              svc.requiresPassportPhoto,
+              svc.requiresSignature,
+              svc.feeNgn,
+              svc.paymentRequired,
+              svc.isActive
             ]
           );
+
+          for (const fld of svc.fields || []) {
+            await this.pool.query(
+              `INSERT INTO affidavit_field_configs (
+                id, affidavit_service_id, field_key, label, field_type,
+                placeholder, help_text, options, is_required, sort_order
+              ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+              ON CONFLICT (affidavit_service_id, field_key) DO NOTHING`,
+              [
+                fld.id,
+                svc.id,
+                fld.fieldKey,
+                fld.label,
+                fld.fieldType,
+                fld.placeholder || '',
+                fld.helpText || '',
+                JSON.stringify(fld.options || []),
+                fld.isRequired,
+                fld.sortOrder
+              ]
+            );
+          }
         }
       }
 
-      console.log('[AFFIDAVIT_DB] PostgreSQL tables & 37-item Affidavit catalog initialized.');
+      console.log('[AFFIDAVIT_DB] PostgreSQL tables & Affidavit catalog initialized.');
     } catch (err: any) {
       console.warn('[AFFIDAVIT_DB] PostgreSQL init error, engaging local JSON fallback:', err?.message || err);
       this.pool = null;
@@ -459,6 +472,159 @@ export class AffidavitRepository {
     }));
     this.saveLocalStore();
     return await this.listServices(true);
+  }
+
+  public async createService(
+    input: Partial<AffidavitServiceRecord> & { fields?: Omit<AffidavitFieldConfig, 'affidavitServiceId'>[] }
+  ): Promise<AffidavitServiceRecord> {
+    const cleanTitle = String(input.title || '').trim();
+    const baseSlug =
+      cleanTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 64) || `affidavit-${Date.now()}`;
+
+    const existingList = await this.listServices(true);
+    const maxOrder = existingList.reduce((max, s) => Math.max(max, Number(s.numberOrder || 0)), 0);
+    const slugExists = (candidate: string) => existingList.some((s) => s.slug === candidate);
+    let uniqueSlug = baseSlug;
+    if (slugExists(uniqueSlug)) {
+      uniqueSlug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    const id = `aff-custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    const now = new Date().toISOString();
+    const cleanFee = Math.max(0, Math.round(Number(input.feeNgn ?? 5000) || 0));
+    const reqCustomer = Array.isArray(input.requiredCustomerFields) && input.requiredCustomerFields.length > 0
+      ? input.requiredCustomerFields
+      : (['firstName', 'surname', 'phoneNumber', 'email', 'residentialAddress'] as AffidavitServiceRecord['requiredCustomerFields']);
+    const reqDocs =
+      Array.isArray(input.requiredDocumentTypes) && input.requiredDocumentTypes.length > 0
+        ? input.requiredDocumentTypes
+        : [
+            {
+              categoryKey: 'valid_id',
+              label: 'Valid Identification Card (NIN / Voter Card / International Passport)',
+              required: false
+            }
+          ];
+
+    const newService: AffidavitServiceRecord = {
+      id,
+      numberOrder: input.numberOrder ? Math.max(1, Math.round(Number(input.numberOrder))) : maxOrder + 1,
+      slug: uniqueSlug,
+      title: cleanTitle,
+      description: String(input.description || `${cleanTitle} legal documentation processing.`).trim(),
+      instructions: String(
+        input.instructions || 'Complete your customer profile, fill all required details, and upload any supporting document.'
+      ).trim(),
+      categoryGroup: String(input.categoryGroup || 'General & Personal').trim() || 'General & Personal',
+      requiredCustomerFields: reqCustomer,
+      requiredDocumentTypes: reqDocs,
+      requiresPassportPhoto: Boolean(input.requiresPassportPhoto),
+      requiresSignature: Boolean(input.requiresSignature),
+      feeNgn: cleanFee,
+      paymentRequired: input.paymentRequired !== undefined ? Boolean(input.paymentRequired) && cleanFee > 0 : cleanFee > 0,
+      isActive: input.isActive !== undefined ? Boolean(input.isActive) : true,
+      updatedAt: now
+    };
+
+    if (this.pool) {
+      try {
+        await this.pool.query(
+          `INSERT INTO affidavit_services (
+            id, number_order, slug, title, description, instructions, category_group,
+            required_customer_fields, required_document_types,
+            requires_passport_photo, requires_signature, fee_ngn, payment_required, is_active
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+          [
+            newService.id,
+            newService.numberOrder,
+            newService.slug,
+            newService.title,
+            newService.description,
+            newService.instructions,
+            newService.categoryGroup,
+            JSON.stringify(newService.requiredCustomerFields),
+            JSON.stringify(newService.requiredDocumentTypes),
+            newService.requiresPassportPhoto,
+            newService.requiresSignature,
+            newService.feeNgn,
+            newService.paymentRequired,
+            newService.isActive
+          ]
+        );
+        if (Array.isArray(input.fields) && input.fields.length > 0) {
+          await this.replaceServiceFields(newService.id, input.fields);
+        }
+        return (await this.getServiceByIdOrSlug(newService.id)) || newService;
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    this.store.services.push(newService);
+    this.store.catalogSeeded = true;
+    this.saveLocalStore();
+    if (Array.isArray(input.fields) && input.fields.length > 0) {
+      await this.replaceServiceFields(newService.id, input.fields);
+    }
+    return (await this.getServiceByIdOrSlug(newService.id)) || newService;
+  }
+
+  public async deleteService(
+    id: string
+  ): Promise<{ deleted: boolean; code?: 'NOT_FOUND' | 'IN_USE'; message: string }> {
+    const existing = await this.getServiceByIdOrSlug(id);
+    if (!existing) {
+      return { deleted: false, code: 'NOT_FOUND', message: 'Affidavit type not found.' };
+    }
+
+    if (this.pool) {
+      try {
+        const appRes = await this.pgPoolCount('affidavit_applications', existing.id);
+        const payRes = await this.pgPoolCount('affidavit_payments', existing.id);
+        if (appRes > 0 || payRes > 0) {
+          return {
+            deleted: false,
+            code: 'IN_USE',
+            message: `Cannot delete "${existing.title}" because ${payRes} payment(s) or ${appRes} application(s) reference it. Uncheck "Active Service" to hide it instead.`
+          };
+        }
+        await this.pool.query('DELETE FROM affidavit_field_configs WHERE affidavit_service_id = $1', [existing.id]);
+        await this.pool.query('DELETE FROM affidavit_services WHERE id = $1', [existing.id]);
+        return { deleted: true, message: `"${existing.title}" deleted successfully.` };
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    const appCount = this.store.applications.filter((a) => a.affidavitServiceId === existing.id).length;
+    const payCount = this.store.payments.filter((p) => p.affidavitServiceId === existing.id).length;
+    if (appCount > 0 || payCount > 0) {
+      return {
+        deleted: false,
+        code: 'IN_USE',
+        message: `Cannot delete "${existing.title}" because ${payCount} payment(s) or ${appCount} application(s) reference it. Uncheck "Active Service" to hide it instead.`
+      };
+    }
+
+    this.store.fieldConfigs = this.store.fieldConfigs.filter((f) => f.affidavitServiceId !== existing.id);
+    this.store.services = this.store.services.filter((s) => s.id !== existing.id);
+    this.store.catalogSeeded = true;
+    this.saveLocalStore();
+    return { deleted: true, message: `"${existing.title}" deleted successfully.` };
+  }
+
+  private async pgPoolCount(table: 'affidavit_applications' | 'affidavit_payments', serviceId: string): Promise<number> {
+    if (!this.pool) return 0;
+    const sql =
+      table === 'affidavit_applications'
+        ? 'SELECT COUNT(*)::int AS cnt FROM affidavit_applications WHERE affidavit_service_id = $1'
+        : 'SELECT COUNT(*)::int AS cnt FROM affidavit_payments WHERE affidavit_service_id = $1';
+    const res = await this.pool.query(sql, [serviceId]);
+    return Number(res.rows?.[0]?.cnt || 0);
   }
 
   public async replaceServiceFields(

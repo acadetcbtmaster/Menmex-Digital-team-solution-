@@ -86,8 +86,11 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
   // Catalogue & field editor state
   const [catalogueSearch, setCatalogueSearch] = useState('');
   const [editingService, setEditingService] = useState<AffidavitServiceRecord | null>(null);
+  const [isCreatingService, setIsCreatingService] = useState(false);
   const [editingFields, setEditingFields] = useState<AffidavitFieldConfig[]>([]);
   const [savingService, setSavingService] = useState(false);
+  const [deleteServiceTarget, setDeleteServiceTarget] = useState<AffidavitServiceRecord | null>(null);
+  const [deletingService, setDeletingService] = useState(false);
   const [bulkFeeNgn, setBulkFeeNgn] = useState<number>(5000);
   const [bulkPaymentRequired, setBulkPaymentRequired] = useState<boolean>(true);
   const [savingBulkPricing, setSavingBulkPricing] = useState(false);
@@ -277,16 +280,87 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
   };
 
   const openServiceEditor = (svc: AffidavitServiceRecord) => {
+    setIsCreatingService(false);
     setEditingService({ ...svc });
     setEditingFields((svc.fields || []).map((f) => ({ ...f })));
+  };
+
+  const openCreateServiceEditor = () => {
+    const nextOrder = services.reduce((max, s) => Math.max(max, Number(s.numberOrder || 0)), 0) + 1;
+    setIsCreatingService(true);
+    setEditingService({
+      id: 'new',
+      numberOrder: nextOrder,
+      slug: 'new-affidavit-type',
+      title: '',
+      description: '',
+      instructions:
+        'Complete your reusable customer profile, provide the required affidavit particulars below, and upload any supporting document.',
+      categoryGroup: 'General & Facts',
+      requiredCustomerFields: [
+        'firstName',
+        'surname',
+        'phoneNumber',
+        'email',
+        'residentialAddress',
+        'idType',
+        'idNumber'
+      ],
+      requiredDocumentTypes: [
+        {
+          categoryKey: 'valid_id',
+          label: 'Valid Identification Card (NIN / Voter Card / International Passport)',
+          required: false
+        }
+      ],
+      requiresPassportPhoto: false,
+      requiresSignature: true,
+      feeNgn: bulkFeeNgn || 5000,
+      paymentRequired: true,
+      isActive: true,
+      updatedAt: new Date().toISOString()
+    });
+    setEditingFields([]);
   };
 
   const handleSaveServiceAndFields = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingService) return;
+    if (!editingService.title.trim()) {
+      setBanner({ type: 'error', message: 'Please enter an Affidavit Title.' });
+      return;
+    }
     setSavingService(true);
     setBanner(null);
     try {
+      if (isCreatingService) {
+        const resCreate = await authFetch(
+          '/api/admin/affidavits/services',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...editingService,
+              fields: editingFields
+            })
+          },
+          'admin'
+        );
+        const jsonCreate = await resCreate.json();
+        if (!resCreate.ok || !jsonCreate.success) {
+          setBanner({ type: 'error', message: jsonCreate.message || 'Failed to add new affidavit type.' });
+          return;
+        }
+        setBanner({
+          type: 'success',
+          message: `Added "${jsonCreate.service?.title || editingService.title}" (${editingFields.length} custom field(s)) to the catalogue.`
+        });
+        await loadServices();
+        setEditingService(null);
+        setIsCreatingService(false);
+        return;
+      }
+
       const resMeta = await authFetch(
         `/api/admin/affidavits/services/${editingService.id}`,
         {
@@ -327,6 +401,36 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       setBanner({ type: 'error', message: 'Network error saving affidavit configuration.' });
     } finally {
       setSavingService(false);
+    }
+  };
+
+  const handleConfirmDeleteService = async () => {
+    if (!deleteServiceTarget) return;
+    setDeletingService(true);
+    setBanner(null);
+    try {
+      const res = await authFetch(
+        `/api/admin/affidavits/services/${deleteServiceTarget.id}`,
+        { method: 'DELETE' },
+        'admin'
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setBanner({ type: 'error', message: json.message || 'Failed to delete affidavit type.' });
+        setDeleteServiceTarget(null);
+        return;
+      }
+      setBanner({ type: 'success', message: json.message || `"${deleteServiceTarget.title}" deleted.` });
+      if (editingService?.id === deleteServiceTarget.id) {
+        setEditingService(null);
+        setIsCreatingService(false);
+      }
+      setDeleteServiceTarget(null);
+      await loadServices();
+    } catch {
+      setBanner({ type: 'error', message: 'Network error deleting affidavit type.' });
+    } finally {
+      setDeletingService(false);
     }
   };
 
@@ -836,13 +940,18 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
               <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
                 <button
                   type="button"
-                  onClick={() => setEditingService(null)}
+                  onClick={() => {
+                    setEditingService(null);
+                    setIsCreatingService(false);
+                  }}
                   className="font-bold text-[#2563EB] hover:underline cursor-pointer"
                 >
-                  ← Back to 37 Affidavit Catalogue
+                  ← Back to Affidavit Catalogue
                 </button>
                 <span className="font-mono-nums font-bold text-slate-500">
-                  #{editingService.numberOrder} · {editingService.slug}
+                  {isCreatingService
+                    ? `New Type #${editingService.numberOrder}`
+                    : `#${editingService.numberOrder} · ${editingService.slug}`}
                 </span>
               </div>
 
@@ -1100,7 +1209,10 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
               <div className="flex justify-end gap-3 pt-2 border-t border-[#E5E7EB]">
                 <button
                   type="button"
-                  onClick={() => setEditingService(null)}
+                  onClick={() => {
+                    setEditingService(null);
+                    setIsCreatingService(false);
+                  }}
                   className="min-h-[42px] px-4 py-2 rounded-xl bg-white border border-[#E5E7EB] font-semibold cursor-pointer"
                 >
                   Cancel
@@ -1111,7 +1223,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                   className="min-h-[42px] px-6 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {savingService ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  <span>Save Affidavit Configuration</span>
+                  <span>{isCreatingService ? 'Create Affidavit Type' : 'Save Affidavit Configuration'}</span>
                 </button>
               </div>
             </form>
@@ -1154,7 +1266,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                     className="min-h-[38px] px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     {savingBulkPricing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>Apply to All 37</span>
+                    <span>Apply to All {services.length || 37}</span>
                   </button>
                 </div>
               </form>
@@ -1166,13 +1278,23 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                     type="search"
                     value={catalogueSearch}
                     onChange={(e) => setCatalogueSearch(e.target.value)}
-                    placeholder="Filter the 37 affidavit types by title, number (#15, #21), or category..."
+                    placeholder={`Filter ${services.length} affidavit types by title, number (#15, #21), or category...`}
                     className="w-full min-h-[42px] pl-9 pr-3 py-2 text-xs bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
                   />
                 </div>
-                <span className="text-xs font-mono-nums font-semibold text-slate-500">
-                  Showing {filteredCatalogue.length} of {services.length} Affidavit Types
-                </span>
+                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
+                  <span className="text-xs font-mono-nums font-semibold text-slate-500">
+                    Showing {filteredCatalogue.length} of {services.length} Affidavit Types
+                  </span>
+                  <button
+                    type="button"
+                    onClick={openCreateServiceEditor}
+                    className="min-h-[40px] px-4 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add Affidavit Type</span>
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1198,14 +1320,25 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                         · {svc.isActive ? 'Active' : 'Hidden'}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => openServiceEditor(svc)}
-                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#EFF6FF] hover:bg-blue-100 text-[#2563EB] text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Edit</span>
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openServiceEditor(svc)}
+                        className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#EFF6FF] hover:bg-blue-100 text-[#2563EB] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteServiceTarget(svc)}
+                        className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                        title={`Delete ${svc.title}`}
+                        aria-label={`Delete ${svc.title}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1245,6 +1378,56 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                   className="max-w-full max-h-[65vh] object-contain rounded-xl"
                 />
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE AFFIDAVIT TYPE CONFIRMATION MODAL */}
+      {deleteServiceTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-[#E5E7EB] max-w-md w-full p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
+              <h3 className="text-base font-extrabold text-[#111827] flex items-center gap-2">
+                <Trash2 className="w-5 h-5 text-rose-600" />
+                <span>Delete Affidavit Type?</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDeleteServiceTarget(null)}
+                disabled={deletingService}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Are you sure you want to permanently remove{' '}
+              <strong className="text-[#111827]">
+                #{deleteServiceTarget.numberOrder} {deleteServiceTarget.title}
+              </strong>{' '}
+              from the Affidavit Services catalogue? Affidavit types with linked payments or submitted applications cannot be deleted.
+            </p>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteServiceTarget(null)}
+                disabled={deletingService}
+                className="px-4 py-2 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteService}
+                disabled={deletingService}
+                className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {deletingService && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Delete Affidavit Type</span>
+              </button>
             </div>
           </div>
         </div>

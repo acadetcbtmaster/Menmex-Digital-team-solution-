@@ -4056,5 +4056,6 @@
   "documents": [],
   "statusHistory": [],
   "payments": [],
-  "pricingMigratedV2": true
+  "pricingMigratedV2": true,
+  "catalogSeeded": true
 }
