@@ -10,6 +10,7 @@ import {
 } from './attestationAuth.ts';
 import type { AttestationRepository } from './attestationDb.ts';
 import type { AffidavitRepository } from './affidavitDb.ts';
+import { ensureApplicationCreatedForPayment } from './attestationRoutes.ts';
 import { AFFIDAVIT_STATUSES, type AffidavitStatus } from '../src/types/affidavit.ts';
 
 const AFFIDAVIT_UPLOAD_ROOT = path.resolve(process.cwd(), 'data', 'uploads', 'affidavits');
@@ -349,33 +350,75 @@ export function registerAffidavitRoutes(
 
       const verifyJson = (await verifyRes.json()) as any;
       const txData = verifyJson?.data;
-      const isPaid =
-        verifyRes.ok &&
-        verifyJson?.status === true &&
-        txData?.status === 'success' &&
-        txData?.reference === payment.reference &&
-        txData?.currency === 'NGN' &&
-        Number(txData?.amount || 0) >= payment.amountKobo;
+      const gatewayStatus = String(txData?.status || '').toLowerCase();
 
-      if (!isPaid) {
-        await affidavitRepo.updatePaymentStatus(payment.id, 'failed', verifyJson);
-        return res.status(400).json({
-          success: false,
-          message: txData?.gateway_response || verifyJson?.message || 'Payment verification failed on Paystack.'
+      if (verifyRes.ok && verifyJson?.status === true && gatewayStatus === 'success') {
+        const amountValid = Number(txData?.amount || 0) >= payment.amountKobo;
+        const currencyValid = String(txData?.currency || '').toUpperCase() === 'NGN';
+        const refMatches = txData?.reference === payment.reference;
+
+        if (!amountValid || !currencyValid || !refMatches) {
+          await affidavitRepo.updatePaymentStatus(payment.id, 'failed', {
+            verificationMethod: 'paystack_api',
+            mismatch: true,
+            gatewayStatus,
+            gatewayResponse: 'Amount, currency, or reference mismatch.'
+          });
+          return res.status(400).json({
+            success: false,
+            message: 'Transaction amount or currency mismatch detected during Paystack verification.'
+          });
+        }
+
+        const updatedPayment = await affidavitRepo.updatePaymentStatus(payment.id, 'verified', {
+          verificationMethod: 'paystack_api',
+          paystackId: txData.id,
+          channel: txData.channel,
+          paidAt: txData.paid_at,
+          gatewayStatus: txData.status,
+          gatewayResponse: txData.gateway_response
+        });
+
+        return res.json({
+          success: true,
+          message: 'Payment verified successfully. Affidavit application form unlocked.',
+          payment: updatedPayment
         });
       }
 
-      const updatedPayment = await affidavitRepo.updatePaymentStatus(payment.id, 'verified', {
-        paystackId: txData.id,
-        channel: txData.channel,
-        paidAt: txData.paid_at,
-        gatewayResponse: txData.gateway_response
+      const explicitlyFailed = gatewayStatus === 'failed' || gatewayStatus === 'reversed';
+      if (explicitlyFailed) {
+        const failedPayment = await affidavitRepo.updatePaymentStatus(payment.id, 'failed', {
+          verificationMethod: 'paystack_api',
+          gatewayStatus,
+          gatewayResponse: txData?.gateway_response || verifyJson?.message || 'Transaction failed on Paystack.'
+        });
+        return res.status(400).json({
+          success: false,
+          payment: failedPayment,
+          message: txData?.gateway_response || verifyJson?.message || 'Payment failed on Paystack.'
+        });
+      }
+
+      const pendingPayment = await affidavitRepo.updatePaymentStatus(payment.id, 'pending', {
+        verificationMethod: 'paystack_api',
+        gatewayStatus: gatewayStatus || 'pending',
+        gatewayResponse:
+          txData?.gateway_response ||
+          verifyJson?.message ||
+          'Transaction is awaiting payment completion or settlement on Paystack.'
       });
 
-      res.json({
-        success: true,
-        message: 'Payment verified successfully. Affidavit application form unlocked.',
-        payment: updatedPayment
+      return res.status(202).json({
+        success: false,
+        pending: true,
+        gatewayStatus: gatewayStatus || 'pending',
+        payment: pendingPayment,
+        message:
+          gatewayStatus === 'abandoned'
+            ? 'Checkout was not completed yet. Complete payment via Paystack or wait a moment if you transferred, then click Verify Payment again.'
+            : txData?.gateway_response ||
+              'Payment is still awaiting confirmation on Paystack (bank transfers can take 10–30 seconds). Please click Verify Payment again shortly.'
       });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err?.message || 'Server-side payment verification error.' });
@@ -940,6 +983,338 @@ export function registerAffidavitRoutes(
       return res.send(lines.join('\n'));
     } catch (err: any) {
       res.status(500).json({ success: false, message: err?.message || 'Failed to export application information.' });
+    }
+  });
+
+  // ==================== UNIFIED ADMIN PAYMENT VERIFICATION & MANAGEMENT ====================
+
+  app.get('/api/admin/payments', requireAdmin, async (_req, res) => {
+    try {
+      const [attPayments, affPayments, attServices, users, attApps] = await Promise.all([
+        attestationRepo.listAllPayments(),
+        affidavitRepo.listAllPayments(),
+        attestationRepo.listDocumentServices(true),
+        attestationRepo.listUsers(),
+        attestationRepo.listAllApplications({})
+      ]);
+
+      const serviceMap = new Map(attServices.map((s) => [s.id, s.title]));
+      const userMap = new Map(users.map((u) => [u.id, u]));
+      const appByPayId = new Map(attApps.map((a) => [a.paymentId, a]));
+
+      const unified = [
+        ...attPayments.map((p) => {
+          const u = userMap.get(p.userId);
+          const linkedApp = appByPayId.get(p.id);
+          return {
+            id: p.id,
+            kind: 'attestation' as const,
+            reference: p.reference,
+            serviceId: p.serviceId,
+            serviceTitle: serviceMap.get(p.serviceId) || 'Parent/Guardian Attestation',
+            userId: p.userId,
+            userFullName: p.userFullName || u?.fullName || 'Student',
+            userEmail: p.userEmail || u?.email || '',
+            amountKobo: p.amountKobo,
+            amountNgn: p.amountNgn,
+            currency: p.currency || 'NGN',
+            gateway: p.gateway || 'paystack',
+            status: p.status,
+            gatewayResponse: p.gatewayResponse || null,
+            verifiedAt: p.verifiedAt || null,
+            createdAt: p.createdAt,
+            applicationId: linkedApp?.id || null,
+            applicationRef: linkedApp?.referenceNumber || null,
+            applicationStatus: linkedApp?.status || null
+          };
+        }),
+        ...affPayments.map((p) => {
+          const u = userMap.get(p.userId);
+          return {
+            id: p.id,
+            kind: 'affidavit' as const,
+            reference: p.reference,
+            serviceId: p.affidavitServiceId,
+            serviceTitle: p.affidavitTitle || 'Affidavit Service',
+            userId: p.userId,
+            userFullName: p.userFullName || u?.fullName || 'Customer',
+            userEmail: p.userEmail || u?.email || '',
+            amountKobo: p.amountKobo,
+            amountNgn: p.amountNgn,
+            currency: p.currency || 'NGN',
+            gateway: p.gateway || 'paystack',
+            status: p.status,
+            gatewayResponse: p.gatewayResponse || null,
+            verifiedAt: p.verifiedAt || null,
+            createdAt: p.createdAt,
+            applicationId: p.applicationId || null,
+            applicationRef: null,
+            applicationStatus: null
+          };
+        })
+      ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+      const summary = {
+        totalCount: unified.length,
+        verifiedCount: unified.filter((p) => p.status === 'verified').length,
+        pendingCount: unified.filter((p) => p.status === 'pending').length,
+        failedCount: unified.filter((p) => p.status === 'failed').length,
+        totalVerifiedNgn: unified
+          .filter((p) => p.status === 'verified')
+          .reduce((sum, p) => sum + Number(p.amountNgn || 0), 0)
+      };
+
+      res.json({ success: true, payments: unified, summary });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to load payment records.' });
+    }
+  });
+
+  app.post('/api/admin/payments/:kind/:id/verify-gateway', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const kind = req.params.kind === 'affidavit' ? 'affidavit' : req.params.kind === 'attestation' ? 'attestation' : null;
+      if (!kind) {
+        return res.status(400).json({ success: false, message: 'Invalid payment type.' });
+      }
+
+      const secretKey = process.env.PAYSTACK_SECRET_KEY?.trim();
+      if (!secretKey) {
+        return res.status(503).json({
+          success: false,
+          message: 'Paystack secret key is not configured on the server. Use manual verification if you confirmed receipt.'
+        });
+      }
+
+      const attPayment =
+        kind === 'attestation' ? await attestationRepo.findPaymentById(req.params.id) : null;
+      const affPayment =
+        kind === 'affidavit' ? await affidavitRepo.findPaymentById(req.params.id) : null;
+      const payment = attPayment || affPayment;
+
+      if (!payment) {
+        return res.status(404).json({ success: false, message: 'Payment record not found.' });
+      }
+
+      if (payment.status === 'verified') {
+        const appRecord = attPayment
+          ? await ensureApplicationCreatedForPayment(
+              attestationRepo,
+              attPayment.id,
+              attPayment.userId,
+              attPayment.serviceId
+            )
+          : null;
+        return res.json({
+          success: true,
+          message: 'Payment is already verified.',
+          payment,
+          application: appRecord
+        });
+      }
+
+      const verifyRes = await fetch(
+        `https://api.paystack.co/transaction/verify/${encodeURIComponent(payment.reference)}`,
+        {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${secretKey}` }
+        }
+      );
+
+      const verifyJson = (await verifyRes.json()) as any;
+      const txData = verifyJson?.data;
+      const gatewayStatus = String(txData?.status || '').toLowerCase();
+
+      if (verifyRes.ok && verifyJson?.status === true && gatewayStatus === 'success') {
+        if (
+          Number(txData?.amount || 0) < payment.amountKobo ||
+          String(txData?.currency || '').toUpperCase() !== 'NGN' ||
+          txData?.reference !== payment.reference
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: 'Paystack returned amount, currency, or reference mismatch.'
+          });
+        }
+
+        const gwPayload = {
+          verificationMethod: 'admin_paystack_recheck',
+          verifiedBy: req.auth!.name || 'Administrator',
+          paystackId: txData.id,
+          channel: txData.channel,
+          paidAt: txData.paid_at,
+          gatewayStatus: txData.status,
+          gatewayResponse: txData.gateway_response
+        };
+
+        if (attPayment) {
+          const updated = await attestationRepo.updatePaymentStatus(attPayment.id, 'verified', gwPayload);
+          const unlockedApp = await ensureApplicationCreatedForPayment(
+            attestationRepo,
+            attPayment.id,
+            attPayment.userId,
+            attPayment.serviceId
+          );
+          await attestationRepo.addAuditLog({
+            id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+            applicationId: unlockedApp.id,
+            userId: req.auth!.userId,
+            actorRole: 'admin',
+            action: 'admin_payment_gateway_verified',
+            details: { reference: payment.reference, paystackId: txData.id },
+            createdAt: new Date().toISOString()
+          });
+          return res.json({
+            success: true,
+            message: `Payment ${payment.reference} verified on Paystack and application ${unlockedApp.referenceNumber} unlocked.`,
+            payment: updated,
+            application: unlockedApp
+          });
+        }
+
+        const updated = await affidavitRepo.updatePaymentStatus(payment.id, 'verified', gwPayload);
+        await attestationRepo.addAuditLog({
+          id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+          applicationId: null,
+          userId: req.auth!.userId,
+          actorRole: 'admin',
+          action: 'admin_affidavit_payment_gateway_verified',
+          details: { reference: payment.reference, paystackId: txData.id },
+          createdAt: new Date().toISOString()
+        });
+        return res.json({
+          success: true,
+          message: `Affidavit payment ${payment.reference} verified on Paystack and form unlocked.`,
+          payment: updated
+        });
+      }
+
+      if (gatewayStatus === 'failed' || gatewayStatus === 'reversed') {
+        const failedPayload = {
+          verificationMethod: 'admin_paystack_recheck',
+          gatewayStatus,
+          gatewayResponse: txData?.gateway_response || verifyJson?.message || 'Transaction failed on Paystack.'
+        };
+        if (kind === 'attestation') {
+          await attestationRepo.updatePaymentStatus(payment.id, 'failed', failedPayload);
+        } else {
+          await affidavitRepo.updatePaymentStatus(payment.id, 'failed', failedPayload);
+        }
+        return res.status(400).json({
+          success: false,
+          message: txData?.gateway_response || 'Paystack confirmed this transaction failed.'
+        });
+      }
+
+      return res.status(202).json({
+        success: false,
+        pending: true,
+        message: `Paystack status is currently "${gatewayStatus || 'not completed'}". Payment remains pending.`
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Gateway re-verification failed.' });
+    }
+  });
+
+  app.post('/api/admin/payments/:kind/:id/manual-verify', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const kind = req.params.kind === 'affidavit' ? 'affidavit' : req.params.kind === 'attestation' ? 'attestation' : null;
+      if (!kind) {
+        return res.status(400).json({ success: false, message: 'Invalid payment type.' });
+      }
+
+      const note = String(req.body?.note || '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 300);
+      const attPayment =
+        kind === 'attestation' ? await attestationRepo.findPaymentById(req.params.id) : null;
+      const affPayment =
+        kind === 'affidavit' ? await affidavitRepo.findPaymentById(req.params.id) : null;
+      const payment = attPayment || affPayment;
+
+      if (!payment) {
+        return res.status(404).json({ success: false, message: 'Payment record not found.' });
+      }
+
+      const adminName = req.auth!.name || 'Administrator';
+      const now = new Date().toISOString();
+      const manualPayload = {
+        verificationMethod: 'manual_admin',
+        verifiedBy: adminName,
+        verifiedAt: now,
+        gatewayStatus: 'manual_confirmed',
+        gatewayResponse: note ? `Manually verified by ${adminName}: ${note}` : `Manually verified by ${adminName}`
+      };
+
+      if (attPayment) {
+        const updated = await attestationRepo.updatePaymentStatus(attPayment.id, 'verified', manualPayload);
+        const unlockedApp = await ensureApplicationCreatedForPayment(
+          attestationRepo,
+          attPayment.id,
+          attPayment.userId,
+          attPayment.serviceId
+        );
+        await attestationRepo.addAuditLog({
+          id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+          applicationId: unlockedApp.id,
+          userId: req.auth!.userId,
+          actorRole: 'admin',
+          action: 'admin_payment_manually_verified',
+          details: { reference: payment.reference, note },
+          createdAt: now
+        });
+        return res.json({
+          success: true,
+          message: `Payment ${payment.reference} confirmed manually and application ${unlockedApp.referenceNumber} unlocked.`,
+          payment: updated,
+          application: unlockedApp
+        });
+      }
+
+      const updated = await affidavitRepo.updatePaymentStatus(payment.id, 'verified', manualPayload);
+      await attestationRepo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'admin_affidavit_payment_manually_verified',
+        details: { reference: payment.reference, note },
+        createdAt: now
+      });
+      return res.json({
+        success: true,
+        message: `Affidavit payment ${payment.reference} confirmed manually and form unlocked.`,
+        payment: updated
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Manual payment verification failed.' });
+    }
+  });
+
+  app.delete('/api/admin/payments/:kind/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const kind = req.params.kind === 'affidavit' ? 'affidavit' : req.params.kind === 'attestation' ? 'attestation' : null;
+      if (!kind) {
+        return res.status(400).json({ success: false, message: 'Invalid payment type.' });
+      }
+      const result =
+        kind === 'attestation'
+          ? await attestationRepo.deletePayment(req.params.id)
+          : await affidavitRepo.deletePayment(req.params.id);
+
+      if (!result.deleted) {
+        const status = result.code === 'NOT_FOUND' ? 404 : result.code === 'VERIFIED' || result.code === 'LINKED' ? 409 : 400;
+        return res.status(status).json({ success: false, message: result.message });
+      }
+      await attestationRepo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'admin_payment_deleted',
+        details: { kind, paymentId: req.params.id },
+        createdAt: new Date().toISOString()
+      });
+      res.json({ success: true, message: result.message });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to delete payment record.' });
     }
   });
 }

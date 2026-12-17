@@ -983,6 +983,65 @@ export class AffidavitRepository {
       });
   }
 
+  public async listAllPayments(): Promise<
+    (AffidavitPaymentRecord & { userFullName?: string; userEmail?: string })[]
+  > {
+    if (this.pool) {
+      try {
+        const res = await this.pool.query(
+          `SELECT p.*, s.title AS affidavit_title, u.full_name AS user_full_name, u.email AS user_email
+           FROM affidavit_payments p
+           LEFT JOIN affidavit_services s ON s.id = p.affidavit_service_id
+           LEFT JOIN user_profiles u ON u.id = p.user_id
+           ORDER BY p.created_at DESC`
+        );
+        return res.rows.map((r) => ({
+          ...this.mapPaymentRow(r),
+          userFullName: r.user_full_name || '',
+          userEmail: r.user_email || ''
+        }));
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    return [...this.store.payments]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((p) => {
+        const svc = this.store.services.find((s) => s.id === p.affidavitServiceId);
+        return {
+          ...p,
+          affidavitTitle: p.affidavitTitle || svc?.title,
+          userFullName: '',
+          userEmail: ''
+        };
+      });
+  }
+
+  public async deletePayment(id: string): Promise<{ deleted: boolean; code?: string; message: string }> {
+    const existing = await this.findPaymentById(id);
+    if (!existing) {
+      return { deleted: false, code: 'NOT_FOUND', message: 'Affidavit payment record not found.' };
+    }
+    if (existing.status === 'verified') {
+      return { deleted: false, code: 'VERIFIED', message: 'Verified payment records cannot be deleted.' };
+    }
+    if (existing.applicationId) {
+      return { deleted: false, code: 'LINKED', message: 'Payment is linked to a submitted affidavit application.' };
+    }
+    if (this.pool) {
+      try {
+        await this.pool.query('DELETE FROM affidavit_payments WHERE id = $1', [id]);
+        return { deleted: true, message: `Payment ${existing.reference} removed.` };
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+    this.store.payments = this.store.payments.filter((p) => p.id !== id);
+    this.saveLocalStore();
+    return { deleted: true, message: `Payment ${existing.reference} removed.` };
+  }
+
   public async createApplication(params: {
     userId: string;
     service: AffidavitServiceRecord;

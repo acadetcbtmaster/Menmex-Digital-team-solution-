@@ -308,6 +308,11 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
           const matched = services.find((s) => s.id === json.payment.affidavitServiceId);
           if (matched) setSelectedService(matched);
         }
+      } else if (res.status === 202 || json.pending) {
+        setErrorBanner(null);
+        setPaymentStatusNotice(
+          json.message || 'Transaction is still awaiting confirmation on Paystack. Complete payment or retry shortly.'
+        );
       } else {
         setPaymentStatusNotice(null);
         setErrorBanner(json.message || 'Server could not verify this Paystack payment reference.');

@@ -140,6 +140,53 @@
   "generatedDocuments": [],
   "auditLogs": [
     {
+      "id": "log-1797499850689-7c0de0",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "document_category_deleted",
+      "details": {
+        "categoryId": "cat-1797499850673-e4e7",
+        "deletedServicesCount": 0
+      },
+      "createdAt": "2026-12-17T09:30:50.689Z"
+    },
+    {
+      "id": "log-1797499850685-09d317",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "document_service_deleted",
+      "details": {
+        "serviceId": "svc-doc-1797499850678-72fa"
+      },
+      "createdAt": "2026-12-17T09:30:50.685Z"
+    },
+    {
+      "id": "log-1797499850668-b7396a",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "document_category_deleted",
+      "details": {
+        "categoryId": "cat-1797499850658-1dd8",
+        "deletedServicesCount": 1
+      },
+      "createdAt": "2026-12-17T09:30:50.668Z"
+    },
+    {
+      "id": "log-1797499811271-4f4274",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "document_category_deleted",
+      "details": {
+        "categoryId": "cat-1797499811261-b5e0",
+        "deletedServicesCount": 1
+      },
+      "createdAt": "2026-12-17T09:30:11.271Z"
+    },
+    {
       "id": "log-1797428287311-b88506",
       "applicationId": null,
       "userId": "usr-1797428287240-08abb630",

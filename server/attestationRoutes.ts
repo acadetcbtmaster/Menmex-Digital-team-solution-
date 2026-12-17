@@ -568,36 +568,78 @@ export function registerAttestationRoutes(
 
       const verifyJson = (await verifyRes.json()) as any;
       const txData = verifyJson?.data;
-      const isPaid =
-        verifyRes.ok &&
-        verifyJson?.status === true &&
-        txData?.status === 'success' &&
-        txData?.reference === payment.reference &&
-        txData?.currency === 'NGN' &&
-        Number(txData?.amount || 0) >= payment.amountKobo;
+      const gatewayStatus = String(txData?.status || '').toLowerCase();
 
-      if (!isPaid) {
-        await repo.updatePaymentStatus(payment.id, 'failed', verifyJson);
-        return res.status(400).json({
-          success: false,
-          message: txData?.gateway_response || verifyJson?.message || 'Payment verification failed on Paystack.'
+      if (verifyRes.ok && verifyJson?.status === true && gatewayStatus === 'success') {
+        const amountValid = Number(txData?.amount || 0) >= payment.amountKobo;
+        const currencyValid = String(txData?.currency || '').toUpperCase() === 'NGN';
+        const refMatches = txData?.reference === payment.reference;
+
+        if (!amountValid || !currencyValid || !refMatches) {
+          await repo.updatePaymentStatus(payment.id, 'failed', {
+            verificationMethod: 'paystack_api',
+            mismatch: true,
+            gatewayStatus,
+            gatewayResponse: 'Amount, currency, or reference mismatch.'
+          });
+          return res.status(400).json({
+            success: false,
+            message: 'Transaction amount or currency mismatch detected during Paystack verification.'
+          });
+        }
+
+        const updatedPayment = await repo.updatePaymentStatus(payment.id, 'verified', {
+          verificationMethod: 'paystack_api',
+          paystackId: txData.id,
+          channel: txData.channel,
+          paidAt: txData.paid_at,
+          gatewayStatus: txData.status,
+          gatewayResponse: txData.gateway_response
+        });
+
+        const unlockedApp = await ensureApplicationCreatedForPayment(repo, payment.id, payment.userId, payment.serviceId);
+
+        return res.json({
+          success: true,
+          message: 'Payment verified successfully. Attestation application form unlocked.',
+          payment: updatedPayment,
+          application: unlockedApp
         });
       }
 
-      const updatedPayment = await repo.updatePaymentStatus(payment.id, 'verified', {
-        paystackId: txData.id,
-        channel: txData.channel,
-        paidAt: txData.paid_at,
-        gatewayResponse: txData.gateway_response
+      const explicitlyFailed = gatewayStatus === 'failed' || gatewayStatus === 'reversed';
+      if (explicitlyFailed) {
+        const failedPayment = await repo.updatePaymentStatus(payment.id, 'failed', {
+          verificationMethod: 'paystack_api',
+          gatewayStatus,
+          gatewayResponse: txData?.gateway_response || verifyJson?.message || 'Transaction failed on Paystack.'
+        });
+        return res.status(400).json({
+          success: false,
+          payment: failedPayment,
+          message: txData?.gateway_response || verifyJson?.message || 'Payment failed on Paystack.'
+        });
+      }
+
+      // Preserve pending status for abandoned / ongoing / processing / awaiting transfer settlement
+      const pendingPayment = await repo.updatePaymentStatus(payment.id, 'pending', {
+        verificationMethod: 'paystack_api',
+        gatewayStatus: gatewayStatus || 'pending',
+        gatewayResponse:
+          txData?.gateway_response ||
+          verifyJson?.message ||
+          'Transaction is awaiting payment completion or settlement on Paystack.'
       });
-
-      const unlockedApp = await ensureApplicationCreatedForPayment(repo, payment.id, payment.userId, payment.serviceId);
-
-      res.json({
-        success: true,
-        message: 'Payment verified successfully. Attestation application form unlocked.',
-        payment: updatedPayment,
-        application: unlockedApp
+      return res.status(202).json({
+        success: false,
+        pending: true,
+        gatewayStatus: gatewayStatus || 'pending',
+        payment: pendingPayment,
+        message:
+          gatewayStatus === 'abandoned'
+            ? 'Checkout was not completed yet. Complete payment via Paystack or wait a moment if you transferred, then click Verify Payment again.'
+            : txData?.gateway_response ||
+              'Payment is still awaiting confirmation on Paystack (bank transfers can take 10–30 seconds). Please click Verify Payment again shortly.'
       });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err.message || 'Server-side payment verification error.' });
@@ -1073,6 +1115,27 @@ export function registerAttestationRoutes(
     }
   });
 
+  app.delete('/api/admin/attestation/applications/:id', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const result = await repo.deleteApplication(req.params.id);
+      if (!result.deleted) {
+        return res.status(404).json({ success: false, message: result.message });
+      }
+      await repo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'application_deleted',
+        details: { deletedApplicationId: req.params.id, referenceNumber: result.referenceNumber },
+        createdAt: new Date().toISOString()
+      });
+      res.json({ success: true, message: result.message });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to delete attestation application.' });
+    }
+  });
+
   app.put('/api/admin/attestation/service', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
     try {
       const feeRaw = Number(req.body?.feeNgn);
@@ -1306,9 +1369,53 @@ export function registerAttestationRoutes(
       res.status(500).json({ success: false, message: err.message || 'Failed to update document service.' });
     }
   });
+
+  app.delete('/api/admin/document-categories/:id', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const result = await repo.deleteDocumentCategory(req.params.id);
+      if (!result.deleted) {
+        const status = result.code === 'NOT_FOUND' ? 404 : result.code === 'IN_USE' ? 409 : 400;
+        return res.status(status).json({ success: false, message: result.message });
+      }
+      await repo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'document_category_deleted',
+        details: { categoryId: req.params.id, deletedServicesCount: result.deletedServicesCount || 0 },
+        createdAt: new Date().toISOString()
+      });
+      res.json({ success: true, message: result.message });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to delete document category.' });
+    }
+  });
+
+  app.delete('/api/admin/document-services/:id', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const result = await repo.deleteDocumentService(req.params.id);
+      if (!result.deleted) {
+        const status = result.code === 'NOT_FOUND' ? 404 : result.code === 'IN_USE' ? 409 : 400;
+        return res.status(status).json({ success: false, message: result.message });
+      }
+      await repo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'document_service_deleted',
+        details: { serviceId: req.params.id },
+        createdAt: new Date().toISOString()
+      });
+      res.json({ success: true, message: result.message });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err.message || 'Failed to delete document service.' });
+    }
+  });
 }
 
-async function ensureApplicationCreatedForPayment(
+export async function ensureApplicationCreatedForPayment(
   repo: AttestationRepository,
   paymentId: string,
   userId: string,

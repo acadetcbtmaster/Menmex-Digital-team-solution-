@@ -161,7 +161,7 @@ const DEFAULT_TEMPLATE: AttestationTemplateRecord = {
 
 const LOCAL_FILE = path.resolve(process.cwd(), 'data', 'attestation_db.json');
 
-function mergeServicesWithDefaults(existingServices: AttestationServiceConfig[]): AttestationServiceConfig[] {
+function mergeServicesWithDefaults(existingServices: AttestationServiceConfig[], isFresh: boolean): AttestationServiceConfig[] {
   const normalized: AttestationServiceConfig[] = existingServices.map((svc) => ({
     ...svc,
     categoryId: svc.categoryId || 'cat-affidavits-attestations',
@@ -170,7 +170,8 @@ function mergeServicesWithDefaults(existingServices: AttestationServiceConfig[])
     sortOrder: typeof svc.sortOrder === 'number' ? svc.sortOrder : 1
   }));
   const existingSlugs = new Set(normalized.map((s) => s.slug));
-  for (const defSvc of DEFAULT_DOCUMENT_SERVICES) {
+  const seedList = isFresh ? DEFAULT_DOCUMENT_SERVICES : [DEFAULT_SERVICE];
+  for (const defSvc of seedList) {
     if (!existingSlugs.has(defSvc.slug)) {
       normalized.push(defSvc);
     }
@@ -182,7 +183,8 @@ function readLocalFile(): LocalAttestationStore {
   try {
     if (fs.existsSync(LOCAL_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(LOCAL_FILE, 'utf-8'));
-      const existingServices = Array.isArray(parsed.services) && parsed.services.length > 0
+      const hasServices = Array.isArray(parsed.services) && parsed.services.length > 0;
+      const existingServices = hasServices
         ? parsed.services
         : [...DEFAULT_DOCUMENT_SERVICES];
       return {
@@ -191,7 +193,7 @@ function readLocalFile(): LocalAttestationStore {
           Array.isArray(parsed.documentCategories) && parsed.documentCategories.length > 0
             ? parsed.documentCategories
             : [...DEFAULT_CATEGORIES],
-        services: mergeServicesWithDefaults(existingServices),
+        services: mergeServicesWithDefaults(existingServices, !hasServices),
         servicePayments: Array.isArray(parsed.servicePayments) ? parsed.servicePayments : [],
         applications: Array.isArray(parsed.applications) ? parsed.applications : [],
         templates:
@@ -273,8 +275,11 @@ export class AttestationRepository {
         );
       }
 
-      // Non-destructive seed for document services
-      for (const svc of DEFAULT_DOCUMENT_SERVICES) {
+      // Non-destructive seed for document services (only seed optional defaults on empty services table)
+      const existingServiceCountRes = await this.pgPool.query('SELECT COUNT(*)::int AS cnt FROM services');
+      const isFreshServicesTable = Number(existingServiceCountRes.rows[0]?.cnt || 0) === 0;
+      const servicesToSeed = isFreshServicesTable ? DEFAULT_DOCUMENT_SERVICES : [DEFAULT_SERVICE];
+      for (const svc of servicesToSeed) {
         await this.pgPool.query(
           `INSERT INTO services (
             id, slug, category_id, title, description, requirements, processing_info,
@@ -658,6 +663,146 @@ export class AttestationRepository {
     return this.localStore.services[idx];
   }
 
+  public async deleteDocumentService(id: string): Promise<{ deleted: boolean; code?: string; message: string }> {
+    if (this.pgPool) {
+      const svcRes = await this.pgPool.query('SELECT * FROM services WHERE id = $1 LIMIT 1', [id]);
+      if (!svcRes.rows[0]) {
+        return { deleted: false, code: 'NOT_FOUND', message: 'Document service not found.' };
+      }
+      const svc = this.mapService(svcRes.rows[0]);
+      if (svc.slug === 'parent-guardian-attestation') {
+        return {
+          deleted: false,
+          code: 'PROTECTED',
+          message: 'Core Parent/Guardian Attestation service cannot be deleted.'
+        };
+      }
+      const refPay = await this.pgPool.query('SELECT COUNT(*)::int AS cnt FROM service_payments WHERE service_id = $1', [id]);
+      const refApp = await this.pgPool.query('SELECT COUNT(*)::int AS cnt FROM attestation_applications WHERE service_id = $1', [id]);
+      if (Number(refPay.rows[0]?.cnt || 0) > 0 || Number(refApp.rows[0]?.cnt || 0) > 0) {
+        return {
+          deleted: false,
+          code: 'IN_USE',
+          message: 'This service has linked payments or applications. Mark it Unavailable instead.'
+        };
+      }
+      await this.pgPool.query('DELETE FROM services WHERE id = $1', [id]);
+      return { deleted: true, message: `"${svc.title}" deleted successfully.` };
+    }
+
+    const svc = this.localStore.services.find(s => s.id === id);
+    if (!svc) {
+      return { deleted: false, code: 'NOT_FOUND', message: 'Document service not found.' };
+    }
+    if (svc.slug === 'parent-guardian-attestation') {
+      return {
+        deleted: false,
+        code: 'PROTECTED',
+        message: 'Core Parent/Guardian Attestation service cannot be deleted.'
+      };
+    }
+    const inUse =
+      this.localStore.servicePayments.some(p => p.serviceId === id) ||
+      this.localStore.applications.some(a => a.serviceId === id);
+    if (inUse) {
+      return {
+        deleted: false,
+        code: 'IN_USE',
+        message: 'This service has linked payments or applications. Mark it Unavailable instead.'
+      };
+    }
+    this.localStore.services = this.localStore.services.filter(s => s.id !== id);
+    writeLocalFile(this.localStore);
+    return { deleted: true, message: `"${svc.title}" deleted successfully.` };
+  }
+
+  public async deleteDocumentCategory(id: string): Promise<{ deleted: boolean; code?: string; message: string; deletedServicesCount?: number }> {
+    if (this.pgPool) {
+      const catRes = await this.pgPool.query('SELECT * FROM document_categories WHERE id = $1 LIMIT 1', [id]);
+      if (!catRes.rows[0]) {
+        return { deleted: false, code: 'NOT_FOUND', message: 'Document category not found.' };
+      }
+      const cat = this.mapCategory(catRes.rows[0]);
+      if (cat.id === 'cat-affidavits-attestations' || cat.slug === 'affidavits-attestations') {
+        return {
+          deleted: false,
+          code: 'PROTECTED',
+          message: 'Core default category cannot be deleted. You may edit or hide it instead.'
+        };
+      }
+      const childRes = await this.pgPool.query('SELECT * FROM services WHERE category_id = $1', [id]);
+      const children = childRes.rows.map(r => this.mapService(r));
+      if (children.some(c => c.slug === 'parent-guardian-attestation')) {
+        return {
+          deleted: false,
+          code: 'PROTECTED',
+          message: 'Move Parent/Guardian Attestation out of this category before deleting it.'
+        };
+      }
+      for (const child of children) {
+        const refPay = await this.pgPool.query('SELECT COUNT(*)::int AS cnt FROM service_payments WHERE service_id = $1', [child.id]);
+        const refApp = await this.pgPool.query('SELECT COUNT(*)::int AS cnt FROM attestation_applications WHERE service_id = $1', [child.id]);
+        if (Number(refPay.rows[0]?.cnt || 0) > 0 || Number(refApp.rows[0]?.cnt || 0) > 0) {
+          return {
+            deleted: false,
+            code: 'IN_USE',
+            message: `Service "${child.title}" in this category has linked payments or applications.`
+          };
+        }
+      }
+      if (children.length > 0) {
+        await this.pgPool.query('DELETE FROM services WHERE category_id = $1', [id]);
+      }
+      await this.pgPool.query('DELETE FROM document_categories WHERE id = $1', [id]);
+      return {
+        deleted: true,
+        message: `Category "${cat.title}" deleted${children.length > 0 ? ` along with ${children.length} unused document service(s)` : ''}.`,
+        deletedServicesCount: children.length
+      };
+    }
+
+    const cat = this.localStore.documentCategories.find(c => c.id === id);
+    if (!cat) {
+      return { deleted: false, code: 'NOT_FOUND', message: 'Document category not found.' };
+    }
+    if (cat.id === 'cat-affidavits-attestations' || cat.slug === 'affidavits-attestations') {
+      return {
+        deleted: false,
+        code: 'PROTECTED',
+        message: 'Core default category cannot be deleted. You may edit or hide it instead.'
+      };
+    }
+    const children = this.localStore.services.filter(s => (s.categoryId || 'cat-affidavits-attestations') === id);
+    if (children.some(c => c.slug === 'parent-guardian-attestation')) {
+      return {
+        deleted: false,
+        code: 'PROTECTED',
+        message: 'Move Parent/Guardian Attestation out of this category before deleting it.'
+      };
+    }
+    for (const child of children) {
+      const inUse =
+        this.localStore.servicePayments.some(p => p.serviceId === child.id) ||
+        this.localStore.applications.some(a => a.serviceId === child.id);
+      if (inUse) {
+        return {
+          deleted: false,
+          code: 'IN_USE',
+          message: `Service "${child.title}" in this category has linked payments or applications.`
+        };
+      }
+    }
+    const childIds = new Set(children.map(c => c.id));
+    this.localStore.services = this.localStore.services.filter(s => !childIds.has(s.id));
+    this.localStore.documentCategories = this.localStore.documentCategories.filter(c => c.id !== id);
+    writeLocalFile(this.localStore);
+    return {
+      deleted: true,
+      message: `Category "${cat.title}" deleted${children.length > 0 ? ` along with ${children.length} unused document service(s)` : ''}.`,
+      deletedServicesCount: children.length
+    };
+  }
+
   public async getAttestationService(): Promise<AttestationServiceConfig> {
     if (this.pgPool) {
       const res = await this.pgPool.query(
@@ -852,6 +997,47 @@ export class AttestationRepository {
           userEmail: u?.email || ''
         };
       });
+  }
+
+  public async deletePayment(id: string): Promise<{ deleted: boolean; code?: string; message: string }> {
+    if (this.pgPool) {
+      const existing = await this.findPaymentById(id);
+      if (!existing) {
+        return { deleted: false, code: 'NOT_FOUND', message: 'Payment record not found.' };
+      }
+      if (existing.status === 'verified') {
+        return { deleted: false, code: 'VERIFIED', message: 'Verified payment records cannot be deleted.' };
+      }
+      const linkedApp = await this.findApplicationByPaymentId(id);
+      if (linkedApp) {
+        return {
+          deleted: false,
+          code: 'LINKED',
+          message: `Payment is linked to application ${linkedApp.referenceNumber}. Delete the application first.`
+        };
+      }
+      await this.pgPool.query('DELETE FROM service_payments WHERE id = $1', [id]);
+      return { deleted: true, message: `Payment ${existing.reference} removed.` };
+    }
+
+    const existing = this.localStore.servicePayments.find(p => p.id === id);
+    if (!existing) {
+      return { deleted: false, code: 'NOT_FOUND', message: 'Payment record not found.' };
+    }
+    if (existing.status === 'verified') {
+      return { deleted: false, code: 'VERIFIED', message: 'Verified payment records cannot be deleted.' };
+    }
+    const linkedApp = this.localStore.applications.find(a => a.paymentId === id);
+    if (linkedApp) {
+      return {
+        deleted: false,
+        code: 'LINKED',
+        message: `Payment is linked to application ${linkedApp.referenceNumber}. Delete the application first.`
+      };
+    }
+    this.localStore.servicePayments = this.localStore.servicePayments.filter(p => p.id !== id);
+    writeLocalFile(this.localStore);
+    return { deleted: true, message: `Payment ${existing.reference} removed.` };
   }
 
   // ==================== APPLICATIONS ====================
@@ -1130,6 +1316,41 @@ export class AttestationRepository {
       })
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .map(a => this.enrichLocalApplication(a));
+  }
+
+  public async deleteApplication(id: string): Promise<{ deleted: boolean; referenceNumber?: string; message: string }> {
+    if (this.pgPool) {
+      const existing = await this.findApplicationById(id);
+      if (!existing) {
+        return { deleted: false, message: 'Attestation application not found.' };
+      }
+      await this.pgPool.query('UPDATE application_audit_logs SET application_id = NULL WHERE application_id = $1', [id]);
+      await this.pgPool.query('DELETE FROM application_reviews WHERE application_id = $1', [id]);
+      await this.pgPool.query('DELETE FROM generated_documents WHERE application_id = $1', [id]);
+      await this.pgPool.query('DELETE FROM attestation_applications WHERE id = $1', [id]);
+      return {
+        deleted: true,
+        referenceNumber: existing.referenceNumber,
+        message: `Application ${existing.referenceNumber} deleted permanently.`
+      };
+    }
+
+    const existing = this.localStore.applications.find(a => a.id === id);
+    if (!existing) {
+      return { deleted: false, message: 'Attestation application not found.' };
+    }
+    this.localStore.applications = this.localStore.applications.filter(a => a.id !== id);
+    this.localStore.reviews = this.localStore.reviews.filter(r => r.applicationId !== id);
+    this.localStore.generatedDocuments = this.localStore.generatedDocuments.filter(d => d.applicationId !== id);
+    this.localStore.auditLogs = this.localStore.auditLogs.map(l =>
+      l.applicationId === id ? { ...l, applicationId: null } : l
+    );
+    writeLocalFile(this.localStore);
+    return {
+      deleted: true,
+      referenceNumber: existing.referenceNumber,
+      message: `Application ${existing.referenceNumber} deleted permanently.`
+    };
   }
 
   // ==================== REVIEWS, DOCUMENTS & AUDIT LOGS ====================

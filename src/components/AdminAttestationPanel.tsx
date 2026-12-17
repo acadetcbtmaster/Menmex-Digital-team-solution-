@@ -6,7 +6,6 @@ import {
   AttestationApplicationRecord,
   AttestationServiceConfig,
   GeneratedDocumentRecord,
-  ServicePaymentRecord,
   UserProfileRecord
 } from '../types/attestation.ts';
 import { AttestationDocumentPreview } from './AttestationDocumentPreview.tsx';
@@ -27,10 +26,44 @@ import {
   ArrowLeft,
   ShieldCheck,
   Edit3,
-  FileCheck2
+  FileCheck2,
+  Trash2,
+  CheckCheck,
+  Info,
+  X
 } from 'lucide-react';
 
 export type AdminAttestationSubView = 'applications' | 'payments' | 'users' | 'service' | 'documents';
+
+interface UnifiedAdminPayment {
+  id: string;
+  kind: 'attestation' | 'affidavit';
+  reference: string;
+  serviceId: string;
+  serviceTitle: string;
+  userId: string;
+  userFullName: string;
+  userEmail: string;
+  amountKobo: number;
+  amountNgn: number;
+  currency: string;
+  gateway: string;
+  status: 'pending' | 'verified' | 'failed';
+  gatewayResponse: Record<string, unknown> | null;
+  verifiedAt: string | null;
+  createdAt: string;
+  applicationId: string | null;
+  applicationRef: string | null;
+  applicationStatus: string | null;
+}
+
+interface AdminPaymentSummary {
+  totalCount: number;
+  verifiedCount: number;
+  pendingCount: number;
+  failedCount: number;
+  totalVerifiedNgn: number;
+}
 
 interface AdminAttestationPanelProps {
   controlledSubView?: AdminAttestationSubView;
@@ -76,17 +109,36 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
   const subView = controlledSubView ?? internalSubView;
 
   const [applications, setApplications] = useState<AttestationApplicationRecord[]>([]);
-  const [payments, setPayments] = useState<ServicePaymentRecord[]>([]);
+  const [payments, setPayments] = useState<UnifiedAdminPayment[]>([]);
+  const [paymentSummary, setPaymentSummary] = useState<AdminPaymentSummary>({
+    totalCount: 0,
+    verifiedCount: 0,
+    pendingCount: 0,
+    failedCount: 0,
+    totalVerifiedNgn: 0
+  });
   const [users, setUsers] = useState<UserProfileRecord[]>([]);
   const [serviceConfig, setServiceConfig] = useState<AttestationServiceConfig | null>(null);
 
   const [loading, setLoading] = useState(false);
-  const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [banner, setBanner] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
 
-  // Application filtering & detail inspection
+  // Payment Console filter & action state
+  const [payKindFilter, setPayKindFilter] = useState<'all' | 'attestation' | 'affidavit'>('all');
+  const [payStatusFilter, setPayStatusFilter] = useState<'all' | 'pending' | 'verified' | 'failed'>('all');
+  const [paySearch, setPaySearch] = useState('');
+  const [verifyingPaymentId, setVerifyingPaymentId] = useState<string | null>(null);
+  const [manualVerifyTarget, setManualVerifyTarget] = useState<UnifiedAdminPayment | null>(null);
+  const [manualVerifyNote, setManualVerifyNote] = useState('');
+  const [submittingPaymentAction, setSubmittingPaymentAction] = useState(false);
+  const [deletePaymentTarget, setDeletePaymentTarget] = useState<UnifiedAdminPayment | null>(null);
+
+  // Application filtering, deletion & detail inspection
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [selectedApp, setSelectedApp] = useState<AttestationApplicationRecord | null>(null);
+  const [deleteAppTarget, setDeleteAppTarget] = useState<AttestationApplicationRecord | null>(null);
+  const [deletingApp, setDeletingApp] = useState(false);
   const [appReviews, setAppReviews] = useState<ApplicationReviewRecord[]>([]);
   const [appDocuments, setAppDocuments] = useState<GeneratedDocumentRecord[]>([]);
   const [appLogs, setAppLogs] = useState<ApplicationAuditLogRecord[]>([]);
@@ -108,9 +160,9 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
   const [serviceProcInput, setServiceProcInput] = useState('');
   const [savingService, setSavingService] = useState(false);
 
-  const showToast = (type: 'success' | 'error', text: string) => {
+  const showToast = (type: 'success' | 'error' | 'info', text: string) => {
     setBanner({ type, text });
-    setTimeout(() => setBanner(null), 6000);
+    setTimeout(() => setBanner(null), 6500);
   };
 
   const loadApplications = useCallback(async () => {
@@ -136,10 +188,15 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
   const loadPayments = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await authFetch('/api/admin/attestation/payments', {}, 'admin');
+      const res = await authFetch('/api/admin/payments', {}, 'admin');
       const json = await res.json();
       if (json.success && Array.isArray(json.payments)) {
         setPayments(json.payments);
+        if (json.summary) {
+          setPaymentSummary(json.summary);
+        }
+      } else if (!res.ok) {
+        showToast('error', json.message || 'Failed to load payment records.');
       }
     } catch {
       showToast('error', 'Failed to load payment records.');
@@ -395,6 +452,113 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
     }
   };
 
+  const handleVerifyPaymentWithPaystack = async (payment: UnifiedAdminPayment) => {
+    setVerifyingPaymentId(payment.id);
+    try {
+      const res = await authFetch(
+        `/api/admin/payments/${payment.kind}/${payment.id}/verify-gateway`,
+        { method: 'POST' },
+        'admin'
+      );
+      const json = await res.json();
+      if (res.ok && json.success) {
+        showToast('success', json.message || `Payment ${payment.reference} verified cleanly.`);
+        await Promise.all([loadPayments(), loadApplications()]);
+      } else if (res.status === 202 || json.pending) {
+        showToast('info', json.message || `Transaction ${payment.reference} is still pending confirmation on Paystack.`);
+        await loadPayments();
+      } else {
+        showToast('error', json.message || 'Paystack could not confirm this payment.');
+        await loadPayments();
+      }
+    } catch {
+      showToast('error', 'Network error contacting Paystack verification endpoint.');
+    } finally {
+      setVerifyingPaymentId(null);
+    }
+  };
+
+  const handleConfirmManualPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualVerifyTarget) return;
+    setSubmittingPaymentAction(true);
+    try {
+      const res = await authFetch(
+        `/api/admin/payments/${manualVerifyTarget.kind}/${manualVerifyTarget.id}/manual-verify`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ note: manualVerifyNote.trim() })
+        },
+        'admin'
+      );
+      const json = await res.json();
+      if (res.ok && json.success) {
+        showToast('success', json.message || `Payment ${manualVerifyTarget.reference} manually verified.`);
+        setManualVerifyTarget(null);
+        setManualVerifyNote('');
+        await Promise.all([loadPayments(), loadApplications()]);
+      } else {
+        showToast('error', json.message || 'Failed to manually verify payment.');
+      }
+    } catch {
+      showToast('error', 'Network error verifying payment manually.');
+    } finally {
+      setSubmittingPaymentAction(false);
+    }
+  };
+
+  const handleDeleteUnverifiedPayment = async () => {
+    if (!deletePaymentTarget) return;
+    setSubmittingPaymentAction(true);
+    try {
+      const res = await authFetch(
+        `/api/admin/payments/${deletePaymentTarget.kind}/${deletePaymentTarget.id}`,
+        { method: 'DELETE' },
+        'admin'
+      );
+      const json = await res.json();
+      if (res.ok && json.success) {
+        showToast('success', json.message || 'Unverified payment record deleted.');
+        setDeletePaymentTarget(null);
+        await loadPayments();
+      } else {
+        showToast('error', json.message || 'Unable to delete payment record.');
+      }
+    } catch {
+      showToast('error', 'Network error deleting payment record.');
+    } finally {
+      setSubmittingPaymentAction(false);
+    }
+  };
+
+  const handleDeleteApplication = async () => {
+    if (!deleteAppTarget) return;
+    setDeletingApp(true);
+    try {
+      const res = await authFetch(
+        `/api/admin/attestation/applications/${deleteAppTarget.id}`,
+        { method: 'DELETE' },
+        'admin'
+      );
+      const json = await res.json();
+      if (res.ok && json.success) {
+        showToast('success', json.message || 'Attestation application deleted.');
+        if (selectedApp?.id === deleteAppTarget.id) {
+          setSelectedApp(null);
+        }
+        setDeleteAppTarget(null);
+        await loadApplications();
+      } else {
+        showToast('error', json.message || 'Failed to delete attestation application.');
+      }
+    } catch {
+      showToast('error', 'Network error deleting attestation application.');
+    } finally {
+      setDeletingApp(false);
+    }
+  };
+
   const totalCount = applications.length;
   const awaitingCount = applications.filter((a) => a.status === 'Under Review' || a.status === 'Submitted').length;
   const approvedCount = applications.filter((a) => a.status === 'Document Ready' || a.status === 'Approved').length;
@@ -457,11 +621,15 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
           className={`p-4 rounded-2xl border flex items-center gap-3 text-xs sm:text-sm ${
             banner.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-              : 'bg-rose-50 border-rose-200 text-rose-900'
+              : banner.type === 'info'
+                ? 'bg-[#EFF6FF] border-sky-200 text-[#1D4ED8]'
+                : 'bg-rose-50 border-rose-200 text-rose-900'
           }`}
         >
           {banner.type === 'success' ? (
             <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+          ) : banner.type === 'info' ? (
+            <Info className="w-5 h-5 text-[#2563EB] shrink-0" />
           ) : (
             <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
           )}
@@ -604,7 +772,7 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                         <td className="py-3 px-4 text-slate-500 whitespace-nowrap font-mono-nums">
                           {app.submittedAt ? new Date(app.submittedAt).toLocaleString() : 'Draft'}
                         </td>
-                        <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
+                        <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
                           <button
                             type="button"
                             onClick={() => openApplicationDetail(app)}
@@ -623,6 +791,14 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                               <Download className="w-3.5 h-3.5" />
                             </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => setDeleteAppTarget(app)}
+                            className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            title="Delete Attestation Application"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -710,6 +886,14 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                   <span>Download PDF</span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setDeleteAppTarget(selectedApp)}
+                className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete</span>
+              </button>
             </div>
           </div>
 
@@ -1123,72 +1307,275 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
         </div>
       )}
 
-      {/* ==================== SUBVIEW: PAYMENTS ==================== */}
-      {subView === 'payments' && (
-        <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
-          <div className="p-5 border-b border-[#E5E7EB] flex items-center justify-between">
-            <div>
-              <h3 className="text-base font-bold text-[#111827]">Server-Verified Payment Records</h3>
-              <p className="text-xs text-slate-500">All Paystack transactions tracked in PostgreSQL.</p>
+      {/* ==================== SUBVIEW: PAYMENTS VERIFICATION CONSOLE ==================== */}
+      {subView === 'payments' && (() => {
+        const q = paySearch.trim().toLowerCase();
+        const filteredPayments = payments.filter((p) => {
+          if (payKindFilter !== 'all' && p.kind !== payKindFilter) return false;
+          if (payStatusFilter !== 'all' && p.status !== payStatusFilter) return false;
+          if (q) {
+            const hay = `${p.reference} ${p.userFullName} ${p.userEmail} ${p.serviceTitle} ${p.applicationRef || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        return (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Total Verified Volume
+                </div>
+                <div className="text-xl sm:text-2xl font-extrabold text-[#111827] mt-1 font-mono-nums">
+                  ₦{(paymentSummary.totalVerifiedNgn || 0).toLocaleString()}
+                </div>
+              </div>
+              <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
+                  Verified Payments
+                </div>
+                <div className="text-2xl font-extrabold text-emerald-700 mt-1 font-mono-nums">
+                  {paymentSummary.verifiedCount}
+                </div>
+              </div>
+              <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-700">
+                  Pending Verification
+                </div>
+                <div className="text-2xl font-extrabold text-amber-700 mt-1 font-mono-nums">
+                  {paymentSummary.pendingCount}
+                </div>
+              </div>
+              <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-rose-700">
+                  Failed / Unsettled
+                </div>
+                <div className="text-2xl font-extrabold text-rose-700 mt-1 font-mono-nums">
+                  {paymentSummary.failedCount}
+                </div>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={loadPayments}
-              className="px-3.5 py-2 bg-[#EFF6FF] hover:bg-blue-100/70 text-[#2563EB] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
-            </button>
-          </div>
-          {payments.length === 0 ? (
-            <div className="p-10 text-center text-xs text-slate-500">No payment transactions recorded yet.</div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-[#EFF6FF]/60 border-b border-[#E5E7EB] text-slate-600 uppercase text-[11px]">
-                    <th className="py-3 px-4 font-bold">Payment Reference</th>
-                    <th className="py-3 px-4 font-bold">Student</th>
-                    <th className="py-3 px-4 font-bold">Amount</th>
-                    <th className="py-3 px-4 font-bold">Gateway</th>
-                    <th className="py-3 px-4 font-bold">Status</th>
-                    <th className="py-3 px-4 font-bold">Date</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E5E7EB]">
-                  {payments.map((p) => (
-                    <tr key={p.id} className="hover:bg-[#EFF6FF]/30">
-                      <td className="py-3 px-4 font-mono-nums font-bold text-[#111827]">{p.reference}</td>
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-[#111827]">{p.userFullName || 'Student'}</div>
-                        <div className="text-[11px] text-slate-500">{p.userEmail || p.userId}</div>
-                      </td>
-                      <td className="py-3 px-4 font-bold font-mono-nums">₦{p.amountNgn.toLocaleString()}</td>
-                      <td className="py-3 px-4 uppercase">{p.gateway}</td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${
-                            p.status === 'verified'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : p.status === 'failed'
-                                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                : 'bg-amber-50 text-amber-800 border-amber-200'
-                          }`}
-                        >
-                          {p.status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-slate-500 font-mono-nums">
-                        {new Date(p.verifiedAt || p.createdAt).toLocaleString()}
-                      </td>
-                    </tr>
+
+            <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="relative flex-1 max-w-md">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={paySearch}
+                    onChange={(e) => setPaySearch(e.target.value)}
+                    placeholder="Search reference, student, email, or service..."
+                    className="w-full min-h-[42px] pl-9 pr-3 py-2 text-xs sm:text-sm bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:outline-hidden focus:border-[#2563EB]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={loadPayments}
+                  disabled={loading}
+                  className="min-h-[40px] px-4 py-2 bg-[#EFF6FF] hover:bg-blue-100/70 text-[#2563EB] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                  <span>Refresh Transactions</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: 'All Services' },
+                      { id: 'attestation', label: 'Attestation' },
+                      { id: 'affidavit', label: 'Affidavits' }
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      type="button"
+                      key={item.id}
+                      onClick={() => setPayKindFilter(item.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${
+                        payKindFilter === item.id
+                          ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-[#EFF6FF]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
                   ))}
-                </tbody>
-              </table>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {(['all', 'pending', 'verified', 'failed'] as const).map((status) => (
+                    <button
+                      type="button"
+                      key={status}
+                      onClick={() => setPayStatusFilter(status)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize cursor-pointer transition-colors ${
+                        payStatusFilter === status
+                          ? 'bg-[#111827] text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-[#EFF6FF]'
+                      }`}
+                    >
+                      {status === 'all' ? 'All Statuses' : status}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
-          )}
-        </div>
-      )}
+
+            <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
+              {filteredPayments.length === 0 ? (
+                <div className="p-10 text-center text-xs text-slate-500">
+                  No payment transactions match your current filter.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-[#EFF6FF]/60 border-b border-[#E5E7EB] text-slate-600 uppercase text-[11px]">
+                        <th className="py-3 px-4 font-bold">Reference & Service</th>
+                        <th className="py-3 px-4 font-bold">Student</th>
+                        <th className="py-3 px-4 font-bold">Amount</th>
+                        <th className="py-3 px-4 font-bold">Verification Method</th>
+                        <th className="py-3 px-4 font-bold">Status</th>
+                        <th className="py-3 px-4 font-bold">Date</th>
+                        <th className="py-3 px-4 font-bold text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E5E7EB]">
+                      {filteredPayments.map((p) => {
+                        const verificationMethod =
+                          p.gatewayResponse && typeof p.gatewayResponse.verificationMethod === 'string'
+                            ? p.gatewayResponse.verificationMethod
+                            : null;
+                        const channel =
+                          p.gatewayResponse && typeof p.gatewayResponse.channel === 'string'
+                            ? p.gatewayResponse.channel
+                            : null;
+                        const gatewayStatus =
+                          p.gatewayResponse && typeof p.gatewayResponse.status === 'string'
+                            ? p.gatewayResponse.status
+                            : null;
+                        const isVerifying = verifyingPaymentId === p.id;
+
+                        return (
+                          <tr key={`${p.kind}-${p.id}`} className="hover:bg-[#EFF6FF]/30">
+                            <td className="py-3 px-4">
+                              <div className="font-mono-nums font-bold text-[#111827]">{p.reference}</div>
+                              <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+                                    p.kind === 'attestation'
+                                      ? 'bg-[#EFF6FF] text-[#2563EB] border-[#38BDF8]/40'
+                                      : 'bg-sky-50 text-sky-800 border-sky-200'
+                                  }`}
+                                >
+                                  {p.kind}
+                                </span>
+                                <span className="text-[11px] text-slate-600 truncate max-w-[190px]" title={p.serviceTitle}>
+                                  {p.serviceTitle}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="font-semibold text-[#111827]">{p.userFullName || 'Student'}</div>
+                              <div className="text-[11px] text-slate-500">{p.userEmail || p.userId}</div>
+                            </td>
+                            <td className="py-3 px-4 font-bold font-mono-nums whitespace-nowrap">
+                              ₦{p.amountNgn.toLocaleString()}
+                            </td>
+                            <td className="py-3 px-4 text-[11px] text-slate-600">
+                              <div className="font-semibold text-[#111827] uppercase">
+                                {verificationMethod === 'manual_admin'
+                                  ? 'Manual Admin Confirm'
+                                  : verificationMethod === 'paystack_api'
+                                    ? 'Paystack API'
+                                    : p.gateway}
+                              </div>
+                              {channel && <div className="capitalize text-slate-500">Channel: {channel}</div>}
+                              {gatewayStatus && p.status !== 'verified' && (
+                                <div className="capitalize text-amber-700">Gateway: {gatewayStatus}</div>
+                              )}
+                              {p.applicationRef && (
+                                <div className="font-mono-nums text-[#2563EB] font-semibold">
+                                  App: {p.applicationRef}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold capitalize ${
+                                  p.status === 'verified'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : p.status === 'failed'
+                                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                                }`}
+                              >
+                                {p.status}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-slate-500 font-mono-nums whitespace-nowrap">
+                              {new Date(p.verifiedAt || p.createdAt).toLocaleString()}
+                            </td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              {p.status !== 'verified' ? (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={isVerifying}
+                                    onClick={() => handleVerifyPaymentWithPaystack(p)}
+                                    className="px-2.5 py-1.5 bg-[#EFF6FF] hover:bg-blue-100 text-[#2563EB] border border-sky-200 rounded-xl font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                    title="Re-query Paystack API for transaction status"
+                                  >
+                                    {isVerifying ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <RefreshCw className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>Verify Paystack</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setManualVerifyTarget(p);
+                                      setManualVerifyNote('');
+                                    }}
+                                    className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                    title="Confirm payment manually and unlock student form"
+                                  >
+                                    <CheckCheck className="w-3.5 h-3.5" />
+                                    <span>Confirm</span>
+                                  </button>
+                                  {!p.applicationId && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setDeletePaymentTarget(p)}
+                                      className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl cursor-pointer"
+                                      title="Delete unverified payment record"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-1">
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>Form Unlocked</span>
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ==================== SUBVIEW: USERS ==================== */}
       {subView === 'users' && (
@@ -1353,6 +1740,170 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
             <span>Save Service Configuration</span>
           </button>
         </form>
+      )}
+
+      {/* ==================== MODAL: MANUAL PAYMENT CONFIRMATION ==================== */}
+      {manualVerifyTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <form
+            onSubmit={handleConfirmManualPayment}
+            className="bg-white rounded-3xl border border-[#E5E7EB] w-full max-w-md p-6 space-y-4 shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
+              <h3 className="text-base font-extrabold text-[#111827] flex items-center gap-2">
+                <CheckCheck className="w-5 h-5 text-emerald-600" />
+                <span>Confirm Payment Manually</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setManualVerifyTarget(null)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-[#EFF6FF] border border-sky-200 text-xs space-y-1">
+              <div className="font-mono-nums font-bold text-[#111827]">{manualVerifyTarget.reference}</div>
+              <div className="text-slate-700">
+                <strong>Student:</strong> {manualVerifyTarget.userFullName} ({manualVerifyTarget.userEmail})
+              </div>
+              <div className="text-slate-700">
+                <strong>Service:</strong> {manualVerifyTarget.serviceTitle} ·{' '}
+                <strong className="font-mono-nums">₦{manualVerifyTarget.amountNgn.toLocaleString()}</strong>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Confirming marks this payment as <strong>Verified</strong> in the database and unlocks the{' '}
+              {manualVerifyTarget.kind === 'attestation' ? 'Parent/Guardian Attestation' : 'Affidavit'} form for the student immediately.
+            </p>
+
+            <div>
+              <label className="block text-xs font-bold text-[#111827] mb-1.5">
+                Verification Note / Receipt Ref (Optional)
+              </label>
+              <input
+                type="text"
+                value={manualVerifyNote}
+                onChange={(e) => setManualVerifyNote(e.target.value)}
+                placeholder="e.g., Confirmed bank transfer settlement alert"
+                className="w-full min-h-[42px] px-3.5 py-2 text-xs bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setManualVerifyTarget(null)}
+                className="px-4 py-2 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submittingPaymentAction}
+                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {submittingPaymentAction && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Confirm & Unlock Form</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== MODAL: DELETE UNVERIFIED PAYMENT ==================== */}
+      {deletePaymentTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-[#E5E7EB] w-full max-w-md p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
+              <h3 className="text-base font-extrabold text-[#111827] flex items-center gap-2">
+                <Trash2 className="w-5 h-5 text-rose-600" />
+                <span>Delete Unverified Payment?</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDeletePaymentTarget(null)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Delete unverified payment reference <strong className="font-mono-nums text-[#111827]">{deletePaymentTarget.reference}</strong>{' '}
+              ({deletePaymentTarget.status}) for {deletePaymentTarget.userFullName}? Verified records cannot be deleted.
+            </p>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeletePaymentTarget(null)}
+                disabled={submittingPaymentAction}
+                className="px-4 py-2 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteUnverifiedPayment}
+                disabled={submittingPaymentAction}
+                className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {submittingPaymentAction && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Delete Payment</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: DELETE ATTESTATION APPLICATION ==================== */}
+      {deleteAppTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-[#E5E7EB] w-full max-w-md p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
+              <h3 className="text-base font-extrabold text-[#111827] flex items-center gap-2">
+                <Trash2 className="w-5 h-5 text-rose-600" />
+                <span>Delete Attestation Application?</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDeleteAppTarget(null)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Are you sure you want to permanently remove attestation application{' '}
+              <strong className="font-mono-nums text-[#111827]">{deleteAppTarget.referenceNumber}</strong>
+              {deleteAppTarget.studentFullName ? ` for ${deleteAppTarget.studentFullName}` : ''}? This also clears its generated PDF copies and review history.
+            </p>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteAppTarget(null)}
+                disabled={deletingApp}
+                className="px-4 py-2 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteApplication}
+                disabled={deletingApp}
+                className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {deletingApp && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Delete Application</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

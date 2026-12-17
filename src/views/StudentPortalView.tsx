@@ -379,23 +379,39 @@ export const StudentPortalView: React.FC = () => {
   };
 
   const verifyPaymentReference = async (reference: string) => {
+    const cleanRef = reference.trim();
+    if (!cleanRef) return;
+    if (cleanRef.toUpperCase().startsWith('PAY-AFF-')) {
+      await verifyAffidavitPaymentFromHistory(cleanRef);
+      return;
+    }
+
     setPaymentProcessing(true);
-    setPortalBanner({ type: 'info', message: `Verifying payment reference ${reference} with Paystack...` });
+    setPortalBanner({ type: 'info', message: `Verifying payment reference ${cleanRef} with Paystack...` });
     try {
       const res = await authFetch('/api/attestation/payments/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reference })
+        body: JSON.stringify({ reference: cleanRef })
       });
       const json = await res.json();
-      if (json.success && json.application) {
+      if (res.ok && json.success && json.application) {
         await loadStudentWorkspace();
         setPortalBanner({
           type: 'success',
           message: 'Payment verified on server! Your Parent/Guardian Attestation form is now unlocked.'
         });
         populateFormFromApp(json.application);
+      } else if (res.status === 202 || json.pending) {
+        await loadStudentWorkspace();
+        setPortalBanner({
+          type: 'info',
+          message:
+            json.message ||
+            `Payment ${cleanRef} is still pending confirmation on Paystack. Complete payment or click Re-Verify shortly.`
+        });
       } else {
+        await loadStudentWorkspace();
         setPortalBanner({
           type: 'error',
           message: json.message || 'Server could not verify payment. Please confirm payment completed on Paystack.'
@@ -409,13 +425,15 @@ export const StudentPortalView: React.FC = () => {
   };
 
   const verifyAffidavitPaymentFromHistory = async (reference: string) => {
+    const cleanRef = reference.trim();
+    if (!cleanRef) return;
     setPaymentProcessing(true);
-    setPortalBanner({ type: 'info', message: `Verifying affidavit payment ${reference} with Paystack...` });
+    setPortalBanner({ type: 'info', message: `Verifying affidavit payment ${cleanRef} with Paystack...` });
     try {
       const res = await authFetch('/api/affidavits/payments/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reference })
+        body: JSON.stringify({ reference: cleanRef })
       });
       const json = await res.json();
       if (res.ok && json.success) {
@@ -424,7 +442,16 @@ export const StudentPortalView: React.FC = () => {
           type: 'success',
           message: 'Affidavit payment verified! Open Affidavit Services to complete and submit your form.'
         });
+      } else if (res.status === 202 || json.pending) {
+        await loadStudentWorkspace();
+        setPortalBanner({
+          type: 'info',
+          message:
+            json.message ||
+            `Affidavit payment ${cleanRef} is still pending confirmation on Paystack. Complete transfer or click Re-Verify shortly.`
+        });
       } else {
+        await loadStudentWorkspace();
         setPortalBanner({
           type: 'error',
           message: json.message || 'Server could not verify affidavit payment.'
@@ -2896,17 +2923,18 @@ export const StudentPortalView: React.FC = () => {
                               {new Date(p.createdAt).toLocaleDateString()}
                             </td>
                             <td className="py-3 px-3 text-right font-sans">
-                              {p.status === 'pending' && (
+                              {(p.status === 'pending' || p.status === 'failed') && (
                                 <button
                                   type="button"
+                                  disabled={paymentProcessing}
                                   onClick={() =>
                                     p.kind === 'affidavit'
                                       ? verifyAffidavitPaymentFromHistory(p.reference)
                                       : verifyPaymentReference(p.reference)
                                   }
-                                  className="px-3 py-1 bg-[#2563EB] text-white rounded-lg font-semibold cursor-pointer"
+                                  className="px-3 py-1 bg-[#2563EB] hover:bg-blue-700 text-white rounded-lg font-semibold cursor-pointer disabled:opacity-50"
                                 >
-                                  Verify
+                                  {p.status === 'pending' ? 'Verify' : 'Re-Verify'}
                                 </button>
                               )}
                             </td>
