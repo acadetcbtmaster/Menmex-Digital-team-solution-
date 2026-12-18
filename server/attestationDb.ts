@@ -1560,20 +1560,40 @@ export class AttestationRepository {
 
   public async addAuditLog(entry: ApplicationAuditLogRecord): Promise<void> {
     if (this.pgPool) {
-      await this.pgPool.query(
-        `INSERT INTO application_audit_logs (
-          id, application_id, user_id, actor_role, action, details, created_at
-        ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
-        [
-          entry.id,
-          entry.applicationId || null,
-          entry.userId || null,
-          entry.actorRole,
-          entry.action,
-          JSON.stringify(entry.details || {}),
-          entry.createdAt
-        ]
-      );
+      try {
+        await this.pgPool.query(
+          `INSERT INTO application_audit_logs (
+            id, application_id, user_id, actor_role, action, details, created_at
+          ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
+          [
+            entry.id,
+            entry.applicationId || null,
+            entry.userId || null,
+            entry.actorRole,
+            entry.action,
+            JSON.stringify(entry.details || {}),
+            entry.createdAt
+          ]
+        );
+      } catch (err: any) {
+        if (err?.code === '23503' && entry.applicationId) {
+          await this.pgPool.query(
+            `INSERT INTO application_audit_logs (
+              id, application_id, user_id, actor_role, action, details, created_at
+            ) VALUES ($1, NULL, $2, $3, $4, $5::jsonb, $6)`,
+            [
+              entry.id,
+              entry.userId || null,
+              entry.actorRole,
+              entry.action,
+              JSON.stringify({ ...(entry.details || {}), targetApplicationId: entry.applicationId }),
+              entry.createdAt
+            ]
+          );
+        } else {
+          throw err;
+        }
+      }
       return;
     }
     this.localStore.auditLogs.unshift(entry);

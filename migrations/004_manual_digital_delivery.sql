@@ -79,3 +79,20 @@ ALTER TABLE manual_deliveries
 CREATE INDEX IF NOT EXISTS idx_manual_deliveries_app ON manual_deliveries (application_id, version DESC);
 CREATE INDEX IF NOT EXISTS idx_manual_deliveries_user ON manual_deliveries (user_id, is_approved);
 
+-- Allow application_audit_logs to log events for both Attestation Applications and Universal Service / Affidavit Applications
+DO $$
+DECLARE
+  fk RECORD;
+BEGIN
+  IF to_regclass('public.application_audit_logs') IS NOT NULL THEN
+    FOR fk IN
+      SELECT conname
+      FROM pg_constraint
+      WHERE conrelid = 'application_audit_logs'::regclass
+        AND contype = 'f'
+    LOOP
+      EXECUTE format('ALTER TABLE application_audit_logs DROP CONSTRAINT IF EXISTS %I', fk.conname);
+    END LOOP;
+  END IF;
+END $$;
+
