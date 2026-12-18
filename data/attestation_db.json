@@ -1,6 +1,32 @@
 {
   "userProfiles": [
     {
+      "id": "usr-1797607315976-49f76dc8",
+      "fullName": "Amaka Other Customer",
+      "email": "amaka.1797607315904@example.com",
+      "phoneNumber": "08039876543",
+      "passwordHash": "6e7caddb08a767ebba996060796eb300:500011d085ce2b80f568b554b14d82a6aee82f09c0a1a4aabd10f8b374e30f25cf8ec5730c9fc1f1a458df19a2d2e59a7819536df1a3d7bc18c90431f38c9fff",
+      "emailVerified": false,
+      "emailVerificationToken": "198b8671a370c320f33e59de93251e6ca6e584e2bbface98",
+      "profilePhotoUrl": "",
+      "role": "student",
+      "createdAt": "2026-12-18T15:21:55.976Z",
+      "updatedAt": "2026-12-18T15:21:55.976Z"
+    },
+    {
+      "id": "usr-1797607315907-2cbf7f1d",
+      "fullName": "Chinedu Test Customer",
+      "email": "chinedu.1797607315904@example.com",
+      "phoneNumber": "08031234567",
+      "passwordHash": "fad721866bdbfe50ab61d947338a82b2:fc26d2b689fa53a5b261a665338a8bf222d66d86d2dcc335f65307b71d009dbe53ba1e93f4b2b3e64162da90216dde3cef6f2b3cb51758341bfc25c18019a71e",
+      "emailVerified": false,
+      "emailVerificationToken": "b15ba2e588fc6e9506ef29f4f3df39117cfa4760485dde99",
+      "profilePhotoUrl": "",
+      "role": "student",
+      "createdAt": "2026-12-18T15:21:55.907Z",
+      "updatedAt": "2026-12-18T15:21:55.907Z"
+    },
+    {
       "id": "usr-1797531044565-b9ca2e7d",
       "fullName": "Adaeze Verification Student",
       "email": "verify.student.1797531044562@example.com",
@@ -163,6 +189,125 @@
   "reviews": [],
   "generatedDocuments": [],
   "auditLogs": [
+    {
+      "id": "log-1797607316219-e3bca4",
+      "applicationId": "aff-app-1797607316098-322",
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_manual_delivery_email_resent",
+      "details": {
+        "referenceNumber": "DOC-2026-333597",
+        "deliveryId": "mdlv-mxt4ze6s-0b7y",
+        "emailStatus": "logged",
+        "emailSentTo": "chinedu.1797607315904@example.com"
+      },
+      "createdAt": "2026-12-18T15:21:56.219Z"
+    },
+    {
+      "id": "log-1797607316195-58a2b4",
+      "applicationId": "aff-app-1797607316098-322",
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_manual_delivery_approved",
+      "details": {
+        "referenceNumber": "DOC-2026-333597",
+        "deliveryId": "mdlv-mxt4ze6s-0b7y",
+        "version": 1,
+        "pdfDocumentId": "aff-card-1797607316190-896",
+        "emailStatus": "logged",
+        "emailSentTo": "chinedu.1797607315904@example.com"
+      },
+      "createdAt": "2026-12-18T15:21:56.176Z"
+    },
+    {
+      "id": "log-1797607316118-841bde",
+      "applicationId": "aff-app-1797607316098-322",
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_manual_delivery_draft_saved",
+      "details": {
+        "referenceNumber": "DOC-2026-333597",
+        "status": "Ready for Approval",
+        "version": 1
+      },
+      "createdAt": "2026-12-18T15:21:56.118Z"
+    },
+    {
+      "id": "log-1797607316082-d5b582",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_affidavit_service_created",
+      "details": {
+        "serviceId": "svc-dyn-mxt4ze5t-2j9",
+        "title": "Paid Manual Service Gate Test",
+        "categoryId": "cat-affidavits-attestations",
+        "fulfilmentMethod": "manual_digital_delivery"
+      },
+      "createdAt": "2026-12-18T15:21:56.082Z"
+    },
+    {
+      "id": "log-1797607316075-07f018",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_affidavit_service_created",
+      "details": {
+        "serviceId": "svc-dyn-mxt4ze5k-xyk",
+        "title": "WAEC Verification Scratch Card Test",
+        "categoryId": "cat-affidavits-attestations",
+        "fulfilmentMethod": "manual_digital_delivery"
+      },
+      "createdAt": "2026-12-18T15:21:56.075Z"
+    },
+    {
+      "id": "log-1797607316054-d5e18c",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_affidavit_service_deleted",
+      "details": {
+        "serviceId": "svc-dyn-mxt4ze4v-otl",
+        "message": "\"Incomplete Manual Service Test\" deleted successfully."
+      },
+      "createdAt": "2026-12-18T15:21:56.054Z"
+    },
+    {
+      "id": "log-1797607316048-ec4c6d",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_affidavit_service_created",
+      "details": {
+        "serviceId": "svc-dyn-mxt4ze4v-otl",
+        "title": "Incomplete Manual Service Test",
+        "categoryId": "cat-affidavits-attestations",
+        "fulfilmentMethod": "manual_digital_delivery"
+      },
+      "createdAt": "2026-12-18T15:21:56.048Z"
+    },
+    {
+      "id": "log-1797607316038-f52362",
+      "applicationId": null,
+      "userId": "usr-1797607315976-49f76dc8",
+      "actorRole": "student",
+      "action": "student_registered",
+      "details": {
+        "email": "amaka.1797607315904@example.com"
+      },
+      "createdAt": "2026-12-18T15:21:55.976Z"
+    },
+    {
+      "id": "log-1797607315970-aa6086",
+      "applicationId": null,
+      "userId": "usr-1797607315907-2cbf7f1d",
+      "actorRole": "student",
+      "action": "student_registered",
+      "details": {
+        "email": "chinedu.1797607315904@example.com"
+      },
+      "createdAt": "2026-12-18T15:21:55.907Z"
+    },
     {
       "id": "log-1797531044763-a1a35c",
       "applicationId": null,

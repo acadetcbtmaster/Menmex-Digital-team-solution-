@@ -104,6 +104,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
 }) => {
   const {
     studentUser,
+    studentLogout,
     authFetch,
     goBack,
     setActiveTab,
@@ -357,6 +358,11 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
+        if (res.status === 401 || json.code === 'SESSION_EXPIRED') {
+          await studentLogout();
+          setPaymentProcessing(false);
+          return;
+        }
         setErrorBanner(json.message || 'Could not initialize Paystack payment.');
         setPaymentProcessing(false);
         return;
@@ -964,6 +970,9 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
               <p>• Your saved customer profile is preserved for future MenMex service requests.</p>
               {fulfilment === 'automatic_pdf' && (
                 <p>• Once reviewed and approved by an administrator, your official A4 PDF document is generated automatically for download in My Applications &amp; My Documents.</p>
+              )}
+              {fulfilment === 'manual_digital_delivery' && (
+                <p>• Your paid application is in the Manual Processing queue. Once an administrator completes processing and approves your card, your official horizontal MenMex Card PDF and delivery credentials will unlock in your dashboard and be sent to your registered email address.</p>
               )}
               {fulfilment === 'digital_product' && (
                 <p>• Your digital PIN, serial number, token, or access credentials will be delivered straight to this application card once fulfilled by an administrator.</p>

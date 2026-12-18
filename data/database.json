@@ -452,6 +452,54 @@
   ],
   "notificationLogs": [
     {
+      "id": "notif-1797607316195-401",
+      "type": "enquiry",
+      "referenceOrSubject": "[COMPLETED] DOC-2026-333597",
+      "senderName": "Chinedu Okafor",
+      "senderPhone": "08031234567",
+      "timestamp": "2026-12-18 15:21:56",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "sent",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Automated notification sent to idrismohamed2521@gmail.com"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
+      "id": "notif-1797607316101-584",
+      "type": "enquiry",
+      "referenceOrSubject": "[SERVICE] DOC-2026-333597",
+      "senderName": "Chinedu Okafor",
+      "senderPhone": "08031234567",
+      "timestamp": "2026-12-18 15:21:56",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "sent",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Automated notification sent to idrismohamed2521@gmail.com"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
       "id": "notif-1797531044767-813",
       "type": "enquiry",
       "referenceOrSubject": "[SERVICE] DOC-2026-593123",

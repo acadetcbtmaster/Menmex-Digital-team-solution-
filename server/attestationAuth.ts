@@ -7,6 +7,7 @@ const SESSION_SECRET =
     : crypto.randomBytes(32).toString('hex');
 
 export const SESSION_COOKIE_NAME = 'mnx_session';
+export const ADMIN_SESSION_COOKIE_NAME = 'mnx_admin_session';
 
 export interface AuthSessionPayload {
   userId: string;
@@ -90,7 +91,25 @@ export function clearSessionCookie(res: Response): void {
   );
 }
 
-export function extractAuthFromRequest(req: Request): {
+export function setAdminSessionCookie(res: Response, token: string): void {
+  const maxAge = 60 * 60 * 24 * 7;
+  res.setHeader(
+    'Set-Cookie',
+    `${ADMIN_SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=None; Partitioned`
+  );
+}
+
+export function clearAdminSessionCookie(res: Response): void {
+  res.setHeader(
+    'Set-Cookie',
+    `${ADMIN_SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`
+  );
+}
+
+export function extractAuthFromRequest(
+  req: Request,
+  preferRole?: 'student' | 'admin'
+): {
   session: AuthSessionPayload | null;
   viaCookieOnly: boolean;
 } {
@@ -102,10 +121,17 @@ export function extractAuthFromRequest(req: Request): {
   }
 
   const cookies = parseCookies(req.headers.cookie);
-  const cookieToken = cookies[SESSION_COOKIE_NAME];
-  if (cookieToken) {
-    const session = verifySessionToken(cookieToken);
-    if (session) return { session, viaCookieOnly: true };
+  const cookieOrder =
+    preferRole === 'admin'
+      ? [ADMIN_SESSION_COOKIE_NAME, SESSION_COOKIE_NAME]
+      : [SESSION_COOKIE_NAME, ADMIN_SESSION_COOKIE_NAME];
+
+  for (const cookieName of cookieOrder) {
+    const cookieToken = cookies[cookieName];
+    if (cookieToken) {
+      const session = verifySessionToken(cookieToken);
+      if (session) return { session, viaCookieOnly: true };
+    }
   }
 
   return { session: null, viaCookieOnly: false };
@@ -143,19 +169,31 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
 }
 
 export function requireStudent(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-  requireAuth(req, res, () => {
-    if (!req.auth || (req.auth.role !== 'student' && req.auth.role !== 'admin')) {
-      return res.status(403).json({ success: false, message: 'Student account required.' });
-    }
-    next();
-  });
+  const { session, viaCookieOnly } = extractAuthFromRequest(req, 'student');
+  if (!session) {
+    return res.status(401).json({ success: false, message: 'Authentication required. Please sign in.' });
+  }
+  if (viaCookieOnly && !verifyMutationOriginIfCookie(req)) {
+    return res.status(403).json({ success: false, message: 'Origin verification failed.' });
+  }
+  if (session.role !== 'student' && session.role !== 'admin') {
+    return res.status(403).json({ success: false, message: 'Student account required.' });
+  }
+  req.auth = session;
+  next();
 }
 
 export function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-  requireAuth(req, res, () => {
-    if (!req.auth || req.auth.role !== 'admin') {
-      return res.status(403).json({ success: false, message: 'Authorized administrator privileges required.' });
-    }
-    next();
-  });
+  const { session, viaCookieOnly } = extractAuthFromRequest(req, 'admin');
+  if (!session) {
+    return res.status(401).json({ success: false, message: 'Authentication required. Please sign in.' });
+  }
+  if (viaCookieOnly && !verifyMutationOriginIfCookie(req)) {
+    return res.status(403).json({ success: false, message: 'Origin verification failed.' });
+  }
+  if (session.role !== 'admin') {
+    return res.status(403).json({ success: false, message: 'Authorized administrator privileges required.' });
+  }
+  req.auth = session;
+  next();
 }

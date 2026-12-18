@@ -21,6 +21,28 @@
       "passportPhotoDocId": null,
       "signatureDocId": null,
       "updatedAt": "2026-12-17T18:10:44.765Z"
+    },
+    {
+      "userId": "usr-1797607315907-2cbf7f1d",
+      "firstName": "Chinedu",
+      "middleName": "Test",
+      "surname": "Okafor",
+      "dateOfBirth": "",
+      "gender": "",
+      "maritalStatus": "",
+      "occupation": "",
+      "phoneNumber": "08031234567",
+      "email": "chinedu.1797607315904@example.com",
+      "residentialAddress": "",
+      "nationality": "Nigerian",
+      "stateOfOrigin": "",
+      "lga": "",
+      "townOfOrigin": "",
+      "idType": "NIN",
+      "idNumber": "",
+      "passportPhotoDocId": null,
+      "signatureDocId": null,
+      "updatedAt": "2026-12-18T15:21:56.097Z"
     }
   ],
   "services": [
@@ -1972,6 +1994,129 @@
       "updatedAt": "2026-12-17T18:10:44.797Z",
       "isReady": true,
       "readinessReason": null
+    },
+    {
+      "id": "svc-dyn-mxt4ze5k-xyk",
+      "numberOrder": 41,
+      "slug": "waec-verification-scratch-card-test",
+      "title": "WAEC Verification Scratch Card Test",
+      "description": "Manual processing + horizontal branded PDF card",
+      "instructions": "Enter candidate registration info accurately.",
+      "categoryGroup": "General & Personal",
+      "categoryId": "cat-affidavits-attestations",
+      "fulfilmentMethod": "manual_digital_delivery",
+      "templateId": null,
+      "estimatedMinutes": 15,
+      "processingInfo": "",
+      "iconName": "FileText",
+      "externalUrl": "",
+      "externalInstructions": "",
+      "requiredCustomerFields": [
+        "firstName",
+        "surname",
+        "phoneNumber",
+        "email"
+      ],
+      "requiredDocumentTypes": [],
+      "deliveryFields": [
+        {
+          "id": "df1",
+          "fieldKey": "exam_year",
+          "label": "Exam Year",
+          "fieldType": "number",
+          "placeholder": "",
+          "options": [],
+          "isRequired": true,
+          "isSensitive": false,
+          "placement": "left",
+          "sortOrder": 1
+        },
+        {
+          "id": "df2",
+          "fieldKey": "exam_number",
+          "label": "Exam Number",
+          "fieldType": "text",
+          "placeholder": "",
+          "options": [],
+          "isRequired": true,
+          "isSensitive": false,
+          "placement": "left",
+          "sortOrder": 2
+        },
+        {
+          "id": "df3",
+          "fieldKey": "pin",
+          "label": "PIN",
+          "fieldType": "text",
+          "placeholder": "",
+          "options": [],
+          "isRequired": true,
+          "isSensitive": true,
+          "placement": "right",
+          "sortOrder": 3
+        },
+        {
+          "id": "df4",
+          "fieldKey": "serial_number",
+          "label": "Serial Number",
+          "fieldType": "text",
+          "placeholder": "",
+          "options": [],
+          "isRequired": true,
+          "isSensitive": true,
+          "placement": "right",
+          "sortOrder": 4
+        }
+      ],
+      "requiresPassportPhoto": false,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-18T15:21:56.072Z"
+    },
+    {
+      "id": "svc-dyn-mxt4ze5t-2j9",
+      "numberOrder": 42,
+      "slug": "paid-manual-service-gate-test",
+      "title": "Paid Manual Service Gate Test",
+      "description": "Payment required test",
+      "instructions": "Complete your customer profile, fill all required details, and upload any supporting document.",
+      "categoryGroup": "General & Personal",
+      "categoryId": "cat-affidavits-attestations",
+      "fulfilmentMethod": "manual_digital_delivery",
+      "templateId": null,
+      "estimatedMinutes": 15,
+      "processingInfo": "",
+      "iconName": "FileText",
+      "externalUrl": "",
+      "externalInstructions": "",
+      "requiredCustomerFields": [
+        "firstName",
+        "surname",
+        "email"
+      ],
+      "requiredDocumentTypes": [],
+      "deliveryFields": [
+        {
+          "id": "dfp1",
+          "fieldKey": "token",
+          "label": "Access Token",
+          "fieldType": "text",
+          "placeholder": "",
+          "options": [],
+          "isRequired": true,
+          "isSensitive": true,
+          "placement": "right",
+          "sortOrder": 1
+        }
+      ],
+      "requiresPassportPhoto": false,
+      "requiresSignature": false,
+      "feeNgn": 2500,
+      "paymentRequired": true,
+      "isActive": true,
+      "updatedAt": "2026-12-18T15:21:56.081Z"
     }
   ],
   "fieldConfigs": [
@@ -2423,6 +2568,48 @@
       "placeholder": "e.g., Federal Republic of Nigeria",
       "helpText": "",
       "options": [],
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "svc-dyn-mxrvkmrz-1kt-fld-1797531044688-1",
+      "affidavitServiceId": "svc-dyn-mxrvkmrz-1kt",
+      "fieldKey": "declared_birth_date",
+      "label": "Declared Date of Birth",
+      "fieldType": "date",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "validationRules": {},
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "svc-dyn-mxrvkmtf-yt6-fld-1797531044740-1",
+      "affidavitServiceId": "svc-dyn-mxrvkmtf-yt6",
+      "fieldKey": "exam_type",
+      "label": "Examination Diet",
+      "fieldType": "select",
+      "placeholder": "",
+      "helpText": "",
+      "options": [
+        "May/June WASSCE",
+        "Nov/Dec GCE"
+      ],
+      "validationRules": {},
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "svc-dyn-mxrvkmu1-41a-fld-1797531044783-1",
+      "affidavitServiceId": "svc-dyn-mxrvkmu1-41a",
+      "fieldKey": "reason_text",
+      "label": "Purpose",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "validationRules": {},
       "isRequired": true,
       "sortOrder": 1
     },
@@ -2888,6 +3075,52 @@
       "sortOrder": 2
     },
     {
+      "id": "svc-dyn-mxrvkmrz-1kt-fld-1797531044688-2",
+      "affidavitServiceId": "svc-dyn-mxrvkmrz-1kt",
+      "fieldKey": "birth_place",
+      "label": "Place of Birth",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "validationRules": {
+        "minLength": 3
+      },
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "svc-dyn-mxrvkmtf-yt6-fld-1797531044740-2",
+      "affidavitServiceId": "svc-dyn-mxrvkmtf-yt6",
+      "fieldKey": "exam_year",
+      "label": "Exam Year",
+      "fieldType": "number",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "validationRules": {
+        "min": 1990,
+        "max": 2026
+      },
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "svc-dyn-mxrvkmu1-41a-fld-1797531044783-2",
+      "affidavitServiceId": "svc-dyn-mxrvkmu1-41a",
+      "fieldKey": "extra_code",
+      "label": "Verification Code",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "validationRules": {
+        "minLength": 5
+      },
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
       "id": "aff-svc-01-fld-3",
       "affidavitServiceId": "aff-svc-01",
       "fieldKey": "statement_of_facts",
@@ -3349,6 +3582,22 @@
       "sortOrder": 3
     },
     {
+      "id": "svc-dyn-mxrvkmrz-1kt-fld-1797531044688-3",
+      "affidavitServiceId": "svc-dyn-mxrvkmrz-1kt",
+      "fieldKey": "gender_choice",
+      "label": "Gender",
+      "fieldType": "radio",
+      "placeholder": "",
+      "helpText": "",
+      "options": [
+        "Male",
+        "Female"
+      ],
+      "validationRules": {},
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
       "id": "aff-svc-01-fld-4",
       "affidavitServiceId": "aff-svc-01",
       "fieldKey": "date_of_event",
@@ -3786,6 +4035,19 @@
       "sortOrder": 4
     },
     {
+      "id": "svc-dyn-mxrvkmrz-1kt-fld-1797531044688-4",
+      "affidavitServiceId": "svc-dyn-mxrvkmrz-1kt",
+      "fieldKey": "has_hospital_record",
+      "label": "Hospital Record Available?",
+      "fieldType": "yes_no",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "validationRules": {},
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
       "id": "aff-svc-02-fld-5",
       "affidavitServiceId": "aff-svc-02",
       "fieldKey": "beneficiary_full_name",
@@ -4031,6 +4293,23 @@
       "sortOrder": 5
     },
     {
+      "id": "svc-dyn-mxrvkmrz-1kt-fld-1797531044688-5",
+      "affidavitServiceId": "svc-dyn-mxrvkmrz-1kt",
+      "fieldKey": "declaration_reasons",
+      "label": "Purposes",
+      "fieldType": "checkbox_group",
+      "placeholder": "",
+      "helpText": "",
+      "options": [
+        "University Admission",
+        "Passport Application",
+        "Employment"
+      ],
+      "validationRules": {},
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
       "id": "aff-svc-02-fld-6",
       "affidavitServiceId": "aff-svc-02",
       "fieldKey": "beneficiary_institution",
@@ -4163,116 +4442,10 @@
       "sortOrder": 7
     },
     {
-      "id": "svc-dyn-mxrvkmrz-1kt-fld-1797531044688-1",
-      "affidavitServiceId": "svc-dyn-mxrvkmrz-1kt",
-      "fieldKey": "declared_birth_date",
-      "label": "Declared Date of Birth",
-      "fieldType": "date",
-      "placeholder": "",
-      "helpText": "",
-      "options": [],
-      "validationRules": {},
-      "isRequired": true,
-      "sortOrder": 1
-    },
-    {
-      "id": "svc-dyn-mxrvkmrz-1kt-fld-1797531044688-2",
-      "affidavitServiceId": "svc-dyn-mxrvkmrz-1kt",
-      "fieldKey": "birth_place",
-      "label": "Place of Birth",
-      "fieldType": "text",
-      "placeholder": "",
-      "helpText": "",
-      "options": [],
-      "validationRules": {
-        "minLength": 3
-      },
-      "isRequired": true,
-      "sortOrder": 2
-    },
-    {
-      "id": "svc-dyn-mxrvkmrz-1kt-fld-1797531044688-3",
-      "affidavitServiceId": "svc-dyn-mxrvkmrz-1kt",
-      "fieldKey": "gender_choice",
-      "label": "Gender",
-      "fieldType": "radio",
-      "placeholder": "",
-      "helpText": "",
-      "options": [
-        "Male",
-        "Female"
-      ],
-      "validationRules": {},
-      "isRequired": true,
-      "sortOrder": 3
-    },
-    {
-      "id": "svc-dyn-mxrvkmrz-1kt-fld-1797531044688-4",
-      "affidavitServiceId": "svc-dyn-mxrvkmrz-1kt",
-      "fieldKey": "has_hospital_record",
-      "label": "Hospital Record Available?",
-      "fieldType": "yes_no",
-      "placeholder": "",
-      "helpText": "",
-      "options": [],
-      "validationRules": {},
-      "isRequired": true,
-      "sortOrder": 4
-    },
-    {
-      "id": "svc-dyn-mxrvkmrz-1kt-fld-1797531044688-5",
-      "affidavitServiceId": "svc-dyn-mxrvkmrz-1kt",
-      "fieldKey": "declaration_reasons",
-      "label": "Purposes",
-      "fieldType": "checkbox_group",
-      "placeholder": "",
-      "helpText": "",
-      "options": [
-        "University Admission",
-        "Passport Application",
-        "Employment"
-      ],
-      "validationRules": {},
-      "isRequired": true,
-      "sortOrder": 5
-    },
-    {
-      "id": "svc-dyn-mxrvkmtf-yt6-fld-1797531044740-1",
-      "affidavitServiceId": "svc-dyn-mxrvkmtf-yt6",
-      "fieldKey": "exam_type",
-      "label": "Examination Diet",
-      "fieldType": "select",
-      "placeholder": "",
-      "helpText": "",
-      "options": [
-        "May/June WASSCE",
-        "Nov/Dec GCE"
-      ],
-      "validationRules": {},
-      "isRequired": true,
-      "sortOrder": 1
-    },
-    {
-      "id": "svc-dyn-mxrvkmtf-yt6-fld-1797531044740-2",
-      "affidavitServiceId": "svc-dyn-mxrvkmtf-yt6",
-      "fieldKey": "exam_year",
-      "label": "Exam Year",
-      "fieldType": "number",
-      "placeholder": "",
-      "helpText": "",
-      "options": [],
-      "validationRules": {
-        "min": 1990,
-        "max": 2026
-      },
-      "isRequired": true,
-      "sortOrder": 2
-    },
-    {
-      "id": "svc-dyn-mxrvkmu1-41a-fld-1797531044783-1",
-      "affidavitServiceId": "svc-dyn-mxrvkmu1-41a",
-      "fieldKey": "reason_text",
-      "label": "Purpose",
+      "id": "svc-dyn-mxt4ze5k-xyk-fld-1797607316073-1",
+      "affidavitServiceId": "svc-dyn-mxt4ze5k-xyk",
+      "fieldKey": "candidate_name",
+      "label": "Candidate Full Name",
       "fieldType": "text",
       "placeholder": "",
       "helpText": "",
@@ -4280,21 +4453,6 @@
       "validationRules": {},
       "isRequired": true,
       "sortOrder": 1
-    },
-    {
-      "id": "svc-dyn-mxrvkmu1-41a-fld-1797531044783-2",
-      "affidavitServiceId": "svc-dyn-mxrvkmu1-41a",
-      "fieldKey": "extra_code",
-      "label": "Verification Code",
-      "fieldType": "text",
-      "placeholder": "",
-      "helpText": "",
-      "options": [],
-      "validationRules": {
-        "minLength": 5
-      },
-      "isRequired": true,
-      "sortOrder": 2
     }
   ],
   "templates": [
@@ -4354,7 +4512,131 @@
       "createdAt": "2026-12-17T18:10:44.716Z"
     }
   ],
+  "manualDeliveries": [
+    {
+      "id": "mdlv-mxt4ze6s-0b7y",
+      "applicationId": "aff-app-1797607316098-322",
+      "serviceId": "svc-dyn-mxt4ze5k-xyk",
+      "userId": "usr-1797607315907-2cbf7f1d",
+      "version": 1,
+      "deliveryData": {
+        "exam_year": "2026",
+        "exam_number": "4250101999",
+        "pin": "9182-7364-5501",
+        "serial_number": "WRN2611990044"
+      },
+      "deliveryFieldsSnapshot": [
+        {
+          "id": "df1",
+          "fieldKey": "exam_year",
+          "label": "Exam Year",
+          "fieldType": "number",
+          "placeholder": "",
+          "options": [],
+          "isRequired": true,
+          "isSensitive": false,
+          "placement": "left",
+          "sortOrder": 1
+        },
+        {
+          "id": "df2",
+          "fieldKey": "exam_number",
+          "label": "Exam Number",
+          "fieldType": "text",
+          "placeholder": "",
+          "options": [],
+          "isRequired": true,
+          "isSensitive": false,
+          "placement": "left",
+          "sortOrder": 2
+        },
+        {
+          "id": "df3",
+          "fieldKey": "pin",
+          "label": "PIN",
+          "fieldType": "text",
+          "placeholder": "",
+          "options": [],
+          "isRequired": true,
+          "isSensitive": true,
+          "placement": "right",
+          "sortOrder": 3
+        },
+        {
+          "id": "df4",
+          "fieldKey": "serial_number",
+          "label": "Serial Number",
+          "fieldType": "text",
+          "placeholder": "",
+          "options": [],
+          "isRequired": true,
+          "isSensitive": true,
+          "placement": "right",
+          "sortOrder": 4
+        }
+      ],
+      "instructions": "Visit portal and enter your Serial Number and PIN.",
+      "adminNote": "Verified and issued.",
+      "isApproved": true,
+      "approvedBy": "admin",
+      "approvedByName": "Isaiah (MNX)",
+      "approvedAt": "2026-12-18T15:21:56.192Z",
+      "pdfDocumentId": "aff-card-1797607316190-896",
+      "emailStatus": "logged",
+      "emailRecipient": "chinedu.1797607315904@example.com",
+      "emailSentAt": "2026-12-18T15:21:56.218Z",
+      "emailError": null,
+      "createdBy": "admin",
+      "createdByName": "Isaiah (MNX)",
+      "createdAt": "2026-12-18T15:21:56.116Z",
+      "updatedAt": "2026-12-18T15:21:56.218Z"
+    }
+  ],
   "applications": [
+    {
+      "id": "aff-app-1797607316098-322",
+      "referenceNumber": "DOC-2026-333597",
+      "userId": "usr-1797607315907-2cbf7f1d",
+      "affidavitServiceId": "svc-dyn-mxt4ze5k-xyk",
+      "affidavitTitleSnapshot": "WAEC Verification Scratch Card Test",
+      "categoryIdSnapshot": "cat-affidavits-attestations",
+      "categoryNameSnapshot": "AFFIDAVITS & ATTESTATIONS",
+      "fulfilmentMethodSnapshot": "manual_digital_delivery",
+      "status": "Completed",
+      "paymentId": null,
+      "paymentReference": null,
+      "customerInfoSnapshot": {
+        "firstName": "Chinedu",
+        "surname": "Okafor",
+        "phoneNumber": "08031234567",
+        "email": "chinedu.1797607315904@example.com"
+      },
+      "declarationConfirmed": true,
+      "adminNotes": "Verified and issued.",
+      "correctionNote": null,
+      "rejectionReason": null,
+      "finalDocumentId": "aff-card-1797607316190-896",
+      "fulfilmentPayload": {
+        "method": "manual_digital_delivery",
+        "pin": "9182-7364-5501",
+        "serialNumber": "WRN2611990044",
+        "instructions": "Visit portal and enter your Serial Number and PIN.",
+        "deliveryValues": {
+          "exam_year": "2026",
+          "exam_number": "4250101999",
+          "pin": "9182-7364-5501",
+          "serial_number": "WRN2611990044"
+        },
+        "deliveredAt": "2026-12-18T15:21:56.176Z",
+        "deliveredByName": "Isaiah (MNX)"
+      },
+      "fulfilledAt": "2026-12-18T15:21:56.192Z",
+      "fulfilledBy": "Isaiah (MNX)",
+      "submittedAt": "2026-12-18T15:21:56.098Z",
+      "createdAt": "2026-12-18T15:21:56.098Z",
+      "updatedAt": "2026-12-18T15:21:56.192Z",
+      "activeManualDeliveryId": "mdlv-mxt4ze6s-0b7y"
+    },
     {
       "id": "aff-app-1797531044766-518",
       "referenceNumber": "DOC-2026-593123",
@@ -4510,9 +4792,30 @@
       "fieldKey": "reason_text",
       "fieldLabel": "Purpose",
       "fieldValue": "Snapshot verification"
+    },
+    {
+      "id": "aff-app-1797607316098-322-ans-1",
+      "applicationId": "aff-app-1797607316098-322",
+      "fieldKey": "candidate_name",
+      "fieldLabel": "Candidate Full Name",
+      "fieldValue": "Chinedu Okafor"
     }
   ],
   "documents": [
+    {
+      "id": "aff-card-1797607316190-896",
+      "applicationId": "aff-app-1797607316098-322",
+      "userId": "usr-1797607315907-2cbf7f1d",
+      "documentCategory": "manual_delivery_card_pdf",
+      "originalFileName": "DOC-2026-333597_WAEC Verification Scratch Card Test_MenMex_Card.pdf",
+      "storedRelativePath": "usr-1797607315907-2cbf7f1d/menmex-card-5c6bb4b0-86a3-4273-8d3a-b55c513a79e7.pdf",
+      "mimeType": "application/pdf",
+      "fileSize": 1083282,
+      "sha256Checksum": "53fb0bf2e265ab2131866b0ce5b51954e5571410bd2080d571c067b213612ada",
+      "uploadedByRole": "admin",
+      "isFinalProcessed": true,
+      "createdAt": "2026-12-18T15:21:56.176Z"
+    },
     {
       "id": "aff-gen-1797531044715-897",
       "applicationId": "aff-app-1797531044699-624",
@@ -4529,6 +4832,33 @@
     }
   ],
   "statusHistory": [
+    {
+      "id": "aff-app-1797607316098-322-hist-1797607316192",
+      "applicationId": "aff-app-1797607316098-322",
+      "status": "Completed",
+      "changedById": "admin",
+      "changedByName": "Isaiah (MNX)",
+      "note": "Official MenMex Digital Delivery Card v1 approved and released to customer.",
+      "createdAt": "2026-12-18T15:21:56.192Z"
+    },
+    {
+      "id": "aff-app-1797607316098-322-hist-1797607316116",
+      "applicationId": "aff-app-1797607316098-322",
+      "status": "Ready for Approval",
+      "changedById": "admin",
+      "changedByName": "Isaiah (MNX)",
+      "note": "Saved manual processing draft v1 (Status: Ready for Approval).",
+      "createdAt": "2026-12-18T15:21:56.116Z"
+    },
+    {
+      "id": "aff-app-1797607316098-322-hist-1",
+      "applicationId": "aff-app-1797607316098-322",
+      "status": "Awaiting Processing",
+      "changedById": "usr-1797607315907-2cbf7f1d",
+      "changedByName": "Chinedu Test Customer",
+      "note": "Application submitted by customer.",
+      "createdAt": "2026-12-18T15:21:56.098Z"
+    },
     {
       "id": "aff-app-1797531044766-518-hist-1",
       "applicationId": "aff-app-1797531044766-518",

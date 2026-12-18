@@ -448,14 +448,85 @@ export class AttestationRepository {
     return this.localStore.userProfiles[idx];
   }
 
-  public async listUsers(): Promise<UserProfileRecord[]> {
+  public async ensureCustomerUser(auth: {
+    userId: string;
+    role: 'student' | 'admin';
+    name?: string;
+    email?: string;
+  }): Promise<UserProfileRecord | null> {
+    const byId = await this.findUserById(auth.userId);
+    if (byId) return byId;
+
+    const cleanEmail = (auth.email || '').trim().toLowerCase();
+    if (auth.role === 'student' && cleanEmail) {
+      const byEmail = await this.findUserByEmail(cleanEmail);
+      if (byEmail) return byEmail;
+      return null;
+    }
+
+    if (auth.role === 'admin') {
+      const now = new Date().toISOString();
+      const emailCollision = cleanEmail ? await this.findUserByEmail(cleanEmail) : null;
+      const safeDbEmail =
+        cleanEmail && !emailCollision ? cleanEmail : `${auth.userId.replace(/[^a-zA-Z0-9_-]/g, '_')}@menmex.internal`;
+
+      const adminProfile: UserProfileRecord = {
+        id: auth.userId,
+        fullName: (auth.name || 'Isaiah (MNX)').trim(),
+        email: safeDbEmail,
+        phoneNumber: '07053157243',
+        passwordHash: '',
+        emailVerified: true,
+        emailVerificationToken: null,
+        profilePhotoUrl: '',
+        role: 'admin',
+        createdAt: now,
+        updatedAt: now
+      };
+
+      if (this.pgPool) {
+        await this.pgPool.query(
+          `INSERT INTO user_profiles (
+            id, full_name, email, phone_number, password_hash, email_verified, email_verification_token, profile_photo_url, role, created_at, updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+          ON CONFLICT (id) DO NOTHING`,
+          [
+            adminProfile.id,
+            adminProfile.fullName,
+            adminProfile.email,
+            adminProfile.phoneNumber,
+            '',
+            true,
+            null,
+            '',
+            'admin',
+            now,
+            now
+          ]
+        );
+        return (await this.findUserById(auth.userId)) || adminProfile;
+      }
+
+      this.localStore.userProfiles.push(adminProfile);
+      writeLocalFile(this.localStore);
+      return adminProfile;
+    }
+
+    return null;
+  }
+
+  public async listUsers(includeAdmins = false): Promise<UserProfileRecord[]> {
     if (this.pgPool) {
       const res = await this.pgPool.query(
-        'SELECT * FROM user_profiles ORDER BY created_at DESC'
+        includeAdmins
+          ? 'SELECT * FROM user_profiles ORDER BY created_at DESC'
+          : "SELECT * FROM user_profiles WHERE role = 'student' ORDER BY created_at DESC"
       );
       return res.rows.map(r => this.mapUser(r));
     }
-    return [...this.localStore.userProfiles].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return [...this.localStore.userProfiles]
+      .filter(u => includeAdmins || u.role === 'student')
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
   // ==================== DOCUMENT CATEGORIES & SERVICES CATALOG ====================

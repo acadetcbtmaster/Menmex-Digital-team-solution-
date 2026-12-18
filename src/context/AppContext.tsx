@@ -222,7 +222,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     options: RequestInit = {},
     roleHint: 'student' | 'admin' = 'student'
   ): Promise<Response> => {
-    const token = roleHint === 'admin' ? adminToken : studentToken || adminToken;
+    const token = roleHint === 'admin' ? adminToken : studentToken;
     const headers = new Headers(options.headers || {});
     headers.set('X-Requested-With', 'XMLHttpRequest');
     if (token && !headers.has('Authorization')) {
@@ -237,9 +237,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const refreshStudentProfile = async () => {
     try {
-      const res = await authFetch('/api/student/me');
-      if (res.ok) {
-        const json = await res.json();
+      const [studentRes, adminRes] = await Promise.all([
+        authFetch('/api/student/me', {}, 'student'),
+        authFetch('/api/auth/me', {}, 'admin')
+      ]);
+
+      if (adminRes.ok) {
+        const adminJson = await adminRes.json();
+        if (adminJson.success && adminJson.user) {
+          setAdminUser(adminJson.user);
+        }
+      }
+
+      if (studentRes.ok) {
+        const json = await studentRes.json();
         if (json.success && json.user) {
           if (json.user.role === 'admin') {
             setAdminUser({
@@ -248,10 +259,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               role: 'Super Administrator',
               permissions: ['manage_content', 'manage_enquiries', 'manage_projects', 'site_settings', 'manage_automation', 'manage_attestations']
             });
+            setStudentUser(null);
+            setStudentToken(null);
           } else {
             setStudentUser(json.user);
           }
         }
+      } else if (studentRes.status === 401 || studentRes.status === 404) {
+        setStudentUser(null);
+        setStudentToken(null);
       }
     } catch {
       // ignore unauthenticated boot check
@@ -391,7 +407,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const adminLogout = () => {
     setAdminUser(null);
     setAdminToken(null);
-    fetch('/api/student/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+    fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
   };
 
   const studentLogin = async (email: string, password: string): Promise<{ success: boolean; message?: string }> => {

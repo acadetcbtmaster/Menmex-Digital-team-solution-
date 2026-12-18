@@ -13,10 +13,12 @@ import type {
   AffidavitStatus,
   AffidavitStatusHistoryRecord,
   CustomerAffidavitProfile,
+  DeliveryFieldConfig,
   DocumentTemplateRecord,
   DynamicFieldType,
   FulfilmentMethod,
   FulfilmentPayload,
+  ManualDeliveryRecord,
   ServiceGeneratedDocumentRecord
 } from '../src/types/affidavit.ts';
 
@@ -38,6 +40,7 @@ const VALID_FIELD_TYPES: DynamicFieldType[] = [
 
 const VALID_FULFILMENT_METHODS: FulfilmentMethod[] = [
   'automatic_pdf',
+  'manual_digital_delivery',
   'admin_processing',
   'digital_product',
   'external_service'
@@ -49,6 +52,7 @@ interface LocalAffidavitStore {
   fieldConfigs: AffidavitFieldConfig[];
   templates: DocumentTemplateRecord[];
   generatedDocuments: ServiceGeneratedDocumentRecord[];
+  manualDeliveries: ManualDeliveryRecord[];
   applications: AffidavitApplicationRecord[];
   answers: AffidavitAnswerRecord[];
   documents: AffidavitDocumentRecord[];
@@ -92,6 +96,7 @@ export class AffidavitRepository {
       fieldConfigs,
       templates: [],
       generatedDocuments: [],
+      manualDeliveries: [],
       applications: [],
       answers: [],
       documents: [],
@@ -147,6 +152,7 @@ export class AffidavitRepository {
           fieldConfigs: Array.from(fldMap.values()).sort((a, b) => a.sortOrder - b.sortOrder),
           templates: Array.isArray(raw.templates) ? raw.templates : [],
           generatedDocuments: Array.isArray(raw.generatedDocuments) ? raw.generatedDocuments : [],
+          manualDeliveries: Array.isArray(raw.manualDeliveries) ? raw.manualDeliveries : [],
           applications: Array.isArray(raw.applications) ? raw.applications : [],
           answers: Array.isArray(raw.answers) ? raw.answers : [],
           documents: Array.isArray(raw.documents) ? raw.documents : [],
@@ -273,12 +279,47 @@ export class AffidavitRepository {
         await this.pool.query(sql003);
       }
 
-      console.log('[AFFIDAVIT_DB] PostgreSQL tables & Universal Document Engine initialized.');
+      const migration004Path = path.resolve(process.cwd(), 'migrations', '004_manual_digital_delivery.sql');
+      if (fs.existsSync(migration004Path)) {
+        const sql004 = fs.readFileSync(migration004Path, 'utf-8');
+        await this.pool.query(sql004);
+      }
+
+      console.log('[AFFIDAVIT_DB] PostgreSQL tables, Universal Engine & Manual Digital Delivery initialized.');
     } catch (err: any) {
       console.warn('[AFFIDAVIT_DB] PostgreSQL init error, engaging local JSON fallback:', err?.message || err);
       this.pool = null;
       this.saveLocalStore();
     }
+  }
+
+  private normalizeDeliveryFields(rawList: unknown): DeliveryFieldConfig[] {
+    if (!Array.isArray(rawList)) return [];
+    const validTypes = new Set(['text', 'textarea', 'number', 'date', 'select', 'url']);
+    const validPlacements = new Set(['left', 'right', 'footer']);
+    return rawList
+      .map((item: any, idx) => {
+        const label = String(item?.label || '').trim();
+        const keyBase = String(item?.fieldKey || label)
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '_')
+          .replace(/^_+|_+$/g, '');
+        if (!label || !keyBase) return null;
+        return {
+          id: String(item?.id || `dlv-${idx + 1}-${keyBase}`).slice(0, 80),
+          fieldKey: keyBase.slice(0, 64),
+          label: label.slice(0, 120),
+          fieldType: validTypes.has(String(item?.fieldType)) ? item.fieldType : 'text',
+          placeholder: String(item?.placeholder || '').slice(0, 180),
+          options: Array.isArray(item?.options) ? item.options.map((o: any) => String(o).trim()).filter(Boolean) : [],
+          isRequired: item?.isRequired !== false,
+          isSensitive: Boolean(item?.isSensitive),
+          placement: validPlacements.has(String(item?.placement)) ? item.placement : 'right',
+          sortOrder: Number(item?.sortOrder ?? idx + 1)
+        } as DeliveryFieldConfig;
+      })
+      .filter((x): x is DeliveryFieldConfig => Boolean(x))
+      .sort((a, b) => a.sortOrder - b.sortOrder);
   }
 
   private evaluateServiceReadiness(
@@ -307,6 +348,16 @@ export class AffidavitRepository {
             readinessReason: 'Assigned Document Template is missing or inactive.'
           };
         }
+      }
+    }
+
+    if (method === 'manual_digital_delivery') {
+      const dlvFields = this.normalizeDeliveryFields(svc.deliveryFields);
+      if (dlvFields.length === 0) {
+        return {
+          isReady: false,
+          readinessReason: 'Manual Processing & Digital Delivery requires at least one configured delivery field.'
+        };
       }
     }
 
@@ -351,6 +402,7 @@ export class AffidavitRepository {
       externalInstructions: row.external_instructions || '',
       requiredCustomerFields: Array.isArray(row.required_customer_fields) ? row.required_customer_fields : [],
       requiredDocumentTypes: Array.isArray(row.required_document_types) ? row.required_document_types : [],
+      deliveryFields: this.normalizeDeliveryFields(row.delivery_fields),
       requiresPassportPhoto: Boolean(row.requires_passport_photo),
       requiresSignature: Boolean(row.requires_signature),
       feeNgn: Number(row.fee_ngn || 0),
@@ -810,6 +862,7 @@ export class AffidavitRepository {
           fulfilmentMethod: s.fulfilmentMethod || 'admin_processing',
           estimatedMinutes: s.estimatedMinutes ?? 15,
           iconName: s.iconName || 'FileText',
+          deliveryFields: this.normalizeDeliveryFields(s.deliveryFields),
           fields
         };
         const readiness = this.evaluateServiceReadiness(base, templatesMap);
@@ -855,6 +908,7 @@ export class AffidavitRepository {
       fulfilmentMethod: svc.fulfilmentMethod || 'admin_processing',
       estimatedMinutes: svc.estimatedMinutes ?? 15,
       iconName: svc.iconName || 'FileText',
+      deliveryFields: this.normalizeDeliveryFields(svc.deliveryFields),
       fields
     };
     const readiness = this.evaluateServiceReadiness(base, templatesMap);
@@ -902,6 +956,10 @@ export class AffidavitRepository {
       requiredDocumentTypes: Array.isArray(updates.requiredDocumentTypes)
         ? updates.requiredDocumentTypes
         : existing.requiredDocumentTypes,
+      deliveryFields:
+        updates.deliveryFields !== undefined
+          ? this.normalizeDeliveryFields(updates.deliveryFields)
+          : this.normalizeDeliveryFields(existing.deliveryFields),
       requiresPassportPhoto:
         updates.requiresPassportPhoto !== undefined
           ? Boolean(updates.requiresPassportPhoto)
@@ -925,7 +983,7 @@ export class AffidavitRepository {
             fee_ngn = $10, payment_required = $11, is_active = $12,
             category_id = $13, fulfilment_method = $14, template_id = $15,
             estimated_minutes = $16, processing_info = $17, icon_name = $18,
-            external_url = $19, external_instructions = $20,
+            external_url = $19, external_instructions = $20, delivery_fields = $21::jsonb,
             updated_at = CURRENT_TIMESTAMP
           WHERE id = $1`,
           [
@@ -948,7 +1006,8 @@ export class AffidavitRepository {
             merged.processingInfo || '',
             merged.iconName || 'FileText',
             merged.externalUrl || '',
-            merged.externalInstructions || ''
+            merged.externalInstructions || '',
+            JSON.stringify(merged.deliveryFields || [])
           ]
         );
         return await this.getServiceByIdOrSlug(id);
@@ -1043,6 +1102,7 @@ export class AffidavitRepository {
       externalInstructions: String(input.externalInstructions || '').trim(),
       requiredCustomerFields: reqCustomer,
       requiredDocumentTypes: reqDocs,
+      deliveryFields: this.normalizeDeliveryFields(input.deliveryFields),
       requiresPassportPhoto: Boolean(input.requiresPassportPhoto),
       requiresSignature: Boolean(input.requiresSignature),
       feeNgn: cleanFee,
@@ -1059,8 +1119,8 @@ export class AffidavitRepository {
             required_customer_fields, required_document_types,
             requires_passport_photo, requires_signature, fee_ngn, payment_required, is_active,
             category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
-            icon_name, external_url, external_instructions
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+            icon_name, external_url, external_instructions, delivery_fields
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23::jsonb)`,
           [
             newService.id,
             newService.numberOrder,
@@ -1083,7 +1143,8 @@ export class AffidavitRepository {
             newService.processingInfo || '',
             newService.iconName || 'FileText',
             newService.externalUrl || '',
-            newService.externalInstructions || ''
+            newService.externalInstructions || '',
+            JSON.stringify(newService.deliveryFields || [])
           ]
         );
         if (Array.isArray(input.fields) && input.fields.length > 0) {
@@ -1367,15 +1428,18 @@ export class AffidavitRepository {
     return merged;
   }
 
-  public async saveDocumentRecord(doc: AffidavitDocumentRecord): Promise<AffidavitDocumentRecord> {
+  public async saveDocumentRecord(
+    doc: AffidavitDocumentRecord,
+    fileBytes?: Buffer
+  ): Promise<AffidavitDocumentRecord> {
     if (this.pool) {
       try {
         await this.pool.query(
           `INSERT INTO affidavit_documents (
             id, application_id, user_id, document_category, original_file_name,
             stored_relative_path, mime_type, file_size, sha256_checksum,
-            uploaded_by_role, is_final_processed
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+            uploaded_by_role, is_final_processed, file_bytes
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
           [
             doc.id,
             doc.applicationId || null,
@@ -1387,7 +1451,8 @@ export class AffidavitRepository {
             doc.fileSize,
             doc.sha256Checksum,
             doc.uploadedByRole,
-            doc.isFinalProcessed
+            doc.isFinalProcessed,
+            fileBytes || null
           ]
         );
         return doc;
@@ -1401,10 +1466,32 @@ export class AffidavitRepository {
     return doc;
   }
 
+  public async getDocumentFileBytes(docId: string): Promise<Buffer | null> {
+    if (this.pool) {
+      try {
+        const res = await this.pool.query(
+          'SELECT file_bytes FROM affidavit_documents WHERE id = $1 LIMIT 1',
+          [docId]
+        );
+        const raw = res.rows?.[0]?.file_bytes;
+        if (raw && Buffer.isBuffer(raw)) return raw;
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+    return null;
+  }
+
   public async getDocumentById(docId: string): Promise<AffidavitDocumentRecord | null> {
     if (this.pool) {
       try {
-        const res = await this.pool.query('SELECT * FROM affidavit_documents WHERE id = $1 LIMIT 1', [docId]);
+        const res = await this.pool.query(
+          `SELECT id, application_id, user_id, document_category, original_file_name,
+                  stored_relative_path, mime_type, file_size, sha256_checksum,
+                  uploaded_by_role, is_final_processed, created_at
+           FROM affidavit_documents WHERE id = $1 LIMIT 1`,
+          [docId]
+        );
         if (res.rows.length === 0) return null;
         return this.mapDocumentRow(res.rows[0]);
       } catch (err) {
@@ -1757,10 +1844,11 @@ export class AffidavitRepository {
     const year = new Date().getFullYear();
     const referenceNumber = `DOC-${year}-${String(Math.floor(100000 + Math.random() * 900000))}`;
     const now = new Date().toISOString();
-    const initialStatus: AffidavitStatus = 'Submitted';
+    const fulfilmentMethod: FulfilmentMethod = params.service.fulfilmentMethod || 'admin_processing';
+    const initialStatus: AffidavitStatus =
+      fulfilmentMethod === 'manual_digital_delivery' ? 'Awaiting Processing' : 'Submitted';
     const catId = params.service.categoryId || 'cat-affidavits-attestations';
     const catName = params.categoryName || params.service.categoryGroup || 'Documents & Affidavits';
-    const fulfilmentMethod: FulfilmentMethod = params.service.fulfilmentMethod || 'admin_processing';
 
     const answerRecords: AffidavitAnswerRecord[] = params.answers.map((a, idx) => ({
       id: `${id}-ans-${idx + 1}`,
@@ -1957,7 +2045,46 @@ export class AffidavitRepository {
     return await this.getApplicationById(applicationId);
   }
 
-  private async hydrateApplication(row: any, includeHistoryAndAnswers = true): Promise<AffidavitApplicationRecord> {
+  private mapManualDeliveryRow(row: any): ManualDeliveryRecord {
+    const rawData = row.delivery_data ?? row.deliveryData ?? row.delivery_values ?? row.deliveryValues;
+    const rawSnap = row.delivery_fields_snapshot ?? row.deliveryFieldsSnapshot;
+    return {
+      id: row.id,
+      applicationId: row.application_id ?? row.applicationId,
+      serviceId: String(row.service_id ?? row.serviceId ?? ''),
+      userId: String(row.user_id ?? row.userId ?? ''),
+      version: Number(row.version || 1),
+      deliveryData: rawData && typeof rawData === 'object' ? rawData : {},
+      deliveryFieldsSnapshot: Array.isArray(rawSnap) ? rawSnap : [],
+      instructions: String(row.instructions ?? ''),
+      adminNote: String(row.admin_note ?? row.adminNote ?? ''),
+      isApproved: Boolean(row.is_approved ?? row.isApproved),
+      approvedBy: row.approved_by ?? row.approvedBy ?? null,
+      approvedByName: row.approved_by_name ?? row.approvedByName ?? null,
+      approvedAt:
+        row.approved_at instanceof Date ? row.approved_at.toISOString() : (row.approved_at ?? row.approvedAt ?? null),
+      pdfDocumentId: row.pdf_document_id ?? row.pdfDocumentId ?? null,
+      emailStatus: (row.email_status ?? row.emailStatus ?? 'not_sent') as ManualDeliveryRecord['emailStatus'],
+      emailRecipient: row.email_recipient ?? row.emailRecipient ?? null,
+      emailSentAt:
+        row.email_sent_at instanceof Date
+          ? row.email_sent_at.toISOString()
+          : (row.email_sent_at ?? row.emailSentAt ?? null),
+      emailError: row.email_error ?? row.emailError ?? null,
+      createdBy: String(row.created_by ?? row.createdBy ?? ''),
+      createdByName: String(row.created_by_name ?? row.createdByName ?? ''),
+      createdAt:
+        row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at ?? row.createdAt ?? ''),
+      updatedAt:
+        row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at ?? row.updatedAt ?? '')
+    };
+  }
+
+  private async hydrateApplication(
+    row: any,
+    includeHistoryAndAnswers = true,
+    forCustomer = false
+  ): Promise<AffidavitApplicationRecord> {
     const base: AffidavitApplicationRecord = {
       id: row.id,
       referenceNumber: row.reference_number ?? row.referenceNumber,
@@ -1973,11 +2100,15 @@ export class AffidavitRepository {
       paymentReference: row.payment_reference ?? row.paymentReference ?? null,
       customerInfoSnapshot: row.customer_info_snapshot ?? row.customerInfoSnapshot ?? {},
       declarationConfirmed: Boolean(row.declaration_confirmed ?? row.declarationConfirmed),
-      adminNotes: row.admin_notes ?? row.adminNotes ?? '',
+      adminNotes: forCustomer ? '' : (row.admin_notes ?? row.adminNotes ?? ''),
       correctionNote: row.correction_note ?? row.correctionNote ?? null,
       rejectionReason: row.rejection_reason ?? row.rejectionReason ?? null,
       finalDocumentId: row.final_document_id ?? row.finalDocumentId ?? null,
-      fulfilmentPayload: row.fulfilment_payload ?? row.fulfilmentPayload ?? null,
+      activeManualDeliveryId: row.active_manual_delivery_id ?? row.activeManualDeliveryId ?? null,
+      fulfilmentPayload:
+        forCustomer && row.status !== 'Completed'
+          ? null
+          : (row.fulfilment_payload ?? row.fulfilmentPayload ?? null),
       fulfilledAt:
         row.fulfilled_at instanceof Date ? row.fulfilled_at.toISOString() : (row.fulfilled_at ?? row.fulfilledAt ?? null),
       fulfilledBy: row.fulfilled_by ?? row.fulfilledBy ?? null,
@@ -1996,11 +2127,20 @@ export class AffidavitRepository {
       return base;
     }
 
+    let rawDeliveries: ManualDeliveryRecord[] = [];
+
     if (this.pool) {
-      const [ansRes, docRes, histRes] = await Promise.all([
+      const [ansRes, docRes, histRes, dlvRes] = await Promise.all([
         this.pool.query('SELECT * FROM affidavit_application_answers WHERE application_id = $1 ORDER BY id ASC', [base.id]),
-        this.pool.query('SELECT * FROM affidavit_documents WHERE application_id = $1 ORDER BY created_at DESC', [base.id]),
-        this.pool.query('SELECT * FROM affidavit_status_history WHERE application_id = $1 ORDER BY created_at DESC', [base.id])
+        this.pool.query(
+          `SELECT id, application_id, user_id, document_category, original_file_name,
+                  stored_relative_path, mime_type, file_size, sha256_checksum,
+                  uploaded_by_role, is_final_processed, created_at
+           FROM affidavit_documents WHERE application_id = $1 ORDER BY created_at DESC`,
+          [base.id]
+        ),
+        this.pool.query('SELECT * FROM affidavit_status_history WHERE application_id = $1 ORDER BY created_at DESC', [base.id]),
+        this.pool.query('SELECT * FROM manual_deliveries WHERE application_id = $1 ORDER BY version DESC', [base.id])
       ]);
 
       base.answers = ansRes.rows.map((a) => ({
@@ -2015,10 +2155,6 @@ export class AffidavitRepository {
         delete mapped.storedRelativePath;
         return mapped;
       });
-      base.finalDocument =
-        (base.finalDocumentId && base.documents.find((d) => d.id === base.finalDocumentId)) ||
-        base.documents.find((d) => d.isFinalProcessed) ||
-        null;
       base.statusHistory = histRes.rows.map((h) => ({
         id: h.id,
         applicationId: h.application_id,
@@ -2028,28 +2164,63 @@ export class AffidavitRepository {
         note: h.note,
         createdAt: h.created_at instanceof Date ? h.created_at.toISOString() : String(h.created_at || '')
       }));
-      return base;
+      rawDeliveries = dlvRes.rows.map((d) => this.mapManualDeliveryRow(d));
+    } else {
+      base.answers = this.store.answers.filter((a) => a.applicationId === base.id);
+      base.documents = this.store.documents
+        .filter((d) => d.applicationId === base.id)
+        .map((d) => {
+          const clone = { ...d };
+          delete clone.storedRelativePath;
+          return clone;
+        });
+      base.statusHistory = this.store.statusHistory
+        .filter((h) => h.applicationId === base.id)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      rawDeliveries = (this.store.manualDeliveries || [])
+        .filter((d) => d.applicationId === base.id)
+        .sort((a, b) => b.version - a.version);
     }
 
-    base.answers = this.store.answers.filter((a) => a.applicationId === base.id);
-    base.documents = this.store.documents
-      .filter((d) => d.applicationId === base.id)
-      .map((d) => {
-        const clone = { ...d };
-        delete clone.storedRelativePath;
-        return clone;
-      });
-    base.finalDocument =
-      (base.finalDocumentId && base.documents.find((d) => d.id === base.finalDocumentId)) ||
-      base.documents.find((d) => d.isFinalProcessed) ||
-      null;
-    base.statusHistory = this.store.statusHistory
-      .filter((h) => h.applicationId === base.id)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    // Strict customer redaction gate: NEVER leak draft delivery credentials/instructions before approval
+    if (forCustomer) {
+      const approvedDeliveries = rawDeliveries.filter((d) => d.isApproved);
+      base.manualDeliveries = approvedDeliveries;
+      const activeApproved =
+        (base.activeManualDeliveryId && approvedDeliveries.find((d) => d.id === base.activeManualDeliveryId)) ||
+        approvedDeliveries[0] ||
+        null;
+      base.manualDelivery = base.status === 'Completed' ? activeApproved : null;
+      if (base.status !== 'Completed') {
+        base.finalDocumentId = null;
+        base.finalDocument = null;
+        base.documents = (base.documents || []).filter((d) => !d.isFinalProcessed);
+      } else {
+        base.finalDocument =
+          (base.finalDocumentId && base.documents.find((d) => d.id === base.finalDocumentId)) ||
+          base.documents.find((d) => d.isFinalProcessed) ||
+          null;
+      }
+    } else {
+      base.manualDeliveries = rawDeliveries;
+      base.manualDelivery =
+        (base.activeManualDeliveryId && rawDeliveries.find((d) => d.id === base.activeManualDeliveryId)) ||
+        rawDeliveries[0] ||
+        null;
+      base.finalDocument =
+        (base.finalDocumentId && base.documents.find((d) => d.id === base.finalDocumentId)) ||
+        base.documents.find((d) => d.isFinalProcessed) ||
+        null;
+    }
+
     return base;
   }
 
-  public async getApplicationById(id: string): Promise<AffidavitApplicationRecord | null> {
+  public async getApplicationById(
+    id: string,
+    options?: { forCustomer?: boolean }
+  ): Promise<AffidavitApplicationRecord | null> {
+    const forCustomer = Boolean(options?.forCustomer);
     if (this.pool) {
       try {
         const res = await this.pool.query(
@@ -2060,7 +2231,7 @@ export class AffidavitRepository {
           [id]
         );
         if (res.rows.length === 0) return null;
-        return await this.hydrateApplication(res.rows[0], true);
+        return await this.hydrateApplication(res.rows[0], true, forCustomer);
       } catch (err) {
         this.handlePgFailure(err);
       }
@@ -2068,7 +2239,7 @@ export class AffidavitRepository {
 
     const app = this.store.applications.find((a) => a.id === id);
     if (!app) return null;
-    return await this.hydrateApplication(app, true);
+    return await this.hydrateApplication(app, true, forCustomer);
   }
 
   public async listApplicationsByUser(userId: string): Promise<AffidavitApplicationRecord[]> {
@@ -2082,14 +2253,14 @@ export class AffidavitRepository {
            ORDER BY a.created_at DESC`,
           [userId]
         );
-        return await Promise.all(res.rows.map((r) => this.hydrateApplication(r, true)));
+        return await Promise.all(res.rows.map((r) => this.hydrateApplication(r, true, true)));
       } catch (err) {
         this.handlePgFailure(err);
       }
     }
 
     const apps = this.store.applications.filter((a) => a.userId === userId);
-    return await Promise.all(apps.map((a) => this.hydrateApplication(a, true)));
+    return await Promise.all(apps.map((a) => this.hydrateApplication(a, true, true)));
   }
 
   public async listAllApplicationsForAdmin(filters?: {
@@ -2272,5 +2443,423 @@ export class AffidavitRepository {
     }
     this.saveLocalStore();
     return await this.getApplicationById(applicationId);
+  }
+
+  // ==================== MANUAL PROCESSING & DIGITAL DELIVERY REPOSITORY ====================
+
+  public async listManualDeliveriesByApplication(applicationId: string): Promise<ManualDeliveryRecord[]> {
+    if (this.pool) {
+      try {
+        const res = await this.pool.query(
+          'SELECT * FROM manual_deliveries WHERE application_id = $1 ORDER BY version DESC',
+          [applicationId]
+        );
+        return res.rows.map((r) => this.mapManualDeliveryRow(r));
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+    return (this.store.manualDeliveries || [])
+      .filter((d) => d.applicationId === applicationId)
+      .sort((a, b) => b.version - a.version);
+  }
+
+  public async getManualDeliveryById(id: string): Promise<ManualDeliveryRecord | null> {
+    if (this.pool) {
+      try {
+        const res = await this.pool.query('SELECT * FROM manual_deliveries WHERE id = $1 LIMIT 1', [id]);
+        if (res.rows.length === 0) return null;
+        return this.mapManualDeliveryRow(res.rows[0]);
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+    return (this.store.manualDeliveries || []).find((d) => d.id === id) || null;
+  }
+
+  public async saveManualDeliveryDraft(params: {
+    applicationId: string;
+    deliveryValues: Record<string, string>;
+    instructions: string;
+    adminNote: string;
+    status: AffidavitStatus;
+    correctionNote?: string | null;
+    rejectionReason?: string | null;
+    adminId: string;
+    adminName: string;
+  }): Promise<{ application: AffidavitApplicationRecord; delivery: ManualDeliveryRecord } | null> {
+    const app = await this.getApplicationById(params.applicationId);
+    if (!app) return null;
+
+    const svc = await this.getServiceByIdOrSlug(app.affidavitServiceId);
+    const fieldsSnapshot = svc?.deliveryFields || [];
+
+    const existingList = await this.listManualDeliveriesByApplication(params.applicationId);
+    const latestUnapproved = existingList.find((d) => !d.isApproved);
+    const now = new Date().toISOString();
+    let deliveryId: string;
+    let version = 1;
+
+    if (latestUnapproved) {
+      deliveryId = latestUnapproved.id;
+      version = latestUnapproved.version;
+    } else {
+      version = (existingList[0]?.version || 0) + 1;
+      deliveryId = `mdlv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    const record: ManualDeliveryRecord = {
+      id: deliveryId,
+      applicationId: params.applicationId,
+      serviceId: app.affidavitServiceId,
+      userId: app.userId,
+      version,
+      deliveryData: params.deliveryValues || {},
+      deliveryFieldsSnapshot: fieldsSnapshot,
+      instructions: params.instructions || '',
+      adminNote: params.adminNote || '',
+      isApproved: false,
+      approvedBy: null,
+      approvedByName: null,
+      approvedAt: null,
+      pdfDocumentId: null,
+      emailStatus: 'not_sent',
+      emailRecipient: null,
+      emailSentAt: null,
+      emailError: null,
+      createdBy: latestUnapproved?.createdBy || params.adminId,
+      createdByName: latestUnapproved?.createdByName || params.adminName,
+      createdAt: latestUnapproved?.createdAt || now,
+      updatedAt: now
+    };
+
+    const nextStatus = params.status;
+    const historyNote = `Saved manual processing draft v${version} (Status: ${nextStatus}).`;
+    const historyEntry: AffidavitStatusHistoryRecord = {
+      id: `${params.applicationId}-hist-${Date.now()}`,
+      applicationId: params.applicationId,
+      status: nextStatus,
+      changedById: params.adminId,
+      changedByName: params.adminName,
+      note: historyNote,
+      createdAt: now
+    };
+
+    if (this.pool) {
+      try {
+        if (latestUnapproved) {
+          await this.pool.query(
+            `UPDATE manual_deliveries SET
+              delivery_data = $2::jsonb,
+              delivery_fields_snapshot = $3::jsonb,
+              instructions = $4,
+              admin_note = $5,
+              updated_at = CURRENT_TIMESTAMP
+             WHERE id = $1`,
+            [
+              deliveryId,
+              JSON.stringify(record.deliveryData),
+              JSON.stringify(record.deliveryFieldsSnapshot),
+              record.instructions || '',
+              record.adminNote
+            ]
+          );
+        } else {
+          await this.pool.query(
+            `INSERT INTO manual_deliveries (
+              id, application_id, service_id, user_id, version, delivery_data, delivery_fields_snapshot,
+              instructions, admin_note, is_approved, email_status, created_by, created_by_name
+            ) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,FALSE,'not_sent',$10,$11)`,
+            [
+              record.id,
+              record.applicationId,
+              record.serviceId,
+              record.userId,
+              record.version,
+              JSON.stringify(record.deliveryData),
+              JSON.stringify(record.deliveryFieldsSnapshot),
+              record.instructions || '',
+              record.adminNote,
+              params.adminId,
+              params.adminName
+            ]
+          );
+        }
+
+        await this.pool.query(
+          `UPDATE affidavit_applications SET
+            status = $2,
+            admin_notes = $3,
+            correction_note = $4,
+            rejection_reason = $5,
+            active_manual_delivery_id = COALESCE(active_manual_delivery_id, $6),
+            updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1`,
+          [
+            params.applicationId,
+            nextStatus,
+            params.adminNote,
+            params.correctionNote !== undefined ? params.correctionNote : app.correctionNote,
+            params.rejectionReason !== undefined ? params.rejectionReason : app.rejectionReason,
+            deliveryId
+          ]
+        );
+
+        await this.pool.query(
+          `INSERT INTO affidavit_status_history (id, application_id, status, changed_by_id, changed_by_name, note)
+           VALUES ($1,$2,$3,$4,$5,$6)`,
+          [historyEntry.id, params.applicationId, historyEntry.status, historyEntry.changedById, historyEntry.changedByName, historyEntry.note]
+        );
+
+        const updatedApp = await this.getApplicationById(params.applicationId);
+        const savedDlv = await this.getManualDeliveryById(deliveryId);
+        if (updatedApp && savedDlv) return { application: updatedApp, delivery: savedDlv };
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    if (!Array.isArray(this.store.manualDeliveries)) this.store.manualDeliveries = [];
+    const dlvIdx = this.store.manualDeliveries.findIndex((d) => d.id === deliveryId);
+    if (dlvIdx !== -1) this.store.manualDeliveries[dlvIdx] = record;
+    else this.store.manualDeliveries.unshift(record);
+
+    const appIdx = this.store.applications.findIndex((a) => a.id === params.applicationId);
+    if (appIdx !== -1) {
+      this.store.applications[appIdx] = {
+        ...this.store.applications[appIdx],
+        status: nextStatus,
+        adminNotes: params.adminNote,
+        correctionNote:
+          params.correctionNote !== undefined ? params.correctionNote : this.store.applications[appIdx].correctionNote,
+        rejectionReason:
+          params.rejectionReason !== undefined ? params.rejectionReason : this.store.applications[appIdx].rejectionReason,
+        activeManualDeliveryId: this.store.applications[appIdx].activeManualDeliveryId || deliveryId,
+        updatedAt: now
+      };
+    }
+    this.store.statusHistory.unshift(historyEntry);
+    this.saveLocalStore();
+
+    const updatedApp = (await this.getApplicationById(params.applicationId))!;
+    return { application: updatedApp, delivery: record };
+  }
+
+  public async approveManualDelivery(params: {
+    applicationId: string;
+    deliveryValues: Record<string, string>;
+    instructions: string;
+    adminNote: string;
+    pdfDocumentId: string;
+    fulfilmentPayload: FulfilmentPayload;
+    adminId: string;
+    adminName: string;
+  }): Promise<{ application: AffidavitApplicationRecord; delivery: ManualDeliveryRecord } | null> {
+    const app = await this.getApplicationById(params.applicationId);
+    if (!app) return null;
+
+    const svc = await this.getServiceByIdOrSlug(app.affidavitServiceId);
+    const fieldsSnapshot = svc?.deliveryFields || [];
+
+    const existingList = await this.listManualDeliveriesByApplication(params.applicationId);
+    const latestUnapproved = existingList.find((d) => !d.isApproved);
+    const now = new Date().toISOString();
+
+    const deliveryId = latestUnapproved
+      ? latestUnapproved.id
+      : `mdlv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const version = latestUnapproved ? latestUnapproved.version : (existingList[0]?.version || 0) + 1;
+
+    const approvedRecord: ManualDeliveryRecord = {
+      id: deliveryId,
+      applicationId: params.applicationId,
+      serviceId: app.affidavitServiceId,
+      userId: app.userId,
+      version,
+      deliveryData: params.deliveryValues,
+      deliveryFieldsSnapshot: fieldsSnapshot,
+      instructions: params.instructions,
+      adminNote: params.adminNote,
+      isApproved: true,
+      approvedBy: params.adminId,
+      approvedByName: params.adminName,
+      approvedAt: now,
+      pdfDocumentId: params.pdfDocumentId,
+      emailStatus: 'not_sent',
+      emailRecipient: null,
+      emailSentAt: null,
+      emailError: null,
+      createdBy: latestUnapproved?.createdBy || params.adminId,
+      createdByName: latestUnapproved?.createdByName || params.adminName,
+      createdAt: latestUnapproved?.createdAt || now,
+      updatedAt: now
+    };
+
+    const historyEntry: AffidavitStatusHistoryRecord = {
+      id: `${params.applicationId}-hist-${Date.now()}`,
+      applicationId: params.applicationId,
+      status: 'Completed',
+      changedById: params.adminId,
+      changedByName: params.adminName,
+      note: `Official MenMex Digital Delivery Card v${version} approved and released to customer.`,
+      createdAt: now
+    };
+
+    if (this.pool) {
+      try {
+        if (latestUnapproved) {
+          await this.pool.query(
+            `UPDATE manual_deliveries SET
+              delivery_data = $2::jsonb,
+              delivery_fields_snapshot = $3::jsonb,
+              instructions = $4,
+              admin_note = $5,
+              is_approved = TRUE,
+              approved_by = $6,
+              approved_by_name = $7,
+              approved_at = CURRENT_TIMESTAMP,
+              pdf_document_id = $8,
+              email_status = 'not_sent',
+              updated_at = CURRENT_TIMESTAMP
+             WHERE id = $1`,
+            [
+              deliveryId,
+              JSON.stringify(approvedRecord.deliveryData),
+              JSON.stringify(approvedRecord.deliveryFieldsSnapshot),
+              approvedRecord.instructions || '',
+              approvedRecord.adminNote,
+              params.adminId,
+              params.adminName,
+              params.pdfDocumentId
+            ]
+          );
+        } else {
+          await this.pool.query(
+            `INSERT INTO manual_deliveries (
+              id, application_id, service_id, user_id, version, delivery_data, delivery_fields_snapshot,
+              instructions, admin_note, is_approved, approved_by, approved_by_name, approved_at,
+              pdf_document_id, email_status, created_by, created_by_name
+            ) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,TRUE,$10,$11,CURRENT_TIMESTAMP,$12,'not_sent',$10,$11)`,
+            [
+              approvedRecord.id,
+              approvedRecord.applicationId,
+              approvedRecord.serviceId,
+              approvedRecord.userId,
+              approvedRecord.version,
+              JSON.stringify(approvedRecord.deliveryData),
+              JSON.stringify(approvedRecord.deliveryFieldsSnapshot),
+              approvedRecord.instructions || '',
+              approvedRecord.adminNote,
+              params.adminId,
+              params.adminName,
+              params.pdfDocumentId
+            ]
+          );
+        }
+
+        await this.pool.query(
+          `UPDATE affidavit_applications SET
+            status = 'Completed',
+            admin_notes = $2,
+            correction_note = NULL,
+            rejection_reason = NULL,
+            final_document_id = $3,
+            active_manual_delivery_id = $4,
+            fulfilment_payload = $5::jsonb,
+            fulfilled_at = CURRENT_TIMESTAMP,
+            fulfilled_by = $6,
+            updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1`,
+          [
+            params.applicationId,
+            params.adminNote,
+            params.pdfDocumentId,
+            deliveryId,
+            JSON.stringify(params.fulfilmentPayload),
+            params.adminName
+          ]
+        );
+
+        await this.pool.query(
+          `INSERT INTO affidavit_status_history (id, application_id, status, changed_by_id, changed_by_name, note)
+           VALUES ($1,$2,'Completed',$3,$4,$5)`,
+          [historyEntry.id, params.applicationId, params.adminId, params.adminName, historyEntry.note]
+        );
+
+        const updatedApp = await this.getApplicationById(params.applicationId);
+        const savedDlv = await this.getManualDeliveryById(deliveryId);
+        if (updatedApp && savedDlv) return { application: updatedApp, delivery: savedDlv };
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    if (!Array.isArray(this.store.manualDeliveries)) this.store.manualDeliveries = [];
+    const dlvIdx = this.store.manualDeliveries.findIndex((d) => d.id === deliveryId);
+    if (dlvIdx !== -1) this.store.manualDeliveries[dlvIdx] = approvedRecord;
+    else this.store.manualDeliveries.unshift(approvedRecord);
+
+    const appIdx = this.store.applications.findIndex((a) => a.id === params.applicationId);
+    if (appIdx !== -1) {
+      this.store.applications[appIdx] = {
+        ...this.store.applications[appIdx],
+        status: 'Completed',
+        adminNotes: params.adminNote,
+        correctionNote: null,
+        rejectionReason: null,
+        finalDocumentId: params.pdfDocumentId,
+        activeManualDeliveryId: deliveryId,
+        fulfilmentPayload: params.fulfilmentPayload,
+        fulfilledAt: now,
+        fulfilledBy: params.adminName,
+        updatedAt: now
+      };
+    }
+    this.store.statusHistory.unshift(historyEntry);
+    this.saveLocalStore();
+
+    const updatedApp = (await this.getApplicationById(params.applicationId))!;
+    return { application: updatedApp, delivery: approvedRecord };
+  }
+
+  public async updateManualDeliveryEmailStatus(
+    deliveryId: string,
+    emailStatus: ManualDeliveryRecord['emailStatus'],
+    emailRecipient: string | null,
+    emailError?: string | null
+  ): Promise<ManualDeliveryRecord | null> {
+    const now = new Date().toISOString();
+    const sentAt = emailStatus === 'sent' || emailStatus === 'logged' ? now : null;
+
+    if (this.pool) {
+      try {
+        await this.pool.query(
+          `UPDATE manual_deliveries SET
+            email_status = $2,
+            email_recipient = $3,
+            email_sent_at = COALESCE($4::timestamptz, email_sent_at),
+            email_error = $5,
+            updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1`,
+          [deliveryId, emailStatus, emailRecipient, sentAt, emailError || null]
+        );
+        return await this.getManualDeliveryById(deliveryId);
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    const idx = (this.store.manualDeliveries || []).findIndex((d) => d.id === deliveryId);
+    if (idx === -1) return null;
+    this.store.manualDeliveries[idx] = {
+      ...this.store.manualDeliveries[idx],
+      emailStatus,
+      emailRecipient,
+      emailSentAt: sentAt || this.store.manualDeliveries[idx].emailSentAt,
+      emailError: emailError || null,
+      updatedAt: now
+    };
+    this.saveLocalStore();
+    return this.store.manualDeliveries[idx];
   }
 }

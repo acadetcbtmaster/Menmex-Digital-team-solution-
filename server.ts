@@ -15,7 +15,13 @@ import {
 } from './src/types/index.ts';
 import { AttestationRepository } from './server/attestationDb.ts';
 import { AffidavitRepository } from './server/affidavitDb.ts';
-import { requireAdmin, setSessionCookie, signSessionToken } from './server/attestationAuth.ts';
+import {
+  clearAdminSessionCookie,
+  extractAuthFromRequest,
+  requireAdmin,
+  setAdminSessionCookie,
+  signSessionToken
+} from './server/attestationAuth.ts';
 import { registerAttestationRoutes } from './server/attestationRoutes.ts';
 import { registerAffidavitRoutes } from './server/affidavitRoutes.ts';
 
@@ -406,7 +412,7 @@ app.post('/api/auth/login', (req, res) => {
       name: 'Isaiah (MNX)',
       email: db.settings?.contactDetails?.email || 'idrismohamed2521@gmail.com'
     });
-    setSessionCookie(res, token);
+    setAdminSessionCookie(res, token);
 
     res.json({
       success: true,
@@ -421,6 +427,27 @@ app.post('/api/auth/login', (req, res) => {
   } else {
     res.status(401).json({ success: false, message: 'Incorrect administrative password.' });
   }
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  clearAdminSessionCookie(res);
+  res.json({ success: true });
+});
+
+app.get('/api/auth/me', (req, res) => {
+  const { session } = extractAuthFromRequest(req, 'admin');
+  if (!session || session.role !== 'admin') {
+    return res.status(401).json({ success: false, message: 'Admin session not active.' });
+  }
+  res.json({
+    success: true,
+    user: {
+      username: 'admin',
+      name: session.name || 'Isaiah (MNX)',
+      role: 'Super Administrator',
+      permissions: ['manage_content', 'manage_enquiries', 'manage_projects', 'site_settings', 'manage_automation', 'manage_attestations']
+    }
+  });
 });
 
 // Admin Password Update endpoint

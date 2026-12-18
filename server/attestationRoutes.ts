@@ -376,9 +376,9 @@ export function registerAttestationRoutes(
           }
         });
       }
-      const user = await repo.findUserById(req.auth!.userId);
+      const user = await repo.ensureCustomerUser(req.auth!);
       if (!user) {
-        return res.status(404).json({ success: false, message: 'Profile not found.' });
+        return res.status(404).json({ success: false, code: 'SESSION_EXPIRED', message: 'Profile not found.' });
       }
       res.json({ success: true, user: stripSensitiveUser(user) });
     } catch (err: any) {
@@ -435,15 +435,24 @@ export function registerAttestationRoutes(
         });
       }
 
-      const user = await repo.findUserById(req.auth!.userId);
+      const user = await repo.ensureCustomerUser(req.auth!);
       if (!user) {
-        return res.status(404).json({ success: false, message: 'Student profile not found.' });
+        return res.status(401).json({
+          success: false,
+          code: 'SESSION_EXPIRED',
+          message: 'Student session expired or profile not found. Please sign out and sign in again.'
+        });
       }
 
       const service = await repo.getAttestationService();
       if (!service.isActive) {
         return res.status(400).json({ success: false, message: 'Attestation service is currently paused by administrator.' });
       }
+
+      const paystackEmail =
+        user.email && !user.email.endsWith('.internal')
+          ? user.email
+          : (req.auth!.email && req.auth!.email.includes('@') ? req.auth!.email : 'payments@menmexdigital.com');
 
       const amountNgn = Math.max(100, Number(service.feeNgn || 5000));
       const amountKobo = amountNgn * 100;
@@ -475,7 +484,7 @@ export function registerAttestationRoutes(
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          email: user.email,
+          email: paystackEmail,
           amount: amountKobo,
           currency: 'NGN',
           reference,

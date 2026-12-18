@@ -10,6 +10,8 @@ import {
   type AffidavitServiceRecord,
   type AffidavitStatus,
   type CommonCustomerFieldKey,
+  type DeliveryFieldConfig,
+  type DeliveryFieldInputType,
   type DocumentTemplateRecord,
   type FulfilmentMethod
 } from '../types/affidavit.ts';
@@ -24,12 +26,16 @@ import {
   Edit3,
   Eye,
   FileText,
+  History,
   KeyRound,
   Loader2,
+  Mail,
   Plus,
   RefreshCw,
   Save,
   Search,
+  Send,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
@@ -103,6 +109,15 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
   const [digitalAccessLink, setDigitalAccessLink] = useState('');
   const [digitalInstructions, setDigitalInstructions] = useState('');
   const [deliveringDigital, setDeliveringDigital] = useState(false);
+
+  // Manual Processing & Digital Delivery Workspace state
+  const [manualDeliveryValues, setManualDeliveryValues] = useState<Record<string, string>>({});
+  const [manualInstructions, setManualInstructions] = useState('');
+  const [manualDraftStatus, setManualDraftStatus] = useState<AffidavitStatus>('Processing');
+  const [savingManualDraft, setSavingManualDraft] = useState(false);
+  const [previewingManualPdf, setPreviewingManualPdf] = useState(false);
+  const [approvingManual, setApprovingManual] = useState(false);
+  const [resendingManualEmail, setResendingManualEmail] = useState(false);
 
   const [previewUrl, setPreviewUrl] = useState<{ url: string; mime: string; name: string } | null>(null);
   const finalFileInputRef = useRef<HTMLInputElement>(null);
@@ -197,6 +212,32 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
     setDigitalToken(app.fulfilmentPayload?.token || '');
     setDigitalAccessLink(app.fulfilmentPayload?.accessLink || '');
     setDigitalInstructions(app.fulfilmentPayload?.instructions || '');
+
+    const initialManualValues: Record<string, string> = {};
+    for (const fld of matchedSvc?.deliveryFields || []) {
+      initialManualValues[fld.fieldKey] = '';
+    }
+    const existingDlvVals =
+      app.manualDelivery?.deliveryData || app.fulfilmentPayload?.deliveryValues || {};
+    for (const [k, v] of Object.entries(existingDlvVals)) {
+      initialManualValues[k] = String(v ?? '');
+    }
+    setManualDeliveryValues(initialManualValues);
+    setManualInstructions(
+      app.manualDelivery?.instructions ||
+        app.fulfilmentPayload?.instructions ||
+        matchedSvc?.externalInstructions ||
+        ''
+    );
+    const draftStatuses: AffidavitStatus[] = [
+      'Awaiting Processing',
+      'Processing',
+      'Ready for Approval',
+      'Requires Correction',
+      'Correction Required',
+      'Rejected'
+    ];
+    setManualDraftStatus(draftStatuses.includes(app.status) ? app.status : 'Processing');
   };
 
   const handleSaveApplicationReview = async (e: React.FormEvent) => {
@@ -313,6 +354,146 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
     }
   };
 
+  const handleSaveManualDraft = async () => {
+    if (!selectedApp) return;
+    setBanner(null);
+    setSavingManualDraft(true);
+    try {
+      const res = await authFetch(
+        `/api/admin/affidavits/applications/${selectedApp.id}/manual-draft`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            deliveryValues: manualDeliveryValues,
+            instructions: manualInstructions,
+            adminNote: adminNotes,
+            status: manualDraftStatus,
+            correctionNote,
+            rejectionReason
+          })
+        },
+        'admin'
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setBanner({ type: 'error', message: json.message || 'Failed to save work-in-progress draft.' });
+        return;
+      }
+      setBanner({
+        type: 'success',
+        message: `Saved processing draft v${json.delivery?.version || 1} (${manualDraftStatus}) privately. Customer cannot view drafts until approved.`
+      });
+      if (json.application) openApplicationDetail(json.application);
+      loadApplications();
+    } catch {
+      setBanner({ type: 'error', message: 'Network error saving manual processing draft.' });
+    } finally {
+      setSavingManualDraft(false);
+    }
+  };
+
+  const handlePreviewManualCardPdf = async () => {
+    if (!selectedApp) return;
+    setBanner(null);
+    setPreviewingManualPdf(true);
+    try {
+      const res = await authFetch(
+        `/api/admin/affidavits/applications/${selectedApp.id}/manual-preview-pdf`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            deliveryValues: manualDeliveryValues,
+            instructions: manualInstructions
+          })
+        },
+        'admin'
+      );
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        setBanner({ type: 'error', message: errJson.message || 'Unable to generate card preview.' });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      setPreviewUrl({
+        url,
+        mime: 'application/pdf',
+        name: `${selectedApp.referenceNumber}_MenMex_Card_Preview.pdf`
+      });
+    } catch {
+      setBanner({ type: 'error', message: 'Network error generating PDF card preview.' });
+    } finally {
+      setPreviewingManualPdf(false);
+    }
+  };
+
+  const handleApproveAndSendManualDelivery = async () => {
+    if (!selectedApp) return;
+    setBanner(null);
+    setApprovingManual(true);
+    try {
+      const res = await authFetch(
+        `/api/admin/affidavits/applications/${selectedApp.id}/manual-approve`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            deliveryValues: manualDeliveryValues,
+            instructions: manualInstructions,
+            adminNote: adminNotes
+          })
+        },
+        'admin'
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setBanner({ type: 'error', message: json.message || 'Failed to approve & release digital delivery.' });
+        return;
+      }
+      const emailMsg = json.emailResult?.message ? ` ${json.emailResult.message}` : '';
+      setBanner({
+        type: 'success',
+        message: `Approved & generated Official MenMex Card PDF for ${selectedApp.referenceNumber}.${emailMsg}`
+      });
+      if (json.application) openApplicationDetail(json.application);
+      loadApplications();
+    } catch {
+      setBanner({ type: 'error', message: 'Network error approving manual delivery.' });
+    } finally {
+      setApprovingManual(false);
+    }
+  };
+
+  const handleResendManualEmail = async () => {
+    if (!selectedApp) return;
+    setBanner(null);
+    setResendingManualEmail(true);
+    try {
+      const res = await authFetch(
+        `/api/admin/affidavits/applications/${selectedApp.id}/manual-resend-email`,
+        { method: 'POST' },
+        'admin'
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setBanner({ type: 'error', message: json.message || 'Failed to resend delivery email.' });
+        return;
+      }
+      setBanner({
+        type: json.emailResult?.status === 'failed' ? 'error' : 'success',
+        message: json.emailResult?.message || 'Delivery email dispatch completed.'
+      });
+      if (json.application) openApplicationDetail(json.application);
+      loadApplications();
+    } catch {
+      setBanner({ type: 'error', message: 'Network error resending delivery email.' });
+    } finally {
+      setResendingManualEmail(false);
+    }
+  };
+
   const handleUploadFinalProcessed = async (file: File) => {
     if (!selectedApp) return;
     setBanner(null);
@@ -416,7 +597,8 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       processingInfo: svc.processingInfo || '',
       externalUrl: svc.externalUrl || '',
       externalInstructions: svc.externalInstructions || '',
-      requiredDocumentTypes: (svc.requiredDocumentTypes || []).map((d) => ({ ...d }))
+      requiredDocumentTypes: (svc.requiredDocumentTypes || []).map((d) => ({ ...d })),
+      deliveryFields: (svc.deliveryFields || []).map((df) => ({ ...df }))
     });
     setEditingFields(
       (svc.fields || []).map((f) => ({
@@ -448,6 +630,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       externalInstructions: '',
       requiredCustomerFields: ['firstName', 'surname', 'phoneNumber', 'email'],
       requiredDocumentTypes: [],
+      deliveryFields: [],
       requiresPassportPhoto: false,
       requiresSignature: false,
       feeNgn: bulkFeeNgn || 5000,
@@ -931,10 +1114,307 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                   </div>
                 )}
 
-                {/* 2. Digital Product / PIN / Serial / Token Delivery */}
+                {/* 2. Universal Manual Processing & Digital Delivery Workspace */}
+                {selectedApp.fulfilmentMethodSnapshot === 'manual_digital_delivery' && (() => {
+                  const matchedSvc = services.find((s) => s.id === selectedApp.affidavitServiceId);
+                  const configuredDeliveryFields = (matchedSvc?.deliveryFields || []).length > 0
+                    ? [...(matchedSvc?.deliveryFields || [])].sort((a, b) => a.sortOrder - b.sortOrder)
+                    : [
+                        { id: 'fallback-pin', fieldKey: 'pin_token', label: 'PIN / Token / Code', fieldType: 'text' as const, isRequired: true, isSensitive: true, placement: 'right' as const, sortOrder: 1 },
+                        { id: 'fallback-serial', fieldKey: 'serial_number', label: 'Serial Number', fieldType: 'text' as const, isRequired: false, isSensitive: true, placement: 'right' as const, sortOrder: 2 }
+                      ];
+                  const latestDelivery = selectedApp.manualDelivery;
+                  return (
+                    <div className="bg-white rounded-2xl border-2 border-[#38BDF8] p-4 sm:p-5 space-y-5 shadow-xs">
+                      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-sky-100 pb-3">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <ShieldCheck className="w-4 h-4 text-[#0284C7]" />
+                            <strong className="text-sm text-[#0F172A]">
+                              Manual Processing &amp; Digital Delivery Workspace
+                            </strong>
+                          </div>
+                          <p className="text-[11px] text-slate-600 mt-0.5">
+                            Enter verified credentials below. Drafts remain strictly hidden from the customer until you click{' '}
+                            <strong>Approve &amp; Send Official Card</strong>.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold">
+                            {selectedApp.paymentReference ? `Paid (${selectedApp.paymentReference})` : 'Payment Verified / Waived'}
+                          </span>
+                          <span className="px-2.5 py-1 rounded-full bg-sky-50 border border-sky-200 text-[#0369A1] font-bold">
+                            Status: {selectedApp.status}
+                          </span>
+                          {latestDelivery && (
+                            <span
+                              className={`px-2.5 py-1 rounded-full border font-bold ${
+                                latestDelivery.isApproved
+                                  ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                                  : 'bg-amber-50 border-amber-200 text-amber-800'
+                              }`}
+                            >
+                              {latestDelivery.isApproved
+                                ? `Approved v${latestDelivery.version}`
+                                : `Private Draft v${latestDelivery.version}`}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Configured Delivery Fields Input Grid */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        {configuredDeliveryFields.map((df) => {
+                          const val = manualDeliveryValues[df.fieldKey] ?? '';
+                          const updateVal = (v: string) =>
+                            setManualDeliveryValues((prev) => ({ ...prev, [df.fieldKey]: v }));
+                          return (
+                            <div
+                              key={df.id}
+                              className={df.fieldType === 'textarea' ? 'sm:col-span-2' : ''}
+                            >
+                              <div className="flex items-center justify-between gap-2 mb-1">
+                                <label className="font-bold text-[#111827] text-[11px]">
+                                  {df.label} {df.isRequired && <span className="text-rose-600">*</span>}
+                                </label>
+                                <span className="text-[10px] text-slate-400 uppercase">
+                                  Card: {df.placement}
+                                  {df.isSensitive ? ' · Monospace' : ''}
+                                </span>
+                              </div>
+                              {df.fieldType === 'textarea' ? (
+                                <textarea
+                                  rows={2}
+                                  value={val}
+                                  onChange={(e) => updateVal(e.target.value)}
+                                  placeholder={df.placeholder || `Enter ${df.label}...`}
+                                  className="w-full p-2.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                                />
+                              ) : df.fieldType === 'select' && (df.options || []).length > 0 ? (
+                                <select
+                                  value={val}
+                                  onChange={(e) => updateVal(e.target.value)}
+                                  className="w-full min-h-[40px] px-3 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                                >
+                                  <option value="">-- Select {df.label} --</option>
+                                  {(df.options || []).map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      {opt}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <input
+                                  type={
+                                    df.fieldType === 'number'
+                                      ? 'number'
+                                      : df.fieldType === 'date'
+                                      ? 'date'
+                                      : df.fieldType === 'url'
+                                      ? 'url'
+                                      : 'text'
+                                  }
+                                  value={val}
+                                  onChange={(e) => updateVal(e.target.value)}
+                                  placeholder={df.placeholder || `Enter ${df.label}...`}
+                                  className={`w-full min-h-[40px] px-3 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden ${
+                                    df.isSensitive ? 'font-mono font-bold text-[#0F172A]' : ''
+                                  }`}
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Instructions + Draft Status + Notes */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div className="sm:col-span-2">
+                          <label className="block text-[11px] font-bold text-[#111827] mb-1">
+                            Customer Delivery Instructions (Shown on PDF Card Footer &amp; Email)
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={manualInstructions}
+                            onChange={(e) => setManualInstructions(e.target.value)}
+                            placeholder="Clear usage steps for the customer (e.g. Visit portal, enter Serial Number and PIN)..."
+                            className="w-full p-2.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#111827] mb-1">
+                            Work-in-Progress Status (For Saving Drafts)
+                          </label>
+                          <select
+                            value={manualDraftStatus}
+                            onChange={(e) => setManualDraftStatus(e.target.value as AffidavitStatus)}
+                            className="w-full min-h-[40px] px-3 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl font-semibold focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                          >
+                            <option value="Awaiting Processing">Awaiting Processing</option>
+                            <option value="Processing">Processing</option>
+                            <option value="Ready for Approval">Ready for Approval</option>
+                            <option value="Requires Correction">Requires Correction</option>
+                            <option value="Rejected">Rejected</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#111827] mb-1">
+                            Internal Processing Note (Private to Admins)
+                          </label>
+                          <input
+                            type="text"
+                            value={adminNotes}
+                            onChange={(e) => setAdminNotes(e.target.value)}
+                            placeholder="Internal batch / verification ref..."
+                            className="w-full min-h-[40px] px-3 py-2 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                          />
+                        </div>
+
+                        {(manualDraftStatus === 'Requires Correction' || manualDraftStatus === 'Correction Required') && (
+                          <div className="sm:col-span-2">
+                            <label className="block text-[11px] font-bold text-rose-700 mb-1">
+                              Correction Request Message for Customer
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={correctionNote}
+                              onChange={(e) => setCorrectionNote(e.target.value)}
+                              placeholder="Explain what the customer needs to correct or re-upload..."
+                              className="w-full p-2.5 bg-white border border-rose-200 rounded-xl"
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Workspace Action Bar */}
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-sky-100">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={savingManualDraft || approvingManual}
+                            onClick={handleSaveManualDraft}
+                            className="min-h-[40px] px-4 py-2 rounded-xl bg-white border border-[#E5E7EB] hover:bg-[#EFF6FF] text-[#111827] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            {savingManualDraft ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5 text-[#2563EB]" />}
+                            <span>Save Draft ({manualDraftStatus})</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={previewingManualPdf}
+                            onClick={handlePreviewManualCardPdf}
+                            className="min-h-[40px] px-4 py-2 rounded-xl bg-[#EFF6FF] border border-sky-200 hover:bg-sky-100 text-[#0369A1] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            {previewingManualPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Eye className="w-3.5 h-3.5" />}
+                            <span>Preview MenMex Card PDF</span>
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {latestDelivery?.isApproved && (
+                            <button
+                              type="button"
+                              disabled={resendingManualEmail}
+                              onClick={handleResendManualEmail}
+                              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-700 font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            >
+                              {resendingManualEmail ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
+                              <span>Resend Email</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={approvingManual || savingManualDraft}
+                            onClick={handleApproveAndSendManualDelivery}
+                            className="min-h-[40px] px-5 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#2563EB] hover:opacity-95 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            {approvingManual ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                            <span>
+                              {latestDelivery?.isApproved
+                                ? 'Re-Approve & Update Card + Email'
+                                : 'Approve, Generate Card & Email Customer'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Delivery & Revision History */}
+                      {(selectedApp.manualDeliveries || []).length > 0 && (
+                        <div className="pt-3 border-t border-slate-100 space-y-2">
+                          <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                            <History className="w-3.5 h-3.5" />
+                            <span>Delivery &amp; Revision History ({(selectedApp.manualDeliveries || []).length})</span>
+                          </h4>
+                          <div className="space-y-1.5">
+                            {(selectedApp.manualDeliveries || []).map((dlv) => {
+                              const dlvDoc = dlv.pdfDocumentId
+                                ? (selectedApp.documents || []).find((d) => d.id === dlv.pdfDocumentId)
+                                : undefined;
+                              return (
+                                <div
+                                  key={dlv.id}
+                                  className="p-2.5 rounded-xl bg-slate-50 border border-[#E5E7EB] flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                                >
+                                  <div className="space-y-0.5">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="font-mono font-bold text-[#0F172A]">v{dlv.version}</span>
+                                      <span
+                                        className={`px-2 py-0.5 rounded font-bold ${
+                                          dlv.isApproved
+                                            ? 'bg-emerald-100 text-emerald-800'
+                                            : 'bg-amber-100 text-amber-800'
+                                        }`}
+                                      >
+                                        {dlv.isApproved ? 'Approved & Released' : 'Private Draft'}
+                                      </span>
+                                      <span
+                                        className={`px-2 py-0.5 rounded font-semibold ${
+                                          dlv.emailStatus === 'sent'
+                                            ? 'bg-sky-100 text-[#0369A1]'
+                                            : dlv.emailStatus === 'logged'
+                                            ? 'bg-slate-200 text-slate-700'
+                                            : dlv.emailStatus === 'failed'
+                                            ? 'bg-rose-100 text-rose-700'
+                                            : 'bg-slate-100 text-slate-500'
+                                        }`}
+                                      >
+                                        Email: {dlv.emailStatus}
+                                        {dlv.emailRecipient ? ` (${dlv.emailRecipient})` : ''}
+                                      </span>
+                                    </div>
+                                    <p className="text-slate-500">
+                                      {dlv.isApproved
+                                        ? `Approved by ${dlv.approvedByName || 'Admin'} · ${dlv.approvedAt ? new Date(dlv.approvedAt).toLocaleString() : ''}`
+                                        : `Draft saved by ${dlv.createdByName || 'Admin'} · ${new Date(dlv.updatedAt).toLocaleString()}`}
+                                      {dlv.emailError ? ` · Note: ${dlv.emailError}` : ''}
+                                    </p>
+                                  </div>
+                                  {dlvDoc && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAdminDocAccess(dlvDoc, true)}
+                                      className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] text-[#2563EB] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Eye className="w-3 h-3" />
+                                      <span>View Card PDF</span>
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* 3. Digital Product / PIN / Serial / Token Delivery (Legacy Quick Form) */}
                 {(selectedApp.fulfilmentMethodSnapshot === 'digital_product' ||
-                  selectedApp.fulfilmentMethodSnapshot === 'external_service' ||
-                  Boolean(selectedApp.fulfilmentPayload?.pin || selectedApp.fulfilmentPayload?.token)) && (
+                  selectedApp.fulfilmentMethodSnapshot === 'external_service') && (
                   <form
                     onSubmit={handleDeliverDigitalProduct}
                     className="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-3"
@@ -1127,7 +1607,9 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                   </div>
                 </div>
 
-                {(nextStatus === 'Correction Required' || nextStatus === 'Awaiting Additional Information') && (
+                {(nextStatus === 'Correction Required' ||
+                  nextStatus === 'Requires Correction' ||
+                  nextStatus === 'Awaiting Additional Information') && (
                   <div>
                     <label className="block font-semibold text-rose-700 mb-1">
                       Instructions / Missing Information Request for Customer
@@ -1453,6 +1935,224 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                         placeholder="Provide clear external submission steps or collection guidance for customers..."
                         className="w-full p-2.5 bg-white border border-[#E5E7EB] rounded-xl"
                       />
+                    </div>
+                  )}
+
+                  {editingService.fulfilmentMethod === 'manual_digital_delivery' && (
+                    <div className="pt-3 border-t border-sky-200 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h4 className="font-bold text-[#0F172A] uppercase tracking-wider">
+                            Configurable Delivery Output Fields ({(editingService.deliveryFields || []).length})
+                          </h4>
+                          <p className="text-[11px] text-slate-600">
+                            Define the exact fields admins fill out during manual processing and render onto the horizontal MenMex Card PDF.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const current = editingService.deliveryFields || [];
+                            const next: DeliveryFieldConfig = {
+                              id: `dlv-${Date.now()}-${current.length + 1}`,
+                              fieldKey: `delivery_field_${current.length + 1}`,
+                              label: 'New Delivery Field',
+                              fieldType: 'text',
+                              placeholder: '',
+                              options: [],
+                              isRequired: true,
+                              isSensitive: false,
+                              placement: 'right',
+                              sortOrder: current.length + 1
+                            };
+                            setEditingService({ ...editingService, deliveryFields: [...current, next] });
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-white border border-sky-300 text-[#0284C7] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add Delivery Field</span>
+                        </button>
+                      </div>
+
+                      {/* Optional Preset Helpers for Quick Configuration */}
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="font-semibold text-slate-500">Quick Presets:</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingService({
+                              ...editingService,
+                              deliveryFields: [
+                                { id: 'p-ey', fieldKey: 'exam_year', label: 'Examination Year', fieldType: 'text', placeholder: 'e.g. 2026', isRequired: true, isSensitive: false, placement: 'left', sortOrder: 1 },
+                                { id: 'p-et', fieldKey: 'exam_type', label: 'Examination Type', fieldType: 'text', placeholder: 'e.g. NECO SSCE Internal', isRequired: true, isSensitive: false, placement: 'left', sortOrder: 2 },
+                                { id: 'p-pin', fieldKey: 'pin_token', label: 'Result Checker Token / PIN', fieldType: 'text', placeholder: 'e.g. 883920194812', isRequired: true, isSensitive: true, placement: 'right', sortOrder: 3 },
+                                { id: 'p-ser', fieldKey: 'serial_number', label: 'Card Serial Number', fieldType: 'text', placeholder: 'e.g. NEC-2026-00921', isRequired: true, isSensitive: true, placement: 'right', sortOrder: 4 }
+                              ]
+                            })
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] hover:border-[#38BDF8] text-[#2563EB] font-semibold cursor-pointer"
+                        >
+                          + Exam Checker PIN / Token Set
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingService({
+                              ...editingService,
+                              deliveryFields: [
+                                { id: 'p-ref', fieldKey: 'official_reference', label: 'Official Confirmation / Code', fieldType: 'text', placeholder: 'e.g. VER-2026-881', isRequired: true, isSensitive: true, placement: 'right', sortOrder: 1 },
+                                { id: 'p-url', fieldKey: 'portal_url', label: 'Official Portal URL', fieldType: 'url', placeholder: 'https://...', isRequired: false, isSensitive: false, placement: 'right', sortOrder: 2 },
+                                { id: 'p-rem', fieldKey: 'official_remarks', label: 'Processing Remarks', fieldType: 'textarea', placeholder: 'Summary notes...', isRequired: false, isSensitive: false, placement: 'footer', sortOrder: 3 }
+                              ]
+                            })
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] hover:border-[#38BDF8] text-[#2563EB] font-semibold cursor-pointer"
+                        >
+                          + Digital Credential / Portal Set
+                        </button>
+                      </div>
+
+                      {(editingService.deliveryFields || []).length === 0 ? (
+                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">
+                          Add at least one delivery field above (e.g. PIN/Token, Serial Number, Reference Code) so admins can fulfil paid orders.
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {(editingService.deliveryFields || []).map((df, dIdx) => (
+                            <div
+                              key={df.id}
+                              className="p-3 rounded-xl bg-white border border-[#E5E7EB] space-y-2"
+                            >
+                              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                                <input
+                                  type="text"
+                                  value={df.label}
+                                  onChange={(e) => {
+                                    const copy = [...(editingService.deliveryFields || [])];
+                                    copy[dIdx] = { ...df, label: e.target.value };
+                                    setEditingService({ ...editingService, deliveryFields: copy });
+                                  }}
+                                  placeholder="Field Label (e.g. PIN / Token)"
+                                  className="sm:col-span-4 px-2.5 py-1.5 border border-[#E5E7EB] rounded-lg font-semibold"
+                                />
+                                <input
+                                  type="text"
+                                  value={df.fieldKey}
+                                  onChange={(e) => {
+                                    const copy = [...(editingService.deliveryFields || [])];
+                                    copy[dIdx] = {
+                                      ...df,
+                                      fieldKey: e.target.value.toLowerCase().replace(/[^a-z0-9_]+/g, '_')
+                                    };
+                                    setEditingService({ ...editingService, deliveryFields: copy });
+                                  }}
+                                  placeholder="field_key"
+                                  className="sm:col-span-3 px-2.5 py-1.5 border border-[#E5E7EB] rounded-lg font-mono"
+                                />
+                                <select
+                                  value={df.fieldType}
+                                  onChange={(e) => {
+                                    const copy = [...(editingService.deliveryFields || [])];
+                                    copy[dIdx] = {
+                                      ...df,
+                                      fieldType: e.target.value as DeliveryFieldInputType
+                                    };
+                                    setEditingService({ ...editingService, deliveryFields: copy });
+                                  }}
+                                  className="sm:col-span-2 px-2 py-1.5 border border-[#E5E7EB] rounded-lg font-semibold"
+                                >
+                                  <option value="text">Text</option>
+                                  <option value="textarea">Multi-line</option>
+                                  <option value="number">Number</option>
+                                  <option value="date">Date</option>
+                                  <option value="select">Dropdown</option>
+                                  <option value="url">URL</option>
+                                </select>
+                                <select
+                                  value={df.placement}
+                                  onChange={(e) => {
+                                    const copy = [...(editingService.deliveryFields || [])];
+                                    copy[dIdx] = {
+                                      ...df,
+                                      placement: e.target.value as DeliveryFieldConfig['placement']
+                                    };
+                                    setEditingService({ ...editingService, deliveryFields: copy });
+                                  }}
+                                  className="sm:col-span-2 px-2 py-1.5 border border-[#E5E7EB] rounded-lg font-semibold"
+                                  title="Card Column Placement"
+                                >
+                                  <option value="right">Right (Credentials)</option>
+                                  <option value="left">Left (Details)</option>
+                                  <option value="footer">Footer Notes</option>
+                                </select>
+                                <div className="sm:col-span-1 flex justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setEditingService({
+                                        ...editingService,
+                                        deliveryFields: (editingService.deliveryFields || [])
+                                          .filter((_, i) => i !== dIdx)
+                                          .map((item, i) => ({ ...item, sortOrder: i + 1 }))
+                                      })
+                                    }
+                                    className="p-1.5 rounded-lg bg-rose-50 text-rose-600 cursor-pointer"
+                                    aria-label="Delete delivery field"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <label className="inline-flex items-center gap-1 cursor-pointer font-semibold">
+                                    <input
+                                      type="checkbox"
+                                      checked={df.isRequired}
+                                      onChange={(e) => {
+                                        const copy = [...(editingService.deliveryFields || [])];
+                                        copy[dIdx] = { ...df, isRequired: e.target.checked };
+                                        setEditingService({ ...editingService, deliveryFields: copy });
+                                      }}
+                                      className="accent-[#2563EB]"
+                                    />
+                                    <span>Required to Approve</span>
+                                  </label>
+                                  <label className="inline-flex items-center gap-1 cursor-pointer font-semibold">
+                                    <input
+                                      type="checkbox"
+                                      checked={df.isSensitive}
+                                      onChange={(e) => {
+                                        const copy = [...(editingService.deliveryFields || [])];
+                                        copy[dIdx] = { ...df, isSensitive: e.target.checked };
+                                        setEditingService({ ...editingService, deliveryFields: copy });
+                                      }}
+                                      className="accent-[#2563EB]"
+                                    />
+                                    <span>Highlight as Credential / PIN (Monospace Box)</span>
+                                  </label>
+                                </div>
+                                {df.fieldType === 'select' && (
+                                  <input
+                                    type="text"
+                                    value={(df.options || []).join(', ')}
+                                    onChange={(e) => {
+                                      const copy = [...(editingService.deliveryFields || [])];
+                                      copy[dIdx] = {
+                                        ...df,
+                                        options: e.target.value.split(',').map((o) => o.trim()).filter(Boolean)
+                                      };
+                                      setEditingService({ ...editingService, deliveryFields: copy });
+                                    }}
+                                    placeholder="Dropdown options (comma separated)"
+                                    className="flex-1 min-w-[200px] px-2.5 py-1 border border-[#E5E7EB] rounded-lg"
+                                  />
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

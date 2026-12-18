@@ -2,12 +2,15 @@ export type AffidavitStatus =
   | 'Pending Payment'
   | 'Awaiting Payment'
   | 'Awaiting Submission'
+  | 'Awaiting Processing'
   | 'Submitted'
   | 'Pending Review'
   | 'Under Review'
   | 'Processing'
+  | 'Ready for Approval'
   | 'Awaiting Additional Information'
   | 'Correction Required'
+  | 'Requires Correction'
   | 'Approved'
   | 'Ready for Collection'
   | 'Completed'
@@ -16,12 +19,15 @@ export type AffidavitStatus =
 export const AFFIDAVIT_STATUSES: AffidavitStatus[] = [
   'Pending Payment',
   'Awaiting Submission',
+  'Awaiting Processing',
   'Submitted',
   'Pending Review',
   'Under Review',
   'Processing',
+  'Ready for Approval',
   'Awaiting Additional Information',
   'Correction Required',
+  'Requires Correction',
   'Approved',
   'Ready for Collection',
   'Completed',
@@ -90,6 +96,7 @@ export interface FieldValidationRules {
 
 export type FulfilmentMethod =
   | 'automatic_pdf'
+  | 'manual_digital_delivery'
   | 'admin_processing'
   | 'digital_product'
   | 'external_service';
@@ -103,6 +110,11 @@ export const FULFILMENT_METHOD_OPTIONS: {
     value: 'automatic_pdf',
     label: 'Automatic PDF Generation from Document Template',
     shortDesc: 'Generate formatted A4 PDF from an assigned template populated with customer submission answers and date.'
+  },
+  {
+    value: 'manual_digital_delivery',
+    label: 'Manual Processing & Digital Delivery (Branded Card PDF + Email)',
+    shortDesc: 'Admin manually processes paid requests, enters configured delivery credentials (PIN/serial/exam info), previews & approves a horizontal MenMex PDF card, and sends it to the customer dashboard & email.'
   },
   {
     value: 'admin_processing',
@@ -120,6 +132,47 @@ export const FULFILMENT_METHOD_OPTIONS: {
     shortDesc: 'Provides assisted external portal/institutional processing instructions, links, and status updates.'
   }
 ];
+
+export type DeliveryFieldInputType = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'url';
+
+export interface DeliveryFieldConfig {
+  id: string;
+  fieldKey: string;
+  label: string;
+  fieldType: DeliveryFieldInputType;
+  placeholder?: string;
+  options?: string[];
+  isRequired: boolean;
+  isSensitive?: boolean;
+  placement?: 'left' | 'right' | 'footer';
+  sortOrder: number;
+}
+
+export interface ManualDeliveryRecord {
+  id: string;
+  applicationId: string;
+  serviceId: string;
+  userId: string;
+  version: number;
+  deliveryData: Record<string, string>;
+  deliveryFieldsSnapshot: DeliveryFieldConfig[];
+  instructions?: string;
+  adminNote: string;
+  isApproved: boolean;
+  approvedBy?: string | null;
+  approvedByName?: string | null;
+  approvedAt?: string | null;
+  pdfDocumentId?: string | null;
+  pdfDocument?: AffidavitDocumentRecord | null;
+  emailStatus: 'not_sent' | 'sent' | 'logged' | 'failed';
+  emailRecipient?: string | null;
+  emailSentAt?: string | null;
+  emailError?: string | null;
+  createdBy: string;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface CustomerAffidavitProfile {
   userId: string;
@@ -183,6 +236,7 @@ export interface AffidavitServiceRecord {
   externalInstructions?: string | null;
   requiredCustomerFields: CommonCustomerFieldKey[];
   requiredDocumentTypes: RequiredDocumentOption[];
+  deliveryFields?: DeliveryFieldConfig[];
   requiresPassportPhoto: boolean;
   requiresSignature: boolean;
   feeNgn: number;
@@ -248,6 +302,7 @@ export interface FulfilmentPayload {
   token?: string;
   accessLink?: string;
   instructions?: string;
+  deliveryValues?: Record<string, string>;
   externalReference?: string;
   deliveredAt?: string;
   deliveredByName?: string;
@@ -323,6 +378,7 @@ export interface AffidavitApplicationRecord {
   correctionNote?: string | null;
   rejectionReason?: string | null;
   finalDocumentId?: string | null;
+  activeManualDeliveryId?: string | null;
   fulfilmentPayload?: FulfilmentPayload | null;
   fulfilledAt?: string | null;
   fulfilledBy?: string | null;
@@ -333,6 +389,8 @@ export interface AffidavitApplicationRecord {
   documents?: AffidavitDocumentRecord[];
   statusHistory?: AffidavitStatusHistoryRecord[];
   finalDocument?: AffidavitDocumentRecord | null;
+  manualDelivery?: ManualDeliveryRecord | null;
+  manualDeliveries?: ManualDeliveryRecord[];
   userFullName?: string;
   userEmail?: string;
   userPhone?: string;
