@@ -349,6 +349,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setPendingPaymentRef(payRef);
       setActiveTab('student-portal');
       window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (params.get('view') === 'admin') {
+      setActiveTab('admin');
     }
 
     refreshData().then(() => {
@@ -796,27 +798,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem('menmex_db_cache', JSON.stringify(updatedDb));
 
     try {
-      await fetch('/api/settings/automation', {
+      const res = await authFetch('/api/settings/automation', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(automation)
-      });
+      }, 'admin');
+      if (!res.ok) {
+        return false;
+      }
       await refreshData();
       return true;
     } catch {
-      return true;
+      return false;
     }
   };
 
   // Test Notification Dispatch
   const testNotificationDispatch = async (testMessage?: string): Promise<{ success: boolean; message: string; log?: NotificationLogItem }> => {
     try {
-      const res = await fetch('/api/notifications/test', {
+      const res = await authFetch('/api/notifications/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ testMessage })
-      });
+      }, 'admin');
       const json = await res.json();
+      if (!res.ok || !json.success) {
+        return { success: false, message: json.message || 'Failed to dispatch test notification.' };
+      }
       await refreshData();
       return { success: true, message: json.message || 'Test alert dispatched.', log: json.log };
     } catch (e: any) {

@@ -39,7 +39,9 @@ export const initialData: AppDatabase = {
       enableWhatsAppAlerts: true,
       whatsAppGatewayProvider: "callmebot",
       whatsAppApiKey: "",
-      customWebhookUrl: ""
+      customWebhookUrl: "",
+      enablePushAlerts: true,
+      ntfyTopic: ""
     }
   },
   founder: {

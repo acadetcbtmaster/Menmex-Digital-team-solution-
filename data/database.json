@@ -386,6 +386,32 @@
   ],
   "enquiries": [
     {
+      "id": "enq-1797708096790",
+      "referenceNumber": "MNX-2026-1709",
+      "fullName": "E2E Test Applicant",
+      "whatsappNumber": "08012345678",
+      "email": "applicant@example.com",
+      "serviceCategory": "University Admissions",
+      "subject": "E2E Subject",
+      "description": "Testing instant notification dispatch.",
+      "status": "Reviewed",
+      "submittedAt": "2026-12-19 19:21:36",
+      "adminNotes": ""
+    },
+    {
+      "id": "enq-1797708083253",
+      "referenceNumber": "MNX-2026-2500",
+      "fullName": "E2E Test Applicant",
+      "whatsappNumber": "08012345678",
+      "email": "applicant@example.com",
+      "serviceCategory": "University Admissions",
+      "subject": "E2E Subject",
+      "description": "Testing instant notification dispatch.",
+      "status": "New",
+      "submittedAt": "2026-12-19 19:21:23",
+      "adminNotes": ""
+    },
+    {
       "id": "enq-1792502223907",
       "referenceNumber": "MNX-2026-2112",
       "fullName": "Babatunde Adeleke",
@@ -440,6 +466,16 @@
   ],
   "contacts": [
     {
+      "id": "cnt-1797708096799",
+      "name": "E2E Contact Sender",
+      "email": "contact@example.com",
+      "phone": "08098765432",
+      "subject": "Quick Test",
+      "message": "Hello E2E notification check.",
+      "createdAt": "2026-12-19 19:21:36",
+      "isRead": false
+    },
+    {
       "id": "cnt-1",
       "name": "Chukwuma Eze",
       "email": "chukwuma.eze@gmail.com",
@@ -451,6 +487,151 @@
     }
   ],
   "notificationLogs": [
+    {
+      "id": "notif-1797708096816-766",
+      "type": "test",
+      "referenceOrSubject": "MNX-TEST-6815",
+      "senderName": "System Automation Healthcheck",
+      "senderPhone": "07053157243",
+      "timestamp": "2026-12-19 19:21:36",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "logged",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Email logged only. Set RESEND_API_KEY or SMTP_HOST/SMTP_USER/SMTP_PASS on Render for live inbox delivery."
+        },
+        "phonePush": {
+          "status": "logged",
+          "deliveredCount": 0,
+          "message": "No Android push device subscribed yet (enable in Admin → Automation)"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
+      "id": "notif-1797708096810-112",
+      "type": "test",
+      "referenceOrSubject": "MNX-TEST-6809",
+      "senderName": "Admin Alert Verification",
+      "senderPhone": "07053157243",
+      "timestamp": "2026-12-19 19:21:36",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "logged",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Email logged only. Set RESEND_API_KEY or SMTP_HOST/SMTP_USER/SMTP_PASS on Render for live inbox delivery."
+        },
+        "phonePush": {
+          "status": "logged",
+          "deliveredCount": 0,
+          "message": "No Android push device subscribed yet (enable in Admin → Automation)"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
+      "id": "notif-1797708096800-401",
+      "type": "contact",
+      "referenceOrSubject": "cnt-1797708096799",
+      "senderName": "E2E Contact Sender",
+      "senderPhone": "08098765432",
+      "timestamp": "2026-12-19 19:21:36",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "logged",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Email logged only. Set RESEND_API_KEY or SMTP_HOST/SMTP_USER/SMTP_PASS on Render for live inbox delivery."
+        },
+        "phonePush": {
+          "status": "logged",
+          "deliveredCount": 0,
+          "message": "No Android push device subscribed yet (enable in Admin → Automation)"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
+      "id": "notif-1797708096791-36",
+      "type": "enquiry",
+      "referenceOrSubject": "MNX-2026-1709",
+      "senderName": "E2E Test Applicant",
+      "senderPhone": "08012345678",
+      "timestamp": "2026-12-19 19:21:36",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "logged",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Email logged only. Set RESEND_API_KEY or SMTP_HOST/SMTP_USER/SMTP_PASS on Render for live inbox delivery."
+        },
+        "phonePush": {
+          "status": "logged",
+          "deliveredCount": 0,
+          "message": "No Android push device subscribed yet (enable in Admin → Automation)"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
+      "id": "notif-1797708083379-82",
+      "type": "enquiry",
+      "referenceOrSubject": "MNX-2026-2500",
+      "senderName": "E2E Test Applicant",
+      "senderPhone": "08012345678",
+      "timestamp": "2026-12-19 19:21:23",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "logged",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Email logged only. Set RESEND_API_KEY or SMTP_HOST/SMTP_USER/SMTP_PASS on Render for live inbox delivery."
+        },
+        "phonePush": {
+          "status": "failed",
+          "deliveredCount": 0,
+          "message": "Push alert failed (auto-retry scheduled)"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
     {
       "id": "notif-1797677029499-843",
       "type": "enquiry",
@@ -880,7 +1061,9 @@
       "enableWhatsAppAlerts": true,
       "whatsAppGatewayProvider": "callmebot",
       "whatsAppApiKey": "",
-      "customWebhookUrl": ""
+      "customWebhookUrl": "",
+      "enablePushAlerts": true,
+      "ntfyTopic": "menmex-e2e-topic-test"
     }
   }
 }

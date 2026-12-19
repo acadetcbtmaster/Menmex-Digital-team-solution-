@@ -24,6 +24,10 @@ import {
 } from './server/attestationAuth.ts';
 import { registerAttestationRoutes } from './server/attestationRoutes.ts';
 import { registerAffidavitRoutes } from './server/affidavitRoutes.ts';
+import {
+  AdminNotificationService,
+  type AdminNotificationEventType
+} from './server/adminNotificationService.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -208,14 +212,16 @@ async function saveDatabase(data: AppDatabase): Promise<void> {
   }
 }
 
-// Initialize Attestation & Affidavit Relational Repositories (PostgreSQL + local JSON fallback)
+// Initialize Attestation, Affidavit & Instant Admin Notification Services (PostgreSQL + local JSON fallback)
 const attestationRepo = new AttestationRepository(pgPool);
 const affidavitRepo = new AffidavitRepository(pgPool);
+const adminNotificationService = new AdminNotificationService(pgPool);
 
 // Start async initialization once and share readiness promise with API requests
 const dbInitPromise = initDatabase()
   .then(() => attestationRepo.initialize())
   .then(() => affidavitRepo.initialize())
+  .then(() => adminNotificationService.initialize())
   .catch(err => console.warn('[DATABASE] Init fallback engaged:', err?.message || err));
 
 app.use(
@@ -279,14 +285,19 @@ app.get('/api/database/status', (_req, res) => {
 // Automated Notification Helper (WhatsApp Gateway + Email + Central Admin)
 async function dispatchAutomatedNotifications(
   payload: {
-    type: 'enquiry' | 'contact' | 'test';
+    type: 'enquiry' | 'contact' | 'test' | 'new_application' | 'status_update';
+    dedupeKey?: string;
     referenceNumber?: string;
     fullName: string;
     phone: string;
     email?: string;
     serviceCategory?: string;
+    serviceTitle?: string;
     subject?: string;
     message: string;
+    adminTab?: 'affidavits' | 'attestation' | 'enquiries' | 'contacts' | 'automation';
+    submittedAt?: string;
+    forceResend?: boolean;
   },
   db: AppDatabase
 ): Promise<NotificationLogItem> {
@@ -294,6 +305,8 @@ async function dispatchAutomatedNotifications(
     autoNotifyAdmin: true,
     notifyEmail: 'idrismohamed2521@gmail.com',
     enableEmailAlerts: true,
+    enablePushAlerts: true,
+    ntfyTopic: '',
     notifyWhatsAppNumber: '+234 812 345 6789',
     enableWhatsAppAlerts: true,
     whatsAppGatewayProvider: 'callmebot',
@@ -303,6 +316,10 @@ async function dispatchAutomatedNotifications(
 
   const timestamp = new Date().toISOString().replace('T', ' ').substring(0, 19);
   const refOrSub = payload.referenceNumber || payload.subject || 'Website Submission';
+  const adminEmail =
+    (automation.notifyEmail || '').trim() ||
+    process.env.ADMIN_NOTIFICATION_EMAIL?.trim() ||
+    'idrismohamed2521@gmail.com';
 
   // 1. WhatsApp Text Payload
   const waText = 
@@ -319,7 +336,10 @@ ${payload.message.substring(0, 250)}${payload.message.length > 250 ? '...' : ''}
   let waStatus: 'sent' | 'pending' | 'failed' = 'sent';
   let waResultMsg = `Direct Automated Dispatch to WhatsApp (${automation.notifyWhatsAppNumber})`;
 
-  if (automation.enableWhatsAppAlerts) {
+  if (payload.type === 'status_update') {
+    waStatus = 'pending';
+    waResultMsg = 'Customer status update logged (admin alarm skipped)';
+  } else if (automation.enableWhatsAppAlerts) {
     const cleanPhone = automation.notifyWhatsAppNumber.replace(/[^0-9]/g, '');
     if (automation.whatsAppApiKey && cleanPhone) {
       try {
@@ -357,29 +377,93 @@ ${payload.message.substring(0, 250)}${payload.message.length > 250 ? '...' : ''}
     waResultMsg = 'WhatsApp alert disabled in Admin Settings';
   }
 
-  // 3. Automated Email Dispatch to idrismohamed2521@gmail.com
-  let emailStatus: 'sent' | 'pending' | 'failed' = 'sent';
-  let emailResultMsg = `Delivered to ${automation.notifyEmail}`;
+  // 3. REAL Email + High-Priority Android Phone Alarm Dispatch (Deduplicated + Retried)
+  let emailStatus: 'sent' | 'logged' | 'pending' | 'failed' = 'pending';
+  let emailResultMsg = 'Email alert skipped';
+  let pushStatus: 'sent' | 'logged' | 'pending' | 'failed' = 'pending';
+  let pushDeliveredCount = 0;
+  let pushResultMsg = 'Phone alert skipped';
 
-  if (automation.enableEmailAlerts) {
-    console.log(`[AUTOMATED EMAIL NOTIFICATION] To: ${automation.notifyEmail} | Subject: [MNX NEW REQUEST] ${refOrSub} from ${payload.fullName}`);
-    emailResultMsg = `Automated notification sent to ${automation.notifyEmail}`;
+  if (payload.type !== 'status_update') {
+    const eventType: AdminNotificationEventType =
+      payload.type === 'new_application'
+        ? 'new_application'
+        : payload.type === 'enquiry'
+        ? 'enquiry'
+        : payload.type === 'contact'
+        ? 'contact'
+        : 'test';
+
+    const dedupeKey =
+      payload.dedupeKey ||
+      `${eventType}:${payload.referenceNumber || `${payload.fullName}:${payload.phone}:${Date.now()}`}`;
+
+    const shouldEnableEmail = Boolean(automation.enableEmailAlerts);
+    const shouldEnablePush = automation.enablePushAlerts !== false;
+
+    const { record } = await adminNotificationService.dispatchAdminAlert({
+      dedupeKey,
+      eventType,
+      referenceNumber: refOrSub,
+      serviceTitle: payload.serviceTitle || payload.subject || payload.serviceCategory || 'Website Submission',
+      categoryName: payload.serviceCategory,
+      applicantName: payload.fullName,
+      applicantPhone: payload.phone,
+      applicantEmail: payload.email,
+      summaryMessage: payload.message,
+      adminTab: payload.adminTab,
+      submittedAt: payload.submittedAt,
+      recipientEmailOverride: adminEmail,
+      enableEmail: shouldEnableEmail,
+      ntfyTopicOverride: shouldEnablePush ? automation.ntfyTopic : '',
+      forceResend: payload.forceResend
+    });
+
+    if (record.emailStatus === 'sent') {
+      emailStatus = 'sent';
+      emailResultMsg = `Sent via ${record.emailProvider || 'email'} to ${record.emailRecipient}`;
+    } else if (record.emailStatus === 'logged') {
+      emailStatus = 'logged';
+      emailResultMsg = record.emailError || `Logged for ${record.emailRecipient} (configure RESEND_API_KEY or SMTP)`;
+    } else if (record.emailStatus === 'failed') {
+      emailStatus = 'failed';
+      emailResultMsg = record.emailError || 'Email delivery failed (auto-retry scheduled)';
+    } else {
+      emailStatus = 'pending';
+      emailResultMsg = 'Email alert disabled in Admin Settings';
+    }
+
+    pushDeliveredCount = record.pushDeliveredCount;
+    if (record.pushStatus === 'sent') {
+      pushStatus = 'sent';
+      pushResultMsg = `Alert sent to ${record.pushDeliveredCount} device(s)`;
+    } else if (record.pushStatus === 'failed') {
+      pushStatus = 'failed';
+      pushResultMsg = record.pushError || 'Push alert failed (auto-retry scheduled)';
+    } else if (record.pushStatus === 'logged') {
+      pushStatus = 'logged';
+      pushResultMsg = 'No Android push device subscribed yet (enable in Admin → Automation)';
+    } else {
+      pushStatus = 'pending';
+      pushResultMsg = 'Phone alert disabled';
+    }
   } else {
-    emailStatus = 'pending';
-    emailResultMsg = 'Email alert disabled in Admin Settings';
+    emailResultMsg = 'Status update (no admin alarm email)';
+    pushResultMsg = 'Status update (no admin alarm push)';
   }
 
   // 4. Record in Notification Logs
   const logItem: NotificationLogItem = {
     id: `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    type: payload.type,
+    type: payload.type === 'status_update' ? 'enquiry' : payload.type,
     referenceOrSubject: refOrSub,
     senderName: payload.fullName,
     senderPhone: payload.phone,
     timestamp,
     channels: {
       adminPanel: { status: 'delivered', message: 'Logged in Central Admin Gateway' },
-      email: { status: emailStatus, recipient: automation.notifyEmail, message: emailResultMsg },
+      email: { status: emailStatus, recipient: adminEmail, message: emailResultMsg },
+      phonePush: { status: pushStatus, deliveredCount: pushDeliveredCount, message: pushResultMsg },
       whatsApp: { status: waStatus, recipient: automation.notifyWhatsAppNumber, message: waResultMsg }
     }
   };
@@ -510,13 +594,16 @@ app.post('/api/enquiries', async (req, res) => {
   const dispatchLog = await dispatchAutomatedNotifications(
     {
       type: 'enquiry',
+      dedupeKey: `enquiry:${newEnquiry.id}`,
       referenceNumber,
       fullName: newEnquiry.fullName,
       phone: newEnquiry.whatsappNumber,
       email: newEnquiry.email,
       serviceCategory: newEnquiry.serviceCategory,
+      serviceTitle: newEnquiry.subject,
       subject: newEnquiry.subject,
-      message: newEnquiry.description
+      message: newEnquiry.description,
+      adminTab: 'enquiries'
     },
     db
   );
@@ -597,11 +684,16 @@ app.post('/api/contacts', async (req, res) => {
   const dispatchLog = await dispatchAutomatedNotifications(
     {
       type: 'contact',
+      dedupeKey: `contact:${newContact.id}`,
+      referenceNumber: newContact.id,
       fullName: newContact.name,
       phone: newContact.phone,
       email: newContact.email,
+      serviceCategory: 'Contact Form',
+      serviceTitle: newContact.subject,
       subject: newContact.subject,
-      message: newContact.message
+      message: newContact.message,
+      adminTab: 'contacts'
     },
     db
   );
@@ -617,9 +709,9 @@ app.post('/api/contacts', async (req, res) => {
 });
 
 // Test Notification Dispatch
-app.post('/api/notifications/test', async (req, res) => {
+app.post('/api/notifications/test', requireAdmin, async (req, res) => {
   const db = readDatabase();
-  const { testMessage } = req.body;
+  const { testMessage } = req.body || {};
 
   const log = await dispatchAutomatedNotifications(
     {
@@ -645,13 +737,132 @@ app.get('/api/notifications/logs', (_req, res) => {
   res.json({ success: true, logs: db.notificationLogs || [] });
 });
 
+// Protected Admin Notification System Endpoints (NO secrets exposed)
+app.get('/api/admin/notifications/status', requireAdmin, async (_req, res) => {
+  try {
+    const db = readDatabase();
+    const automation = db.settings?.automation;
+    const status = await adminNotificationService.getStatus(automation?.notifyEmail, automation?.ntfyTopic);
+    res.json({ success: true, ...status });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Failed to read notification status.' });
+  }
+});
+
+app.get('/api/admin/notifications/dispatches', requireAdmin, async (req, res) => {
+  try {
+    const limit = Number(req.query.limit || 30);
+    const dispatches = await adminNotificationService.listRecentDispatches(limit);
+    res.json({ success: true, dispatches });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Failed to load dispatch history.' });
+  }
+});
+
+app.get('/api/admin/notifications/poll', requireAdmin, async (req, res) => {
+  try {
+    const since = typeof req.query.since === 'string' ? req.query.since : undefined;
+    const alerts = await adminNotificationService.getNewAlertsSince(since);
+    res.json({ success: true, serverTime: new Date().toISOString(), alerts });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Failed to poll new alerts.' });
+  }
+});
+
+app.post('/api/admin/notifications/push-subscribe', requireAdmin, async (req, res) => {
+  try {
+    const sub = req.body?.subscription || req.body;
+    const endpoint = String(sub?.endpoint || '').trim();
+    const p256dh = String(sub?.keys?.p256dh || '').trim();
+    const auth = String(sub?.keys?.auth || '').trim();
+    if (!endpoint || !/^https?:\/\//i.test(endpoint) || !p256dh || !auth) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid Web Push subscription payload.'
+      });
+    }
+    const saved = await adminNotificationService.upsertWebPushSubscription({
+      endpoint,
+      p256dh,
+      auth,
+      deviceLabel: String(req.body?.deviceLabel || 'Admin Phone / Browser'),
+      userAgent: String(req.headers['user-agent'] || '')
+    });
+    res.status(201).json({ success: true, subscription: saved, message: 'Phone/browser push alerts enabled!' });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Failed to register push subscription.' });
+  }
+});
+
+app.post('/api/admin/notifications/register-fcm', requireAdmin, async (req, res) => {
+  try {
+    const token = String(req.body?.token || '').trim();
+    if (!token || token.length < 20) {
+      return res.status(400).json({ success: false, message: 'Valid FCM device token is required.' });
+    }
+    const saved = await adminNotificationService.upsertFcmToken({
+      token,
+      deviceLabel: String(req.body?.deviceLabel || 'Android Phone (FCM)'),
+      userAgent: String(req.headers['user-agent'] || '')
+    });
+    res.status(201).json({ success: true, subscription: saved, message: 'Android FCM device registered.' });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Failed to register FCM token.' });
+  }
+});
+
+app.delete('/api/admin/notifications/subscriptions/:id', requireAdmin, async (req, res) => {
+  try {
+    const removed = await adminNotificationService.removeSubscription(req.params.id);
+    if (!removed) {
+      return res.status(404).json({ success: false, message: 'Device subscription not found.' });
+    }
+    res.json({ success: true, message: 'Device removed from alarm notifications.' });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Failed to remove device.' });
+  }
+});
+
+app.post('/api/admin/notifications/test', requireAdmin, async (req, res) => {
+  try {
+    const db = readDatabase();
+    const log = await dispatchAutomatedNotifications(
+      {
+        type: 'test',
+        dedupeKey: `admin-test:${Date.now()}`,
+        referenceNumber: `MNX-TEST-${Date.now().toString().slice(-4)}`,
+        fullName: 'Admin Alert Verification',
+        phone: db.settings?.automation?.notifyWhatsAppNumber || '',
+        email: db.settings?.automation?.notifyEmail || 'idrismohamed2521@gmail.com',
+        serviceCategory: 'Instant Alarm Verification',
+        serviceTitle: 'Email & Android Phone Alarm Test',
+        subject: 'Automated Email & Phone Alarm Test',
+        message: String(req.body?.message || 'Testing real-time admin email delivery and high-priority Android phone alarm notification.'),
+        adminTab: 'automation',
+        forceResend: true
+      },
+      db
+    );
+    await saveDatabase(db);
+    res.json({ success: true, message: 'Test email and phone alarm dispatched.', log });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Failed to dispatch test alert.' });
+  }
+});
+
 // Update Automation Settings
-app.put('/api/settings/automation', async (req, res) => {
+app.put('/api/settings/automation', requireAdmin, async (req, res) => {
   const db = readDatabase();
   const incoming = req.body || {};
   db.settings.automation = {
     ...(db.settings.automation || initialData.settings.automation!),
-    ...incoming
+    ...incoming,
+    ...(incoming.ntfyTopic !== undefined
+      ? { ntfyTopic: String(incoming.ntfyTopic || '').trim() }
+      : {}),
+    ...(incoming.notifyEmail !== undefined
+      ? { notifyEmail: String(incoming.notifyEmail || '').trim() }
+      : {})
   };
   await saveDatabase(db);
   res.json({ success: true, automation: db.settings.automation });
@@ -846,18 +1057,22 @@ app.post('/api/reset-data', async (_req, res) => {
 registerAttestationRoutes(
   app,
   attestationRepo,
-  async (subject, fullName, phone, email, message) => {
+  async (subject, fullName, phone, email, message, meta) => {
     const db = readDatabase();
     await dispatchAutomatedNotifications(
       {
-        type: 'enquiry',
-        referenceNumber: subject,
+        type: 'new_application',
+        dedupeKey: meta?.dedupeKey || `attestation:${subject}`,
+        referenceNumber: meta?.referenceNumber || subject,
         fullName,
         phone,
         email,
-        serviceCategory: 'Parent/Guardian Attestation',
+        serviceCategory: meta?.categoryName || 'Affidavits & Attestations',
+        serviceTitle: meta?.serviceTitle || 'Parent/Guardian Attestation Letter',
         subject,
-        message
+        message,
+        adminTab: 'attestation',
+        submittedAt: meta?.submittedAt
       },
       db
     );
@@ -872,18 +1087,23 @@ registerAttestationRoutes(
 );
 
 // Mount Affidavit Services Module Routes
-registerAffidavitRoutes(app, affidavitRepo, attestationRepo, async (subject, fullName, phone, email, message) => {
+registerAffidavitRoutes(app, affidavitRepo, attestationRepo, async (subject, fullName, phone, email, message, meta) => {
   const db = readDatabase();
+  const isNewApp = meta?.eventType !== 'status_update';
   await dispatchAutomatedNotifications(
     {
-      type: 'enquiry',
-      referenceNumber: subject,
+      type: isNewApp ? 'new_application' : 'status_update',
+      dedupeKey: meta?.dedupeKey,
+      referenceNumber: meta?.referenceNumber || subject,
       fullName,
       phone,
       email,
-      serviceCategory: 'Affidavit Services',
+      serviceCategory: meta?.categoryName || 'Document & Affidavit Services',
+      serviceTitle: meta?.serviceTitle || 'Universal Document Service',
       subject,
-      message
+      message,
+      adminTab: 'affidavits',
+      submittedAt: meta?.submittedAt
     },
     db
   );

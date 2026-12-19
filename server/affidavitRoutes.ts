@@ -349,7 +349,15 @@ export function registerAffidavitRoutes(
     fullName: string,
     phone: string,
     email: string,
-    message: string
+    message: string,
+    meta?: {
+      eventType?: 'new_application' | 'status_update';
+      dedupeKey?: string;
+      referenceNumber?: string;
+      serviceTitle?: string;
+      categoryName?: string;
+      submittedAt?: string;
+    }
   ) => Promise<void>
 ): void {
   // 1. Public & Customer Catalog (Universal Configurable Services + Search + Category Filter)
@@ -1043,7 +1051,15 @@ export function registerAffidavitRoutes(
           applicantFullName,
           String(customerSnapshot.phoneNumber || user?.phoneNumber || ''),
           String(customerSnapshot.email || user?.email || ''),
-          `New application submitted for ${service.title} (${created.referenceNumber})`
+          `New application submitted for ${service.title} (${created.referenceNumber})`,
+          {
+            eventType: 'new_application',
+            dedupeKey: `service_app:${created.id}`,
+            referenceNumber: created.referenceNumber,
+            serviceTitle: service.title,
+            categoryName: catRecord?.title || service.categoryGroup,
+            submittedAt: created.createdAt
+          }
         ).catch(() => {});
       }
 
@@ -1675,7 +1691,8 @@ export function registerAffidavitRoutes(
           name,
           String(snap.phoneNumber || updated.userPhone || ''),
           String(snap.email || updated.userEmail || ''),
-          `Update on ${updated.affidavitTitleSnapshot} (${updated.referenceNumber}): Status is now "${updated.status}".${noteSuffix}`
+          `Update on ${updated.affidavitTitleSnapshot} (${updated.referenceNumber}): Status is now "${updated.status}".${noteSuffix}`,
+          { eventType: 'status_update', referenceNumber: updated.referenceNumber, serviceTitle: updated.affidavitTitleSnapshot }
         ).catch(() => {});
       }
 
@@ -1818,7 +1835,8 @@ export function registerAffidavitRoutes(
           name,
           String(snap.phoneNumber || appRecord.userPhone || ''),
           String(snap.email || appRecord.userEmail || ''),
-          `Your ${appRecord.affidavitTitleSnapshot} (${appRecord.referenceNumber}) PDF is ready for download in your dashboard.`
+          `Your ${appRecord.affidavitTitleSnapshot} (${appRecord.referenceNumber}) PDF is ready for download in your dashboard.`,
+          { eventType: 'status_update', referenceNumber: appRecord.referenceNumber, serviceTitle: appRecord.affidavitTitleSnapshot }
         ).catch(() => {});
       }
 
@@ -1911,7 +1929,8 @@ export function registerAffidavitRoutes(
           name,
           String(snap.phoneNumber || appRecord.userPhone || ''),
           String(snap.email || appRecord.userEmail || ''),
-          `Your ${appRecord.affidavitTitleSnapshot} (${appRecord.referenceNumber}) credentials/details have been delivered to your MenMex dashboard.`
+          `Your ${appRecord.affidavitTitleSnapshot} (${appRecord.referenceNumber}) credentials/details have been delivered to your MenMex dashboard.`,
+          { eventType: 'status_update', referenceNumber: appRecord.referenceNumber, serviceTitle: appRecord.affidavitTitleSnapshot }
         ).catch(() => {});
       }
 
@@ -2095,7 +2114,8 @@ export function registerAffidavitRoutes(
           name,
           String(snap.phoneNumber || appRecord.userPhone || ''),
           String(snap.email || appRecord.userEmail || ''),
-          `Update on ${appRecord.affidavitTitleSnapshot} (${appRecord.referenceNumber}): Status is now "${nextStatus}". ${correctionNote || rejectionReason || ''}`
+          `Update on ${appRecord.affidavitTitleSnapshot} (${appRecord.referenceNumber}): Status is now "${nextStatus}". ${correctionNote || rejectionReason || ''}`,
+          { eventType: 'status_update', referenceNumber: appRecord.referenceNumber, serviceTitle: appRecord.affidavitTitleSnapshot }
         ).catch(() => {});
       }
 
@@ -2311,7 +2331,8 @@ export function registerAffidavitRoutes(
           customerName,
           String(snap.phoneNumber || appRecord.userPhone || ''),
           customerEmail,
-          `Your ${service.title} (${appRecord.referenceNumber}) has been completed. Your official MenMex Card PDF is available in your portal and emailed.`
+          `Your ${service.title} (${appRecord.referenceNumber}) has been completed. Your official MenMex Card PDF is available in your portal and emailed.`,
+          { eventType: 'status_update', referenceNumber: appRecord.referenceNumber, serviceTitle: service.title }
         ).catch(() => {});
       }
 

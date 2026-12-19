@@ -114,6 +114,8 @@ export interface AutomationSettings {
   autoNotifyAdmin: boolean;
   notifyEmail: string;
   enableEmailAlerts: boolean;
+  enablePushAlerts?: boolean;
+  ntfyTopic?: string;
   notifyWhatsAppNumber: string;
   enableWhatsAppAlerts: boolean;
   whatsAppGatewayProvider: 'callmebot' | 'webhook' | 'direct';
@@ -123,14 +125,15 @@ export interface AutomationSettings {
 
 export interface NotificationLogItem {
   id: string;
-  type: 'enquiry' | 'contact' | 'test';
+  type: 'enquiry' | 'contact' | 'test' | 'new_application';
   referenceOrSubject: string;
   senderName: string;
   senderPhone: string;
   timestamp: string;
   channels: {
     adminPanel: { status: 'delivered'; message: string };
-    email: { status: 'sent' | 'pending' | 'failed'; recipient: string; message: string };
+    email: { status: 'sent' | 'logged' | 'pending' | 'failed'; recipient: string; message: string };
+    phonePush?: { status: 'sent' | 'logged' | 'pending' | 'failed'; deliveredCount?: number; message: string };
     whatsApp: { status: 'sent' | 'pending' | 'failed'; recipient: string; message: string };
   };
 }

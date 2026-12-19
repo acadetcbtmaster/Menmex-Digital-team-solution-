@@ -7,6 +7,8 @@ import { AdminAttestationPanel } from '../components/AdminAttestationPanel.tsx';
 import { AdminAffidavitPanel } from '../components/AdminAffidavitPanel.tsx';
 import { AdminDocumentCatalogManager } from '../components/AdminDocumentCatalogManager.tsx';
 import { AdminDocumentTemplatesPanel } from '../components/AdminDocumentTemplatesPanel.tsx';
+import { AdminAlarmPanel } from '../components/AdminAlarmPanel.tsx';
+import { AdminLiveAlarmWatcher } from '../components/AdminLiveAlarmWatcher.tsx';
 import { 
   ShieldCheck, 
   Lock, 
@@ -204,6 +206,30 @@ export const AdminDashboardView: React.FC = () => {
       setAutomationForm(data.settings.automation);
     }
   }, [data.settings?.automation]);
+
+  // Honor deep-link query params (?view=admin&tab=...) from email / push notifications
+  React.useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const targetTab = params.get('tab');
+    if (!targetTab) return;
+    const allowed: Record<string, { section: AdminSection; tab: typeof activeAdminTab }> = {
+      overview: { section: 'overview', tab: 'overview' },
+      affidavits: { section: 'applications', tab: 'affidavits' },
+      attestation: { section: 'applications', tab: 'attestation' },
+      enquiries: { section: 'applications', tab: 'enquiries' },
+      contacts: { section: 'applications', tab: 'contacts' },
+      automation: { section: 'settings', tab: 'automation' },
+      settings: { section: 'settings', tab: 'settings' }
+    };
+    const match = allowed[targetTab];
+    if (match) {
+      setAdminSection(match.section);
+      setActiveAdminTab(match.tab);
+      if (adminUser) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    }
+  }, [adminUser]);
 
   // Handle Login (Password Only)
   const handleLogin = async (e: React.FormEvent) => {
@@ -464,9 +490,13 @@ export const AdminDashboardView: React.FC = () => {
     e.preventDefault();
     setIsSaving(true);
     try {
-      await updateAutomationSettings(automationForm);
+      const ok = await updateAutomationSettings(automationForm);
+      if (!ok) {
+        setTestResult({ success: false, message: 'Failed to save automation settings. Please sign in again and retry.' });
+        return;
+      }
       setAutomationSaved(true);
-      setGlobalSuccessMessage('Successfully saved! Automated email & WhatsApp dispatch preferences are live.');
+      setGlobalSuccessMessage('Successfully saved! Automated email, phone alarm & WhatsApp dispatch preferences are live.');
       setTimeout(() => setAutomationSaved(false), 4000);
       setTimeout(() => setGlobalSuccessMessage(''), 4000);
     } finally {
@@ -484,8 +514,10 @@ export const AdminDashboardView: React.FC = () => {
         success: res.success,
         message: res.message || 'Automated multi-channel test alert dispatched successfully.'
       });
-      setGlobalSuccessMessage('Test notification dispatched! Check your email inbox, WhatsApp, and the live dispatch log table.');
-      setTimeout(() => setGlobalSuccessMessage(''), 5000);
+      if (res.success) {
+        setGlobalSuccessMessage('Test notification dispatched! Check your email inbox, phone alarm status, and live dispatch log table.');
+        setTimeout(() => setGlobalSuccessMessage(''), 5000);
+      }
     } catch (err: any) {
       setTestResult({
         success: false,
@@ -508,6 +540,19 @@ export const AdminDashboardView: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#111827] flex flex-col">
+      {/* Live In-App Siren & Banner Watcher for New Applications */}
+      <AdminLiveAlarmWatcher
+        onOpenTab={(tab) => {
+          if (tab === 'automation') {
+            setAdminSection('settings');
+          } else {
+            setAdminSection('applications');
+          }
+          setActiveAdminTab(tab);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+
       {/* Global Success Notification Toast */}
       {globalSuccessMessage && (
         <div
@@ -2629,6 +2674,7 @@ export const AdminDashboardView: React.FC = () => {
         {/* ================= SECTION 9: AUTOMATED ALERTS (EMAIL & WHATSAPP) ================= */}
         {activeAdminTab === 'automation' && (
           <div className="space-y-8 max-w-4xl">
+            <AdminAlarmPanel />
             
             {/* Header & Concept Explainer Card */}
             <div className="bg-[#EFF6FF] text-[#111827] rounded-3xl p-6 sm:p-8 border border-sky-200/80 space-y-4">
@@ -2783,6 +2829,50 @@ export const AdminDashboardView: React.FC = () => {
                     />
                     <p className="text-[11px] text-slate-500 mt-1">
                       Every enquiry and contact submission sends an executive alert to this email address.
+                    </p>
+                  </div>
+                </div>
+
+                {/* 1b. Android Phone Alarm & Push Alerts Card */}
+                <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Bell className="w-4 h-4 text-rose-600" />
+                      <span className="font-bold text-slate-900 text-sm">Instant Android Phone Alarm &amp; Push Alerts</span>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={automationForm.enablePushAlerts !== false}
+                        onChange={(e) => setAutomationForm({
+                          ...automationForm,
+                          enablePushAlerts: e.target.checked
+                        })}
+                        className="sr-only peer"
+                      />
+                      <div className="w-10 h-5 bg-slate-300 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-rose-600"></div>
+                      <span className="ml-2 text-xs font-medium text-slate-700">
+                        {automationForm.enablePushAlerts !== false ? 'Active' : 'Disabled'}
+                      </span>
+                    </label>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+                      Optional ntfy Urgent Alarm Topic (for Locked-Screen Siren on Android)
+                    </label>
+                    <input
+                      type="text"
+                      value={automationForm.ntfyTopic || ''}
+                      onChange={(e) => setAutomationForm({
+                        ...automationForm,
+                        ntfyTopic: e.target.value
+                      })}
+                      placeholder="e.g. menmex-alerts-private-9x7k"
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono focus:border-sky-500 focus:outline-hidden"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Use a hard-to-guess private topic name and subscribe to it in the free Android <strong>ntfy</strong> app with urgent priority sound enabled. Can also be set via Render env var <code>NTFY_TOPIC</code>.
                     </p>
                   </div>
                 </div>
@@ -2998,6 +3088,7 @@ export const AdminDashboardView: React.FC = () => {
                         <th className="py-2.5 px-3">Sender</th>
                         <th className="py-2.5 px-3">Admin Panel</th>
                         <th className="py-2.5 px-3">Email Inbox</th>
+                        <th className="py-2.5 px-3">Phone Alarm</th>
                         <th className="py-2.5 px-3">WhatsApp</th>
                       </tr>
                     </thead>
@@ -3030,13 +3121,53 @@ export const AdminDashboardView: React.FC = () => {
                             </span>
                           </td>
                           <td className="py-2.5 px-3 whitespace-nowrap">
-                            <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded border ${
-                              log.channels.email.status === 'sent'
-                                ? 'text-sky-700 bg-sky-50 border-sky-200'
-                                : 'text-slate-600 bg-slate-100 border-slate-200'
-                            }`}>
-                              <Mail className="w-3 h-3 text-sky-600" />
-                              <span className="truncate max-w-[120px]">{log.channels.email.recipient}</span>
+                            <span
+                              title={log.channels.email.message}
+                              className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded border ${
+                                log.channels.email.status === 'sent'
+                                  ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
+                                  : log.channels.email.status === 'failed'
+                                  ? 'text-rose-800 bg-rose-50 border-rose-200'
+                                  : log.channels.email.status === 'logged'
+                                  ? 'text-amber-800 bg-amber-50 border-amber-200'
+                                  : 'text-slate-600 bg-slate-100 border-slate-200'
+                              }`}
+                            >
+                              <Mail className="w-3 h-3" />
+                              <span>
+                                {log.channels.email.status === 'sent'
+                                  ? 'Sent'
+                                  : log.channels.email.status === 'failed'
+                                  ? 'Failed'
+                                  : log.channels.email.status === 'logged'
+                                  ? 'Logged (needs key)'
+                                  : 'Skipped'}
+                              </span>
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <span
+                              title={log.channels.phonePush?.message || 'Not sent'}
+                              className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded border ${
+                                log.channels.phonePush?.status === 'sent'
+                                  ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
+                                  : log.channels.phonePush?.status === 'failed'
+                                  ? 'text-rose-800 bg-rose-50 border-rose-200'
+                                  : log.channels.phonePush?.status === 'logged'
+                                  ? 'text-amber-800 bg-amber-50 border-amber-200'
+                                  : 'text-slate-600 bg-slate-100 border-slate-200'
+                              }`}
+                            >
+                              <Bell className="w-3 h-3" />
+                              <span>
+                                {log.channels.phonePush?.status === 'sent'
+                                  ? `Sent (${log.channels.phonePush.deliveredCount || 1})`
+                                  : log.channels.phonePush?.status === 'failed'
+                                  ? 'Failed'
+                                  : log.channels.phonePush?.status === 'logged'
+                                  ? 'No device yet'
+                                  : 'Skipped'}
+                              </span>
                             </span>
                           </td>
                           <td className="py-2.5 px-3 whitespace-nowrap">
@@ -3046,7 +3177,7 @@ export const AdminDashboardView: React.FC = () => {
                                 : 'text-sky-800 bg-sky-50 border-sky-200'
                             }`}>
                               <Smartphone className="w-3 h-3 text-emerald-600" />
-                              <span>Auto-Dispatched</span>
+                              <span>{log.channels.whatsApp.status === 'sent' ? 'Sent' : log.channels.whatsApp.status === 'failed' ? 'Failed' : 'Pending'}</span>
                             </span>
                           </td>
                         </tr>

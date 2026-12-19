@@ -169,7 +169,20 @@ function getBaseUrl(req: Request): string {
 export function registerAttestationRoutes(
   app: Express,
   repo: AttestationRepository,
-  notifyAdminHook?: (subject: string, fullName: string, phone: string, email: string, message: string) => Promise<void>,
+  notifyAdminHook?: (
+    subject: string,
+    fullName: string,
+    phone: string,
+    email: string,
+    message: string,
+    meta?: {
+      dedupeKey?: string;
+      referenceNumber?: string;
+      serviceTitle?: string;
+      categoryName?: string;
+      submittedAt?: string;
+    }
+  ) => Promise<void>,
   onExtraPaystackSuccess?: (reference: string, eventData: any) => Promise<void>
 ) {
   // ==================== PUBLIC SERVICE CONFIG ====================
@@ -836,7 +849,14 @@ export function registerAttestationRoutes(
           updatedFields.studentFullName,
           updatedFields.parentPhone,
           existing.studentEmail || '',
-          `Parent/Guardian Attestation for ${updatedFields.studentFullName} (${updatedFields.institutionName}) passed automatic validation and is awaiting Administrator Approval.`
+          `Parent/Guardian Attestation for ${updatedFields.studentFullName} (${updatedFields.institutionName}) passed automatic validation and is awaiting Administrator Approval.`,
+          {
+            dedupeKey: `attestation:${existing.id}`,
+            referenceNumber: existing.referenceNumber,
+            serviceTitle: 'Parent/Guardian Attestation Letter',
+            categoryName: 'Affidavits & Attestations',
+            submittedAt: finalSubmitted?.submittedAt || existing.submittedAt || now
+          }
         ).catch(err => console.error('[ATTESTATION NOTIFY]', err));
       }
 
