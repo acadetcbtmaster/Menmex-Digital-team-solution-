@@ -85,6 +85,177 @@ function formatAnswerDisplayValue(val: string): string {
   return trimmed;
 }
 
+function getLgaReferenceSamples(): Record<string, string> {
+  return {
+    full_name: 'UGWU NDIDIAMAKA LOVETH',
+    fullName: 'UGWU NDIDIAMAKA LOVETH',
+    residential_address: '66/5 Mbanafor Street, Trans-Ekulu, Enugu',
+    residentialAddress: '66/5 Mbanafor Street, Trans-Ekulu, Enugu',
+    community_of_origin: 'Ukehe Community',
+    communityOfOrigin: 'Ukehe Community',
+    town_of_origin: 'Ukehe Community',
+    townOfOrigin: 'Ukehe Community',
+    lga: 'Igbo Etiti Local Government Area',
+    lga_name: 'Igbo Etiti Local Government Area',
+    lgaName: 'Igbo Etiti Local Government Area',
+    state_of_origin: 'Enugu State',
+    state_name: 'Enugu State',
+    stateName: 'Enugu State',
+    issue_date: '14th December, 2026',
+    issueDate: '14th December, 2026',
+    authorised_officer_name: 'UGWU OLIVER',
+    authorisedOfficerName: 'UGWU OLIVER',
+    authorized_officer_name: 'UGWU OLIVER'
+  };
+}
+
+function formatLgaDisplayName(raw?: string | null): string {
+  const cleaned = sanitizePdfText(raw || '', false).trim();
+  if (!cleaned) return 'Igbo Etiti Local Government Area';
+  if (/local\s+government(\s+area)?$/i.test(cleaned)) {
+    return cleaned.replace(/local\s+government$/i, 'Local Government Area');
+  }
+  if (/\bl\.?g\.?a\.?$/i.test(cleaned)) {
+    return cleaned.replace(/\bl\.?g\.?a\.?$/i, 'Local Government Area').replace(/\s+/g, ' ').trim();
+  }
+  return `${cleaned} Local Government Area`;
+}
+
+function formatStateDisplayName(raw?: string | null): string {
+  const cleaned = sanitizePdfText(raw || '', false).trim();
+  if (!cleaned) return 'Enugu State';
+  if (/\bstate$/i.test(cleaned)) return cleaned;
+  return `${cleaned} State`;
+}
+
+function formatCommunityDisplayName(raw?: string | null): string {
+  const cleaned = sanitizePdfText(raw || '', false).trim().replace(/[,.;]+$/, '');
+  if (!cleaned) return 'Ukehe Community';
+  if (/\bcommunity$/i.test(cleaned)) return cleaned;
+  return `${cleaned} Community`;
+}
+
+export function formatInlineOrdinalDate(rawDate?: string | null): string {
+  const months = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December'
+  ];
+  const raw = sanitizePdfText(rawDate || '', false).trim();
+  if (raw && /^\d{1,2}(st|nd|rd|th)\s+[A-Za-z]+,?\s+\d{4}$/i.test(raw)) {
+    return raw;
+  }
+  // Support pure YYYY-MM-DD cleanly without timezone shift
+  if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const [yStr, mStr, dStr] = raw.split('-');
+    const year = Number(yStr);
+    const monthIdx = Number(mStr) - 1;
+    const day = Number(dStr);
+    if (monthIdx >= 0 && monthIdx < 12 && day >= 1 && day <= 31) {
+      return `${day}${getOrdinalSuffix(day)} ${months[monthIdx]}, ${year}`;
+    }
+  }
+  const parsed = raw ? new Date(raw) : new Date();
+  const safe = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const day = safe.getUTCDate();
+  const monthIdx = safe.getUTCMonth();
+  const year = safe.getUTCFullYear();
+  return `${day}${getOrdinalSuffix(day)} ${months[monthIdx]}, ${year}`;
+}
+
+export function isLgaIdentificationExactTemplate(template: DocumentTemplateRecord): boolean {
+  return (
+    template.id === 'tpl-lga-letter-of-identification' ||
+    template.fieldMappings?.__layout_preset === 'lga_identification_exact'
+  );
+}
+
+interface TextRun {
+  text: string;
+  bold?: boolean;
+}
+
+function drawWrappedTextRuns(
+  doc: PDFKit.PDFDocument,
+  runs: TextRun[],
+  x: number,
+  startY: number,
+  maxWidth: number,
+  fontSize: number,
+  lineHeight: number,
+  regularFont = 'Times-Roman',
+  boldFont = 'Times-Bold',
+  color = '#000000'
+): number {
+  interface WordPiece {
+    text: string;
+    bold: boolean;
+    width: number;
+  }
+  const words: WordPiece[] = [];
+  for (const run of runs) {
+    const f = run.bold ? boldFont : regularFont;
+    doc.font(f).fontSize(fontSize);
+    const parts = run.text.split(/\s+/).filter(Boolean);
+    for (const part of parts) {
+      words.push({
+        text: part,
+        bold: Boolean(run.bold),
+        width: doc.widthOfString(part)
+      });
+    }
+  }
+
+  doc.font(regularFont).fontSize(fontSize);
+  const spaceW = doc.widthOfString(' ');
+
+  const lines: WordPiece[][] = [];
+  let current: WordPiece[] = [];
+  let currentW = 0;
+
+  for (const w of words) {
+    const needed = current.length === 0 ? w.width : currentW + spaceW + w.width;
+    if (needed > maxWidth && current.length > 0) {
+      lines.push(current);
+      current = [w];
+      currentW = w.width;
+    } else {
+      current.push(w);
+      currentW = needed;
+    }
+  }
+  if (current.length > 0) lines.push(current);
+
+  let y = startY;
+  for (const line of lines) {
+    let cursorX = x;
+    for (let i = 0; i < line.length; i++) {
+      const piece = line[i];
+      doc
+        .font(piece.bold ? boldFont : regularFont)
+        .fontSize(fontSize)
+        .fillColor(color)
+        .text(piece.text, cursorX, y, { lineBreak: false });
+      cursorX += piece.width;
+      if (i < line.length - 1) {
+        cursorX += spaceW;
+      }
+    }
+    y += lineHeight;
+  }
+
+  return y;
+}
+
 function buildSamplePlaceholderMap(template: DocumentTemplateRecord): Record<string, string> {
   const dateVariants = formatSubmissionDateVariants(new Date().toISOString());
   const samples: Record<string, string> = {
@@ -124,7 +295,12 @@ function buildSamplePlaceholderMap(template: DocumentTemplateRecord): Record<str
     idNumber: '12345678901'
   };
 
+  if (isLgaIdentificationExactTemplate(template)) {
+    Object.assign(samples, getLgaReferenceSamples());
+  }
+
   for (const [k, mapped] of Object.entries(template.fieldMappings || {})) {
+    if (k.startsWith('__')) continue;
     if (!samples[k]) {
       samples[k] = samples[mapped] || `[Sample: ${mapped || k}]`;
     }
@@ -196,7 +372,7 @@ export function buildApplicationPlaceholderMap(
   // Apply explicit template field mappings (templateVar -> sourceFieldKey)
   if (template?.fieldMappings) {
     for (const [placeholderKey, sourceKey] of Object.entries(template.fieldMappings)) {
-      if (!sourceKey) continue;
+      if (!sourceKey || placeholderKey.startsWith('__')) continue;
       const resolved = map[sourceKey] ?? map[sourceKey.toLowerCase()];
       if (resolved !== undefined && resolved !== '') {
         map[placeholderKey] = resolved;
@@ -251,6 +427,318 @@ export interface GenerateDynamicPdfOptions {
   isPreviewSample?: boolean;
   /** Pass raw document records WITH storedRelativePath if image embedding is desired */
   rawDocumentsWithPaths?: AffidavitDocumentRecord[];
+  /** Optional admin-confirmed officer name override at approval/preview time */
+  authorisedOfficerNameOverride?: string | null;
+  /** Optional admin-confirmed issue date override at approval/preview time */
+  issueDateOverride?: string | null;
+}
+
+async function renderLgaIdentificationExactPdf(
+  options: GenerateDynamicPdfOptions
+): Promise<{ buffer: Buffer; submittedDateUsed: string }> {
+  const {
+    template,
+    application,
+    service,
+    categoryName,
+    isPreviewSample = false,
+    authorisedOfficerNameOverride,
+    issueDateOverride
+  } = options;
+
+  const { map, submittedDateIsoUsed } = application
+    ? buildApplicationPlaceholderMap(application, service, categoryName, template)
+    : {
+        map: buildSamplePlaceholderMap(template),
+        submittedDateIsoUsed: new Date().toISOString()
+      };
+
+  const fullNameRaw = sanitizePdfText(
+    map.full_name || map.fullName || (isPreviewSample ? 'UGWU NDIDIAMAKA LOVETH' : 'APPLICANT'),
+    false
+  ).trim();
+  const fullNameUpper = fullNameRaw.toUpperCase();
+
+  const addressRaw = sanitizePdfText(
+    map.residential_address || map.residentialAddress || (isPreviewSample ? '66/5 Mbanafor Street, Trans-Ekulu, Enugu' : '—'),
+    false
+  ).replace(/[,.;\s]+$/, '');
+
+  const communityRaw =
+    map.community_of_origin ||
+    map.communityOfOrigin ||
+    map.community ||
+    map.town_of_origin ||
+    map.townOfOrigin ||
+    (isPreviewSample ? 'Ukehe Community' : '');
+  const communityDisplay = communityRaw ? formatCommunityDisplayName(communityRaw) : '—';
+
+  const lgaRaw =
+    map.lga_name ||
+    map.lgaName ||
+    map.lga ||
+    (isPreviewSample ? 'Igbo Etiti Local Government Area' : 'Igbo Etiti Local Government Area');
+  const lgaDisplay = formatLgaDisplayName(lgaRaw);
+
+  const stateRaw =
+    map.state_name ||
+    map.stateName ||
+    map.state_of_origin ||
+    map.stateOfOrigin ||
+    map.state ||
+    'Enugu State';
+  const stateDisplay = formatStateDisplayName(stateRaw);
+
+  const rawDateCandidate =
+    (issueDateOverride && issueDateOverride.trim()) ||
+    map.issue_date ||
+    map.issueDate ||
+    (isPreviewSample ? '14th December, 2026' : submittedDateIsoUsed);
+  const issueDateFormatted = formatInlineOrdinalDate(rawDateCandidate);
+
+  const rawOfficer = sanitizePdfText(
+    (authorisedOfficerNameOverride && authorisedOfficerNameOverride.trim()) ||
+      map.authorised_officer_name ||
+      map.authorisedOfficerName ||
+      map.authorized_officer_name ||
+      map.officer_name ||
+      (isPreviewSample ? 'UGWU OLIVER' : "AUTHORISED OFFICER'S NAME"),
+    false
+  ).trim();
+  const officerUpper = rawOfficer.toUpperCase();
+
+  const doc = new PDFDocument({
+    size: 'A4',
+    layout: 'portrait',
+    margins: { top: 0, right: 0, bottom: 0, left: 0 },
+    info: {
+      Title: 'LETTER OF IDENTIFICATION',
+      Author: lgaDisplay,
+      Subject: `Letter of Identification - ${fullNameUpper}`
+    }
+  });
+
+  const chunks: Buffer[] = [];
+  doc.on('data', (c: Buffer) => chunks.push(c));
+  const donePromise = new Promise<Buffer>((resolve, reject) => {
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+  });
+
+  // Exact A4 portrait geometry measured from reference DOC-20261218-WA0157.pdf
+  const PAGE_W = 595.28;
+  const HEADER_BLUE = '#1B4363';
+  const BLACK = '#000000';
+  const RULE_LEFT = 70.5;
+  const RULE_RIGHT = 524.78;
+  const BODY_LEFT = 77;
+  const BODY_WIDTH = PAGE_W - BODY_LEFT * 2; // 441.28 pt
+  const BODY_SIZE = 10.8;
+  const LINE_HEIGHT = 16.4;
+
+  // 1. Header Line 1: IGBO ETITI LOCAL GOVERNMENT AREA (Dark-blue, bold uppercase, centered)
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(14.1)
+    .fillColor(HEADER_BLUE)
+    .text(lgaDisplay.toUpperCase(), 0, 74, {
+      width: PAGE_W,
+      align: 'center',
+      lineBreak: false
+    });
+
+  // 2. Header Line 2: ENUGU STATE, NIGERIA (Black, bold uppercase, centered)
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(10.5)
+    .fillColor(BLACK)
+    .text(`${stateDisplay.toUpperCase()}, NIGERIA`, 0, 92, {
+      width: PAGE_W,
+      align: 'center',
+      lineBreak: false
+    });
+
+  // 3. Thin dark-blue horizontal line directly beneath government heading
+  doc
+    .moveTo(RULE_LEFT, 109.5)
+    .lineTo(RULE_RIGHT, 109.5)
+    .lineWidth(1.1)
+    .strokeColor(HEADER_BLUE)
+    .stroke();
+
+  // 4. Title: LETTER OF IDENTIFICATION (Centered, Times-Bold, black)
+  doc
+    .font('Times-Bold')
+    .fontSize(15.2)
+    .fillColor(BLACK)
+    .text('LETTER OF IDENTIFICATION', 0, 130.5, {
+      width: PAGE_W,
+      align: 'center',
+      lineBreak: false
+    });
+
+  // 5. Salutation: TO WHOM IT MAY CONCERN (Left-aligned, Times-Bold)
+  doc
+    .font('Times-Bold')
+    .fontSize(11.1)
+    .fillColor(BLACK)
+    .text('TO WHOM IT MAY CONCERN', BODY_LEFT, 170.5, {
+      lineBreak: false
+    });
+
+  // 6. Paragraph 1 — exact wording with exact bold applicant/location runs (including trailing punctuation)
+  let y = 207;
+  y = drawWrappedTextRuns(
+    doc,
+    [
+      { text: 'This is to certify that ' },
+      { text: `${fullNameUpper},`, bold: true },
+      { text: ' whose residential address is ' },
+      { text: `${addressRaw},`, bold: true },
+      { text: ' has been presented for identification as an indigene of ' },
+      { text: `${communityDisplay},`, bold: true },
+      { text: ' within ' },
+      { text: `${lgaDisplay}, ${stateDisplay}, Nigeria.`, bold: true }
+    ],
+    BODY_LEFT,
+    y,
+    BODY_WIDTH,
+    BODY_SIZE,
+    LINE_HEIGHT,
+    'Times-Roman',
+    'Times-Bold',
+    BLACK
+  );
+
+  // 7. Paragraph 2 — exact wording
+  y += 14.5;
+  y = drawWrappedTextRuns(
+    doc,
+    [
+      {
+        text: "Following the appropriate verification of the applicant\u2019s personal details and community of origin by the relevant authorities, the applicant may be recognised as an indigene of the Local Government Area, subject to the records and confirmation maintained by the Council."
+      }
+    ],
+    BODY_LEFT,
+    y,
+    BODY_WIDTH,
+    BODY_SIZE,
+    LINE_HEIGHT,
+    'Times-Roman',
+    'Times-Bold',
+    BLACK
+  );
+
+  // 8. Paragraph 3 — exact wording
+  y += 14.5;
+  y = drawWrappedTextRuns(
+    doc,
+    [
+      {
+        text: "This letter is intended to serve as a formal record of identification for presentation to the relevant institution, organisation, or authority requesting confirmation of the applicant\u2019s local government and community of origin."
+      }
+    ],
+    BODY_LEFT,
+    y,
+    BODY_WIDTH,
+    BODY_SIZE,
+    LINE_HEIGHT,
+    'Times-Roman',
+    'Times-Bold',
+    BLACK
+  );
+
+  // 9. Paragraph 4 — exact wording
+  y += 14.5;
+  y = drawWrappedTextRuns(
+    doc,
+    [
+      {
+        text: `It is issued at the applicant\u2019s request for official purposes and is subject to confirmation and authentication by the authorised officials of ${lgaDisplay}.`
+      }
+    ],
+    BODY_LEFT,
+    y,
+    BODY_WIDTH,
+    BODY_SIZE,
+    LINE_HEIGHT,
+    'Times-Roman',
+    'Times-Bold',
+    BLACK
+  );
+
+  // 10. Closing arrangement (exact spacing & sequence)
+  y += 14.5;
+  doc
+    .font('Times-Roman')
+    .fontSize(BODY_SIZE)
+    .fillColor(BLACK)
+    .text('Thank you.', BODY_LEFT, y, { lineBreak: false });
+
+  y += 37;
+  doc
+    .font('Times-Roman')
+    .fontSize(BODY_SIZE)
+    .fillColor(BLACK)
+    .text('Yours faithfully,', BODY_LEFT, y, { lineBreak: false });
+
+  y += 23;
+  doc
+    .font('Times-Bold')
+    .fontSize(BODY_SIZE)
+    .fillColor(BLACK)
+    .text(officerUpper, BODY_LEFT, y, { lineBreak: false });
+
+  y += 15.8;
+  doc
+    .font('Times-Roman')
+    .fontSize(BODY_SIZE)
+    .fillColor(BLACK)
+    .text('For: Local Government Chairman / Secretary', BODY_LEFT, y, { lineBreak: false });
+
+  y += 14.8;
+  doc
+    .font('Times-Roman')
+    .fontSize(BODY_SIZE)
+    .fillColor(BLACK)
+    .text(lgaDisplay, BODY_LEFT, y, { lineBreak: false });
+
+  // 11. Bottom Row: Date (bottom left) & Signature line (bottom right)
+  const bottomRowY = y + 26.5;
+  const dateLabel = 'Date:';
+  doc.font('Helvetica-Bold').fontSize(9.6).fillColor(BLACK);
+  const dateLabelW = doc.widthOfString(dateLabel);
+  doc.text(dateLabel, BODY_LEFT, bottomRowY, { lineBreak: false });
+  doc
+    .font('Times-Roman')
+    .fontSize(BODY_SIZE)
+    .fillColor(BLACK)
+    .text(` ${issueDateFormatted}`, BODY_LEFT + dateLabelW, bottomRowY - 0.5, { lineBreak: false });
+
+  // Signature line on the right (matches exact position x=337..474 in reference)
+  const sigLineLeft = 337;
+  const sigLineRight = 474;
+  const sigLineY = bottomRowY - 2;
+  doc
+    .moveTo(sigLineLeft, sigLineY)
+    .lineTo(sigLineRight, sigLineY)
+    .lineWidth(1.0)
+    .strokeColor(BLACK)
+    .stroke();
+
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(9.5)
+    .fillColor(BLACK)
+    .text('Signature', sigLineLeft, bottomRowY + 1.5, {
+      width: sigLineRight - sigLineLeft,
+      align: 'center',
+      lineBreak: false
+    });
+
+  doc.end();
+  const buffer = await donePromise;
+  return { buffer, submittedDateUsed: submittedDateIsoUsed };
 }
 
 export async function generateDynamicPdfBuffer(
@@ -265,6 +753,10 @@ export async function generateDynamicPdfBuffer(
     isPreviewSample = false,
     rawDocumentsWithPaths = []
   } = options;
+
+  if (isLgaIdentificationExactTemplate(template)) {
+    return await renderLgaIdentificationExactPdf(options);
+  }
 
   const { map, submittedDateIsoUsed } = application
     ? buildApplicationPlaceholderMap(application, service, categoryName, template)

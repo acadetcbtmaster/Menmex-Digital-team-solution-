@@ -2,6 +2,13 @@ import fs from 'fs';
 import path from 'path';
 import type pg from 'pg';
 import { AFFIDAVIT_CATALOG_SEED } from './affidavitCatalogSeed.ts';
+import {
+  buildLgaIdentificationServiceSeed,
+  buildLgaIdentificationTemplateSeed,
+  LGA_IDENTIFICATION_SERVICE_ID,
+  LGA_IDENTIFICATION_SERVICE_SLUG,
+  LGA_IDENTIFICATION_TEMPLATE_ID
+} from './lgaIdentificationSeed.ts';
 import type {
   AffidavitAnswerRecord,
   AffidavitApplicationRecord,
@@ -90,11 +97,12 @@ export class AffidavitRepository {
       iconName: svc.iconName || 'FileText'
     }));
     const fieldConfigs: AffidavitFieldConfig[] = AFFIDAVIT_CATALOG_SEED.flatMap((svc) => svc.fields || []);
+    const lgaSeed = buildLgaIdentificationServiceSeed();
     return {
       customerProfiles: [],
-      services,
-      fieldConfigs,
-      templates: [],
+      services: [...services, lgaSeed.service],
+      fieldConfigs: [...fieldConfigs, ...lgaSeed.fields],
+      templates: [buildLgaIdentificationTemplateSeed()],
       generatedDocuments: [],
       manualDeliveries: [],
       applications: [],
@@ -146,11 +154,34 @@ export class AffidavitRepository {
           }
         }
 
+        const existingTemplates: DocumentTemplateRecord[] = Array.isArray(raw.templates) ? raw.templates : [];
+        let templatesMutated = false;
+        if (!existingTemplates.some((t) => t.id === LGA_IDENTIFICATION_TEMPLATE_ID)) {
+          existingTemplates.unshift(buildLgaIdentificationTemplateSeed());
+          templatesMutated = true;
+        }
+
+        const lgaSeed = buildLgaIdentificationServiceSeed();
+        const hasLgaService = Array.from(svcMap.values()).some(
+          (s) =>
+            s.id === LGA_IDENTIFICATION_SERVICE_ID ||
+            s.slug === LGA_IDENTIFICATION_SERVICE_SLUG ||
+            s.title.toLowerCase() === lgaSeed.service.title.toLowerCase()
+        );
+        let lgaSvcAdded = false;
+        if (!hasLgaService) {
+          svcMap.set(lgaSeed.service.id, lgaSeed.service);
+          for (const f of lgaSeed.fields) {
+            if (!fldMap.has(f.id)) fldMap.set(f.id, f);
+          }
+          lgaSvcAdded = true;
+        }
+
         const migrated: LocalAffidavitStore = {
           customerProfiles: Array.isArray(raw.customerProfiles) ? raw.customerProfiles : [],
           services: Array.from(svcMap.values()).sort((a, b) => a.numberOrder - b.numberOrder),
           fieldConfigs: Array.from(fldMap.values()).sort((a, b) => a.sortOrder - b.sortOrder),
-          templates: Array.isArray(raw.templates) ? raw.templates : [],
+          templates: existingTemplates,
           generatedDocuments: Array.isArray(raw.generatedDocuments) ? raw.generatedDocuments : [],
           manualDeliveries: Array.isArray(raw.manualDeliveries) ? raw.manualDeliveries : [],
           applications: Array.isArray(raw.applications) ? raw.applications : [],
@@ -161,7 +192,7 @@ export class AffidavitRepository {
           pricingMigratedV2: true,
           catalogSeeded: true
         };
-        if (shouldUpgradeSeedPricing || !raw.catalogSeeded) {
+        if (shouldUpgradeSeedPricing || !raw.catalogSeeded || templatesMutated || lgaSvcAdded) {
           this.saveLocalStore(migrated);
         }
         return migrated;
@@ -283,6 +314,111 @@ export class AffidavitRepository {
       if (fs.existsSync(migration004Path)) {
         const sql004 = fs.readFileSync(migration004Path, 'utf-8');
         await this.pool.query(sql004);
+      }
+
+      // Idempotently seed the exact Igbo Etiti LGA Letter of Identification template & service (never overwrites admin edits)
+      const lgaTpl = buildLgaIdentificationTemplateSeed();
+      await this.pool.query(
+        `INSERT INTO document_templates (
+          id, name, description, header_banner_text, sub_header_text, recipient_block,
+          document_title, body_blocks, footer_signature_text, font_family,
+          title_font_size, body_font_size, line_gap,
+          margin_top, margin_right, margin_bottom, margin_left,
+          show_reference_header, show_submission_date, field_mappings,
+          sample_file_name, sample_file_mime, sample_file_path, is_active
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20::jsonb,$21,$22,$23,$24)
+        ON CONFLICT (id) DO NOTHING`,
+        [
+          lgaTpl.id,
+          lgaTpl.name,
+          lgaTpl.description,
+          lgaTpl.headerBannerText,
+          lgaTpl.subHeaderText,
+          lgaTpl.recipientBlock,
+          lgaTpl.documentTitle,
+          JSON.stringify(lgaTpl.bodyBlocks),
+          lgaTpl.footerSignatureText,
+          lgaTpl.fontFamily,
+          lgaTpl.titleFontSize,
+          lgaTpl.bodyFontSize,
+          lgaTpl.lineGap,
+          lgaTpl.marginTop,
+          lgaTpl.marginRight,
+          lgaTpl.marginBottom,
+          lgaTpl.marginLeft,
+          lgaTpl.showReferenceHeader,
+          lgaTpl.showSubmissionDate,
+          JSON.stringify(lgaTpl.fieldMappings),
+          lgaTpl.sampleFileName,
+          lgaTpl.sampleFileMime,
+          lgaTpl.sampleFilePath,
+          lgaTpl.isActive
+        ]
+      );
+
+      const { service: lgaSvc, fields: lgaFields } = buildLgaIdentificationServiceSeed();
+      const existingLgaSvc = await this.pool.query(
+        `SELECT id FROM affidavit_services
+         WHERE id = $1 OR slug = $2 OR LOWER(title) = LOWER($3)
+         LIMIT 1`,
+        [lgaSvc.id, lgaSvc.slug, lgaSvc.title]
+      );
+      if (existingLgaSvc.rows.length === 0) {
+        await this.pool.query(
+          `INSERT INTO affidavit_services (
+            id, number_order, slug, title, description, instructions, category_group,
+            category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
+            icon_name, external_url, external_instructions,
+            required_customer_fields, required_document_types,
+            requires_passport_photo, requires_signature, fee_ngn, payment_required, is_active
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17::jsonb,$18,$19,$20,$21,$22)
+          ON CONFLICT (id) DO NOTHING`,
+          [
+            lgaSvc.id,
+            lgaSvc.numberOrder,
+            lgaSvc.slug,
+            lgaSvc.title,
+            lgaSvc.description,
+            lgaSvc.instructions,
+            lgaSvc.categoryGroup,
+            lgaSvc.categoryId || 'cat-affidavits-attestations',
+            lgaSvc.fulfilmentMethod || 'automatic_pdf',
+            lgaSvc.templateId || null,
+            lgaSvc.estimatedMinutes ?? 15,
+            lgaSvc.processingInfo || '',
+            lgaSvc.iconName || 'FileText',
+            lgaSvc.externalUrl || '',
+            lgaSvc.externalInstructions || '',
+            JSON.stringify(lgaSvc.requiredCustomerFields),
+            JSON.stringify(lgaSvc.requiredDocumentTypes),
+            lgaSvc.requiresPassportPhoto,
+            lgaSvc.requiresSignature,
+            lgaSvc.feeNgn,
+            lgaSvc.paymentRequired,
+            lgaSvc.isActive
+          ]
+        );
+        for (const fld of lgaFields) {
+          await this.pool.query(
+            `INSERT INTO affidavit_field_configs (
+              id, affidavit_service_id, field_key, label, field_type,
+              placeholder, help_text, options, is_required, sort_order
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10)
+            ON CONFLICT (affidavit_service_id, field_key) DO NOTHING`,
+            [
+              fld.id,
+              lgaSvc.id,
+              fld.fieldKey,
+              fld.label,
+              fld.fieldType,
+              fld.placeholder || '',
+              fld.helpText || '',
+              JSON.stringify(fld.options || []),
+              fld.isRequired,
+              fld.sortOrder
+            ]
+          );
+        }
       }
 
       console.log('[AFFIDAVIT_DB] PostgreSQL tables, Universal Engine & Manual Digital Delivery initialized.');

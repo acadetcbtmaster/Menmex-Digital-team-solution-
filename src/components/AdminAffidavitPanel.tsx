@@ -100,7 +100,10 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
   const [savingApp, setSavingApp] = useState(false);
   const [uploadingFinal, setUploadingFinal] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [previewingTemplatePdf, setPreviewingTemplatePdf] = useState(false);
   const [pdfTemplateOverride, setPdfTemplateOverride] = useState('');
+  const [pdfOfficerName, setPdfOfficerName] = useState('');
+  const [pdfIssueDate, setPdfIssueDate] = useState('');
 
   // Digital product delivery form state
   const [digitalPin, setDigitalPin] = useState('');
@@ -207,6 +210,8 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
     setRejectionReason(app.rejectionReason || '');
     const matchedSvc = services.find((s) => s.id === app.affidavitServiceId);
     setPdfTemplateOverride(matchedSvc?.templateId || '');
+    setPdfOfficerName('');
+    setPdfIssueDate('');
     setDigitalPin(app.fulfilmentPayload?.pin || '');
     setDigitalSerial(app.fulfilmentPayload?.serialNumber || '');
     setDigitalToken(app.fulfilmentPayload?.token || '');
@@ -279,6 +284,44 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
     }
   };
 
+  const handlePreviewTemplatePdf = async () => {
+    if (!selectedApp || !pdfTemplateOverride) return;
+    setBanner(null);
+    setPreviewingTemplatePdf(true);
+    try {
+      const res = await authFetch(
+        '/api/admin/document-templates/preview-pdf',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            templateId: pdfTemplateOverride,
+            applicationId: selectedApp.id,
+            authorisedOfficerName: pdfOfficerName.trim() || undefined,
+            issueDate: pdfIssueDate.trim() || undefined
+          })
+        },
+        'admin'
+      );
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        setBanner({ type: 'error', message: errJson.message || 'Unable to generate PDF preview.' });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      setPreviewUrl({
+        url,
+        mime: 'application/pdf',
+        name: `${selectedApp.referenceNumber}_Preview.pdf`
+      });
+    } catch {
+      setBanner({ type: 'error', message: 'Network error previewing PDF document.' });
+    } finally {
+      setPreviewingTemplatePdf(false);
+    }
+  };
+
   const handleGeneratePdfFromTemplate = async () => {
     if (!selectedApp) return;
     setBanner(null);
@@ -291,6 +334,8 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             templateId: pdfTemplateOverride || undefined,
+            authorisedOfficerName: pdfOfficerName.trim() || undefined,
+            issueDate: pdfIssueDate.trim() || undefined,
             targetStatus: 'Completed'
           })
         },
@@ -303,7 +348,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       }
       setBanner({
         type: 'success',
-        message: `Generated A4 PDF (${json.document?.originalFileName || 'document.pdf'}) using customer submission date and unlocked it for download.`
+        message: `Generated A4 PDF (${json.document?.originalFileName || 'document.pdf'}) and unlocked it for download.`
       });
       openApplicationDetail(json.application);
       loadApplications();
@@ -1077,42 +1122,86 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                 </div>
 
                 {/* 1. Automated Template PDF Generator */}
-                {(selectedApp.fulfilmentMethodSnapshot === 'automatic_pdf' || templates.length > 0) && (
-                  <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div>
-                        <strong className="text-[#111827] block">Automated A4 PDF Generation (Preserves Submission Date)</strong>
-                        <span className="text-[11px] text-slate-500">
-                          Generates a formatted PDF from the Document Template using the applicant&apos;s submitted answers and submission date (
-                          {new Date(selectedApp.submittedAt || selectedApp.createdAt).toLocaleDateString()}).
-                        </span>
+                {(selectedApp.fulfilmentMethodSnapshot === 'automatic_pdf' || templates.length > 0) && (() => {
+                  const selectedTpl = templates.find((t) => t.id === pdfTemplateOverride);
+                  const isLgaExact = Boolean(
+                    selectedTpl &&
+                      (selectedTpl.id === 'tpl-lga-letter-of-identification' ||
+                        selectedTpl.fieldMappings?.__layout_preset === 'lga_identification_exact')
+                  );
+                  return (
+                    <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <strong className="text-[#111827] block">Automated A4 PDF Generation (Preserves Submission Date)</strong>
+                          <span className="text-[11px] text-slate-500">
+                            Generates a formatted PDF from the Document Template using the applicant&apos;s submitted answers and submission date (
+                            {new Date(selectedApp.submittedAt || selectedApp.createdAt).toLocaleDateString()}).
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <select
+                            value={pdfTemplateOverride}
+                            onChange={(e) => setPdfTemplateOverride(e.target.value)}
+                            className="min-h-[38px] px-2.5 py-1.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl font-semibold"
+                          >
+                            <option value="">Select Template...</option>
+                            {templates.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.name}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={previewingTemplatePdf || !pdfTemplateOverride}
+                            onClick={handlePreviewTemplatePdf}
+                            className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#EFF6FF] border border-sky-200 text-[#0369A1] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            {previewingTemplatePdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Eye className="w-3.5 h-3.5" />}
+                            <span>Preview PDF</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={generatingPdf || !pdfTemplateOverride}
+                            onClick={handleGeneratePdfFromTemplate}
+                            className="min-h-[38px] px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            {generatingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
+                            <span>{isLgaExact ? 'Approve & Issue PDF' : 'Generate Official PDF'}</span>
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <select
-                          value={pdfTemplateOverride}
-                          onChange={(e) => setPdfTemplateOverride(e.target.value)}
-                          className="min-h-[38px] px-2.5 py-1.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl font-semibold"
-                        >
-                          <option value="">Select Template...</option>
-                          {templates.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.name}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          disabled={generatingPdf || !pdfTemplateOverride}
-                          onClick={handleGeneratePdfFromTemplate}
-                          className="min-h-[38px] px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        >
-                          {generatingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
-                          <span>Generate Official PDF</span>
-                        </button>
-                      </div>
+                      {isLgaExact && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100">
+                          <div>
+                            <label className="block text-[11px] font-bold text-[#111827] mb-1">
+                              Authorised Officer&apos;s Name (For Approval)
+                            </label>
+                            <input
+                              type="text"
+                              value={pdfOfficerName}
+                              onChange={(e) => setPdfOfficerName(e.target.value)}
+                              placeholder="e.g. UGWU OLIVER"
+                              className="w-full min-h-[38px] px-3 py-1.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-[#111827] mb-1">
+                              Issue Date (Optional — defaults to submission date)
+                            </label>
+                            <input
+                              type="date"
+                              value={pdfIssueDate}
+                              onChange={(e) => setPdfIssueDate(e.target.value)}
+                              className="w-full min-h-[38px] px-3 py-1.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* 2. Universal Manual Processing & Digital Delivery Workspace */}
                 {selectedApp.fulfilmentMethodSnapshot === 'manual_digital_delivery' && (() => {

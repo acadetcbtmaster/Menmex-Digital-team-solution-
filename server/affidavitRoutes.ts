@@ -1145,7 +1145,9 @@ export function registerAffidavitRoutes(
         categoryName: application?.categoryNameSnapshot,
         uploadRootDir: AFFIDAVIT_UPLOAD_ROOT,
         isPreviewSample: !application,
-        rawDocumentsWithPaths: rawDocs
+        rawDocumentsWithPaths: rawDocs,
+        authorisedOfficerNameOverride: body.authorisedOfficerName ? String(body.authorisedOfficerName).trim() : null,
+        issueDateOverride: body.issueDate ? String(body.issueDate).trim() : null
       });
 
       res.setHeader('Content-Type', 'application/pdf');
@@ -1518,6 +1520,13 @@ export function registerAffidavitRoutes(
         await Promise.all((appRecord.documents || []).map((d) => affidavitRepo.getDocumentById(d.id)))
       ).filter((d): d is NonNullable<typeof d> => Boolean(d));
 
+      const authorisedOfficerNameOverride = req.body?.authorisedOfficerName
+        ? String(req.body.authorisedOfficerName).trim().slice(0, 120)
+        : null;
+      const issueDateOverride = req.body?.issueDate
+        ? String(req.body.issueDate).trim().slice(0, 60)
+        : null;
+
       const { buffer, submittedDateUsed } = await generateDynamicPdfBuffer({
         template,
         application: appRecord,
@@ -1525,7 +1534,9 @@ export function registerAffidavitRoutes(
         categoryName: appRecord.categoryNameSnapshot,
         uploadRootDir: AFFIDAVIT_UPLOAD_ROOT,
         isPreviewSample: false,
-        rawDocumentsWithPaths: rawDocs
+        rawDocumentsWithPaths: rawDocs,
+        authorisedOfficerNameOverride,
+        issueDateOverride
       });
 
       const safeOwnerFolder = appRecord.userId.replace(/[^a-zA-Z0-9_-]/g, '_');
