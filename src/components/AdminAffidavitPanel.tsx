@@ -16,6 +16,7 @@ import {
   type FulfilmentMethod
 } from '../types/affidavit.ts';
 import type { DocumentCategoryRecord } from '../types/attestation.ts';
+import { ServiceCardVisual } from './ServiceCardVisual.tsx';
 import {
   AlertCircle,
   ArrowDown,
@@ -27,6 +28,7 @@ import {
   Eye,
   FileText,
   History,
+  ImagePlus,
   KeyRound,
   Loader2,
   Mail,
@@ -134,6 +136,9 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
   const [isCreatingService, setIsCreatingService] = useState(false);
   const [editingFields, setEditingFields] = useState<AffidavitFieldConfig[]>([]);
   const [savingService, setSavingService] = useState(false);
+  const [uploadingServiceImage, setUploadingServiceImage] = useState(false);
+  const [pendingServiceImageBase64, setPendingServiceImageBase64] = useState<string | null>(null);
+  const serviceImageInputRef = useRef<HTMLInputElement | null>(null);
   const [deleteServiceTarget, setDeleteServiceTarget] = useState<AffidavitServiceRecord | null>(null);
   const [deletingService, setDeletingService] = useState(false);
   const [bulkFeeNgn, setBulkFeeNgn] = useState<number>(5000);
@@ -642,6 +647,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
 
   const openServiceEditor = (svc: AffidavitServiceRecord) => {
     setIsCreatingService(false);
+    setPendingServiceImageBase64(null);
     setEditingService({
       ...svc,
       categoryId: svc.categoryId || categories[0]?.id || 'cat-affidavits-attestations',
@@ -665,6 +671,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
   const openCreateServiceEditor = () => {
     const nextOrder = services.reduce((max, s) => Math.max(max, Number(s.numberOrder || 0)), 0) + 1;
     setIsCreatingService(true);
+    setPendingServiceImageBase64(null);
     setEditingService({
       id: 'new',
       numberOrder: nextOrder,
@@ -680,6 +687,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       estimatedMinutes: 15,
       processingInfo: '',
       iconName: 'FileText',
+      imageUrl: null,
       externalUrl: '',
       externalInstructions: '',
       requiredCustomerFields: ['firstName', 'surname', 'phoneNumber', 'email'],
@@ -693,6 +701,97 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       updatedAt: new Date().toISOString()
     });
     setEditingFields([]);
+  };
+
+  const handleSelectServiceImage = async (file: File | null) => {
+    if (!file || !editingService) return;
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      setBanner({ type: 'error', message: 'Please select a JPG, PNG, or WEBP image.' });
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setBanner({ type: 'error', message: 'Image must be 5MB or smaller.' });
+      return;
+    }
+
+    const base64DataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Failed to read image file.'));
+      reader.readAsDataURL(file);
+    }).catch(() => '');
+
+    if (!base64DataUrl) {
+      setBanner({ type: 'error', message: 'Could not read the selected image.' });
+      return;
+    }
+
+    if (isCreatingService || editingService.id === 'new') {
+      setPendingServiceImageBase64(base64DataUrl);
+      setEditingService({ ...editingService, imageUrl: base64DataUrl });
+      setBanner({ type: 'success', message: 'Picture selected. Click "Create Service" to save it.' });
+      return;
+    }
+
+    setUploadingServiceImage(true);
+    setBanner(null);
+    try {
+      const res = await authFetch(
+        `/api/admin/affidavits/services/${encodeURIComponent(editingService.id)}/image`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fileBase64: base64DataUrl })
+        },
+        'admin'
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setBanner({ type: 'error', message: json.message || 'Failed to upload service picture.' });
+        return;
+      }
+      setEditingService((prev) =>
+        prev && prev.id === editingService.id ? { ...prev, imageUrl: json.imageUrl } : prev
+      );
+      setBanner({ type: 'success', message: 'Service card picture updated.' });
+      await loadServices();
+    } catch {
+      setBanner({ type: 'error', message: 'Network error uploading service picture.' });
+    } finally {
+      setUploadingServiceImage(false);
+    }
+  };
+
+  const handleRemoveServiceImage = async () => {
+    if (!editingService) return;
+    if (isCreatingService || editingService.id === 'new') {
+      setPendingServiceImageBase64(null);
+      setEditingService({ ...editingService, imageUrl: null });
+      return;
+    }
+
+    setUploadingServiceImage(true);
+    setBanner(null);
+    try {
+      const res = await authFetch(
+        `/api/admin/affidavits/services/${encodeURIComponent(editingService.id)}/image`,
+        { method: 'DELETE' },
+        'admin'
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setBanner({ type: 'error', message: json.message || 'Failed to remove service picture.' });
+        return;
+      }
+      setEditingService((prev) => (prev && prev.id === editingService.id ? { ...prev, imageUrl: null } : prev));
+      setBanner({ type: 'success', message: 'Service card picture removed. Reverted to number badge.' });
+      await loadServices();
+    } catch {
+      setBanner({ type: 'error', message: 'Network error removing service picture.' });
+    } finally {
+      setUploadingServiceImage(false);
+    }
   };
 
   const handleSaveServiceAndFields = async (e: React.FormEvent) => {
@@ -722,6 +821,19 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
         if (!resCreate.ok || !jsonCreate.success) {
           setBanner({ type: 'error', message: jsonCreate.message || 'Failed to add new affidavit type.' });
           return;
+        }
+        const createdId = jsonCreate.service?.id;
+        if (createdId && pendingServiceImageBase64) {
+          await authFetch(
+            `/api/admin/affidavits/services/${encodeURIComponent(createdId)}/image`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ fileBase64: pendingServiceImageBase64 })
+            },
+            'admin'
+          ).catch(() => {});
+          setPendingServiceImageBase64(null);
         }
         setBanner({
           type: 'success',
@@ -1883,6 +1995,60 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                 </span>
               </div>
 
+              {/* Service Card Picture (Replaces Blue Number Square) */}
+              <div className="p-4 rounded-2xl bg-[#EFF6FF]/60 border border-sky-200 flex flex-col sm:flex-row sm:items-center gap-4">
+                <ServiceCardVisual
+                  imageUrl={editingService.imageUrl}
+                  numberOrder={editingService.numberOrder}
+                  title={editingService.title || 'Service preview'}
+                  sizeClass="w-16 h-16"
+                  textClass="text-base"
+                />
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <div className="text-xs font-bold text-[#111827]">Service Card Picture</div>
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    Upload a picture to replace the blue number badge ({String(editingService.numberOrder).padStart(2, '0')}) on customer cards. Accepts JPG, PNG, or WEBP (max 5MB).
+                  </p>
+                  <input
+                    ref={serviceImageInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      e.target.value = '';
+                      void handleSelectServiceImage(f);
+                    }}
+                  />
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      disabled={uploadingServiceImage}
+                      onClick={() => serviceImageInputRef.current?.click()}
+                      className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-white hover:bg-sky-50 border border-[#38BDF8] text-[#1D4ED8] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {uploadingServiceImage ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <ImagePlus className="w-3.5 h-3.5" />
+                      )}
+                      <span>{editingService.imageUrl ? 'Change Picture' : 'Upload Picture'}</span>
+                    </button>
+                    {editingService.imageUrl && (
+                      <button
+                        type="button"
+                        disabled={uploadingServiceImage}
+                        onClick={() => void handleRemoveServiceImage()}
+                        className="min-h-[36px] px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
                   <label className="block font-semibold text-[#111827] mb-1">Service Title *</label>
@@ -2863,21 +3029,29 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                       key={svc.id}
                       className="bg-white rounded-2xl border border-[#E5E7EB] p-4 flex items-center justify-between gap-3"
                     >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono-nums text-xs font-bold text-[#2563EB]">
-                            #{svc.numberOrder}
-                          </span>
-                          <h3 className="text-xs sm:text-sm font-bold text-[#111827] truncate">{svc.title}</h3>
-                          {svc.isReady === false && (
-                            <span
-                              title={svc.readinessReason || 'Setup incomplete'}
-                              className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
-                            >
-                              Incomplete
+                      <div className="flex items-center gap-3 min-w-0">
+                        <ServiceCardVisual
+                          imageUrl={svc.imageUrl}
+                          numberOrder={svc.numberOrder}
+                          title={svc.title}
+                          sizeClass="w-10 h-10"
+                          textClass="text-xs"
+                        />
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono-nums text-[11px] font-bold text-[#2563EB]">
+                              #{svc.numberOrder}
                             </span>
-                          )}
-                        </div>
+                            <h3 className="text-xs sm:text-sm font-bold text-[#111827] truncate">{svc.title}</h3>
+                            {svc.isReady === false && (
+                              <span
+                                title={svc.readinessReason || 'Setup incomplete'}
+                                className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                              >
+                                Incomplete
+                              </span>
+                            )}
+                          </div>
                         <p className="text-[11px] text-slate-500 truncate">
                           {catTitle} · {svc.fulfilmentMethod || 'admin_processing'} · {(svc.fields || []).length} Qs ·{' '}
                           <span className="font-mono-nums font-semibold text-[#2563EB]">
@@ -2889,6 +3063,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                         {svc.isReady === false && svc.readinessReason && (
                           <p className="text-[10px] text-amber-700 font-medium">{svc.readinessReason}</p>
                         )}
+                        </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button

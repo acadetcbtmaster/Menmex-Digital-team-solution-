@@ -73,6 +73,51 @@ function inspectAndDecodeBase64File(rawBase64: string): VerifiedUploadFile | nul
   return { buffer, mimeType, extension, sha256 };
 }
 
+interface VerifiedServiceImage {
+  buffer: Buffer;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  extension: '.jpg' | '.png' | '.webp';
+  base64: string;
+}
+
+function inspectAndDecodeServiceImage(rawBase64: string): VerifiedServiceImage | null {
+  if (!rawBase64 || typeof rawBase64 !== 'string') return null;
+  const cleaned = rawBase64.replace(/^data:[^;]+;base64,/i, '').trim();
+  if (!cleaned) return null;
+
+  const buffer = Buffer.from(cleaned, 'base64');
+  if (buffer.length === 0 || buffer.length > MAX_UPLOAD_BYTES) {
+    return null;
+  }
+
+  let mimeType: VerifiedServiceImage['mimeType'] | null = null;
+  let extension: VerifiedServiceImage['extension'] | null = null;
+
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    mimeType = 'image/jpeg';
+    extension = '.jpg';
+  } else if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47
+  ) {
+    mimeType = 'image/png';
+    extension = '.png';
+  } else if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    mimeType = 'image/webp';
+    extension = '.webp';
+  }
+
+  if (!mimeType || !extension) return null;
+  return { buffer, mimeType, extension, base64: buffer.toString('base64') };
+}
+
 function resolveConfinedPath(relativePath: string): string {
   const normalizedRel = path.normalize(relativePath).replace(/^(\.\.(\/|\\|$))+/, '');
   const resolved = path.resolve(AFFIDAVIT_UPLOAD_ROOT, normalizedRel);
@@ -1387,12 +1432,154 @@ export function registerAffidavitRoutes(
     }
   });
 
+  // Public endpoint to serve a service's uploaded card picture (disk cache with PostgreSQL fallback)
+  app.get('/api/affidavits/services/:id/image', async (req, res) => {
+    try {
+      const img = await affidavitRepo.getServiceImage(req.params.id);
+      if (!img || (!img.imagePath && !img.imageData)) {
+        return res.status(404).json({ success: false, message: 'Service image not found.' });
+      }
+      const mimeType = img.imageMime || 'image/jpeg';
+      res.setHeader('Content-Type', mimeType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+
+      if (img.imagePath) {
+        try {
+          const fullPath = resolveConfinedPath(img.imagePath);
+          if (fs.existsSync(fullPath)) {
+            return res.sendFile(fullPath);
+          }
+        } catch {
+          // fall through to DB fallback if available
+        }
+      }
+
+      if (img.imageData) {
+        const buffer = Buffer.from(img.imageData, 'base64');
+        if (img.imagePath) {
+          try {
+            const fullPath = resolveConfinedPath(img.imagePath);
+            const dir = path.dirname(fullPath);
+            if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(fullPath, buffer);
+          } catch {
+            // non-fatal disk re-cache miss
+          }
+        }
+        return res.send(buffer);
+      }
+
+      return res.status(404).json({ success: false, message: 'Service image missing on disk.' });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Unable to load service image.' });
+    }
+  });
+
+  app.post('/api/admin/affidavits/services/:id/image', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const existing = await affidavitRepo.getServiceByIdOrSlug(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ success: false, message: 'Service not found.' });
+      }
+      const { fileBase64 } = req.body || {};
+      const verified = inspectAndDecodeServiceImage(fileBase64);
+      if (!verified) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please upload a valid JPG, PNG, or WEBP image (max 5MB).'
+        });
+      }
+
+      const safeId = existing.id.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const relPath = path.join('service_images', `svc-${safeId}-${crypto.randomUUID()}${verified.extension}`);
+      const fullPath = resolveConfinedPath(relPath);
+      const dir = path.dirname(fullPath);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(fullPath, verified.buffer);
+
+      const imageUrl = `/api/affidavits/services/${encodeURIComponent(existing.id)}/image?v=${Date.now()}`;
+      const { previousPath, service: updated } = await affidavitRepo.updateServiceImage(existing.id, {
+        imageUrl,
+        imageMime: verified.mimeType,
+        imagePath: relPath,
+        imageData: verified.base64
+      });
+
+      if (previousPath && previousPath !== relPath) {
+        try {
+          const prevFull = resolveConfinedPath(previousPath);
+          if (fs.existsSync(prevFull)) fs.unlinkSync(prevFull);
+        } catch {
+          // ignore cleanup miss
+        }
+      }
+
+      await attestationRepo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'admin_service_image_updated',
+        details: { serviceId: existing.id, imageUrl },
+        createdAt: new Date().toISOString()
+      });
+
+      res.json({ success: true, service: updated, imageUrl, message: 'Service card picture updated.' });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to upload service image.' });
+    }
+  });
+
+  app.delete('/api/admin/affidavits/services/:id/image', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const { previousPath, service: updated } = await affidavitRepo.updateServiceImage(req.params.id, {
+        imageUrl: null,
+        imageMime: null,
+        imagePath: null,
+        imageData: null
+      });
+      if (!updated) {
+        return res.status(404).json({ success: false, message: 'Service not found.' });
+      }
+      if (previousPath) {
+        try {
+          const prevFull = resolveConfinedPath(previousPath);
+          if (fs.existsSync(prevFull)) fs.unlinkSync(prevFull);
+        } catch {
+          // ignore cleanup miss
+        }
+      }
+      await attestationRepo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'admin_service_image_removed',
+        details: { serviceId: req.params.id },
+        createdAt: new Date().toISOString()
+      });
+      res.json({ success: true, service: updated, message: 'Service card picture removed.' });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to remove service image.' });
+    }
+  });
+
   app.delete('/api/admin/affidavits/services/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
     try {
+      const prevImage = await affidavitRepo.getServiceImage(req.params.id);
       const result = await affidavitRepo.deleteService(req.params.id);
       if (!result.deleted) {
         const status = result.code === 'NOT_FOUND' ? 404 : 400;
         return res.status(status).json({ success: false, message: result.message });
+      }
+      if (prevImage?.imagePath) {
+        try {
+          const prevFull = resolveConfinedPath(prevImage.imagePath);
+          if (fs.existsSync(prevFull)) fs.unlinkSync(prevFull);
+        } catch {
+          // ignore cleanup miss
+        }
       }
       await attestationRepo.addAuditLog({
         id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,

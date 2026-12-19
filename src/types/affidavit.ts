@@ -232,6 +232,7 @@ export interface AffidavitServiceRecord {
   estimatedMinutes?: number;
   processingInfo?: string;
   iconName?: string;
+  imageUrl?: string | null;
   externalUrl?: string | null;
   externalInstructions?: string | null;
   requiredCustomerFields: CommonCustomerFieldKey[];

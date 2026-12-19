@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
+import { ServiceCardVisual } from '../components/ServiceCardVisual.tsx';
 import type {
   AffidavitApplicationRecord,
   AffidavitDocumentRecord,
@@ -1938,9 +1939,11 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                 className="w-full text-left rounded-2xl bg-gradient-to-br from-[#BAE6FD]/85 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 sm:p-5 flex flex-col justify-between gap-3.5 shadow-sm transition-all cursor-pointer group"
               >
                 <div className="flex items-start gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white font-mono-nums text-xs font-extrabold flex items-center justify-center shrink-0 shadow-xs">
-                    {String(svc.numberOrder).padStart(2, '0')}
-                  </div>
+                  <ServiceCardVisual
+                    imageUrl={svc.imageUrl}
+                    numberOrder={svc.numberOrder}
+                    title={svc.title}
+                  />
                   <div className="min-w-0 space-y-1 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#1D4ED8] block">

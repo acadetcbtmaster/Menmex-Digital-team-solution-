@@ -65,6 +65,7 @@ interface LocalAffidavitStore {
   documents: AffidavitDocumentRecord[];
   statusHistory: AffidavitStatusHistoryRecord[];
   payments: AffidavitPaymentRecord[];
+  serviceImages?: Record<string, { imageUrl: string; imageMime: string; imagePath: string }>;
   pricingMigratedV2?: boolean;
   catalogSeeded?: boolean;
 }
@@ -229,6 +230,7 @@ export class AffidavitRepository {
           documents: Array.isArray(raw.documents) ? raw.documents : [],
           statusHistory: Array.isArray(raw.statusHistory) ? raw.statusHistory : [],
           payments: Array.isArray(raw.payments) ? raw.payments : [],
+          serviceImages: raw.serviceImages && typeof raw.serviceImages === 'object' ? raw.serviceImages : {},
           pricingMigratedV2: true,
           catalogSeeded: true
         };
@@ -354,6 +356,12 @@ export class AffidavitRepository {
       if (fs.existsSync(migration004Path)) {
         const sql004 = fs.readFileSync(migration004Path, 'utf-8');
         await this.pool.query(sql004);
+      }
+
+      const migration005Path = path.resolve(process.cwd(), 'migrations', '005_service_images.sql');
+      if (fs.existsSync(migration005Path)) {
+        const sql005 = fs.readFileSync(migration005Path, 'utf-8');
+        await this.pool.query(sql005);
       }
 
       // Idempotently seed the dynamic LGA Letter of Identification template & service (never overwrites admin edits)
@@ -627,6 +635,7 @@ export class AffidavitRepository {
       estimatedMinutes: Number(row.estimated_minutes ?? 15),
       processingInfo: row.processing_info || '',
       iconName: row.icon_name || 'FileText',
+      imageUrl: row.image_url || null,
       externalUrl: row.external_url || '',
       externalInstructions: row.external_instructions || '',
       requiredCustomerFields: Array.isArray(row.required_customer_fields) ? row.required_customer_fields : [],
@@ -1061,8 +1070,20 @@ export class AffidavitRepository {
       try {
         const svcRes = await this.pool.query(
           includeInactive
-            ? 'SELECT * FROM affidavit_services ORDER BY number_order ASC'
-            : 'SELECT * FROM affidavit_services WHERE is_active = TRUE ORDER BY number_order ASC'
+            ? `SELECT id, number_order, slug, title, description, instructions, category_group,
+                      category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
+                      icon_name, image_url, external_url, external_instructions,
+                      required_customer_fields, required_document_types, delivery_fields,
+                      requires_passport_photo, requires_signature, fee_ngn, payment_required,
+                      is_active, updated_at
+               FROM affidavit_services ORDER BY number_order ASC`
+            : `SELECT id, number_order, slug, title, description, instructions, category_group,
+                      category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
+                      icon_name, image_url, external_url, external_instructions,
+                      required_customer_fields, required_document_types, delivery_fields,
+                      requires_passport_photo, requires_signature, fee_ngn, payment_required,
+                      is_active, updated_at
+               FROM affidavit_services WHERE is_active = TRUE ORDER BY number_order ASC`
         );
         const fldRes = await this.pool.query('SELECT * FROM affidavit_field_configs ORDER BY sort_order ASC');
         const fieldsByService = new Map<string, AffidavitFieldConfig[]>();
@@ -1091,6 +1112,7 @@ export class AffidavitRepository {
           fulfilmentMethod: s.fulfilmentMethod || 'admin_processing',
           estimatedMinutes: s.estimatedMinutes ?? 15,
           iconName: s.iconName || 'FileText',
+          imageUrl: this.store.serviceImages?.[s.id]?.imageUrl || s.imageUrl || null,
           deliveryFields: this.normalizeDeliveryFields(s.deliveryFields),
           fields
         };
@@ -1111,7 +1133,13 @@ export class AffidavitRepository {
     if (this.pool) {
       try {
         const svcRes = await this.pool.query(
-          'SELECT * FROM affidavit_services WHERE id = $1 OR slug = $1 LIMIT 1',
+          `SELECT id, number_order, slug, title, description, instructions, category_group,
+                  category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
+                  icon_name, image_url, external_url, external_instructions,
+                  required_customer_fields, required_document_types, delivery_fields,
+                  requires_passport_photo, requires_signature, fee_ngn, payment_required,
+                  is_active, updated_at
+           FROM affidavit_services WHERE id = $1 OR slug = $1 LIMIT 1`,
           [clean]
         );
         if (svcRes.rows.length === 0) return null;
@@ -1137,6 +1165,7 @@ export class AffidavitRepository {
       fulfilmentMethod: svc.fulfilmentMethod || 'admin_processing',
       estimatedMinutes: svc.estimatedMinutes ?? 15,
       iconName: svc.iconName || 'FileText',
+      imageUrl: this.store.serviceImages?.[svc.id]?.imageUrl || svc.imageUrl || null,
       deliveryFields: this.normalizeDeliveryFields(svc.deliveryFields),
       fields
     };
@@ -1252,6 +1281,98 @@ export class AffidavitRepository {
       this.saveLocalStore();
     }
     return await this.getServiceByIdOrSlug(id);
+  }
+
+  public async getServiceImage(idOrSlug: string): Promise<{
+    id: string;
+    imageUrl: string | null;
+    imageMime: string | null;
+    imagePath: string | null;
+    imageData: string | null;
+  } | null> {
+    const clean = idOrSlug.trim();
+    if (this.pool) {
+      try {
+        const res = await this.pool.query(
+          'SELECT id, image_url, image_mime, image_path, image_data FROM affidavit_services WHERE id = $1 OR slug = $1 LIMIT 1',
+          [clean]
+        );
+        if (res.rows.length === 0) return null;
+        const r = res.rows[0];
+        return {
+          id: r.id,
+          imageUrl: r.image_url || null,
+          imageMime: r.image_mime || null,
+          imagePath: r.image_path || null,
+          imageData: r.image_data || null
+        };
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+    const svc = this.store.services.find((s) => s.id === clean || s.slug === clean);
+    if (!svc) return null;
+    const img = this.store.serviceImages?.[svc.id];
+    return {
+      id: svc.id,
+      imageUrl: img?.imageUrl || svc.imageUrl || null,
+      imageMime: img?.imageMime || null,
+      imagePath: img?.imagePath || null,
+      imageData: null
+    };
+  }
+
+  public async updateServiceImage(
+    id: string,
+    payload: {
+      imageUrl: string | null;
+      imageMime: string | null;
+      imagePath: string | null;
+      imageData: string | null;
+    }
+  ): Promise<{ previousPath: string | null; service: AffidavitServiceRecord | null }> {
+    const current = await this.getServiceImage(id);
+    if (!current) {
+      return { previousPath: null, service: null };
+    }
+    const previousPath = current.imagePath || null;
+
+    if (this.pool) {
+      try {
+        await this.pool.query(
+          `UPDATE affidavit_services
+           SET image_url = $2, image_mime = $3, image_path = $4, image_data = $5, updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1`,
+          [current.id, payload.imageUrl, payload.imageMime, payload.imagePath, payload.imageData]
+        );
+        return { previousPath, service: await this.getServiceByIdOrSlug(current.id) };
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    if (!this.store.serviceImages) {
+      this.store.serviceImages = {};
+    }
+    if (payload.imageUrl && payload.imageMime && payload.imagePath) {
+      this.store.serviceImages[current.id] = {
+        imageUrl: payload.imageUrl,
+        imageMime: payload.imageMime,
+        imagePath: payload.imagePath
+      };
+    } else {
+      delete this.store.serviceImages[current.id];
+    }
+    const idx = this.store.services.findIndex((s) => s.id === current.id);
+    if (idx !== -1) {
+      this.store.services[idx] = {
+        ...this.store.services[idx],
+        imageUrl: payload.imageUrl,
+        updatedAt: new Date().toISOString()
+      };
+    }
+    this.saveLocalStore();
+    return { previousPath, service: await this.getServiceByIdOrSlug(current.id) };
   }
 
   public async bulkUpdatePricing(feeNgn: number, paymentRequired: boolean): Promise<AffidavitServiceRecord[]> {

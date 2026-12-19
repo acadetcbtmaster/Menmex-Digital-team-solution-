@@ -185,7 +185,8 @@
       "feeNgn": 5000,
       "paymentRequired": true,
       "isActive": true,
-      "updatedAt": "2026-12-16T12:54:12.534Z"
+      "updatedAt": "2026-12-19T18:15:47.677Z",
+      "imageUrl": null
     },
     {
       "id": "aff-svc-02",
@@ -2752,6 +2753,19 @@
       "sortOrder": 1
     },
     {
+      "id": "fld-lga-id-community",
+      "affidavitServiceId": "svc-lga-letter-of-identification",
+      "fieldKey": "community_of_origin",
+      "label": "Community of Origin",
+      "fieldType": "text",
+      "placeholder": "Enter your community or town of origin",
+      "helpText": "This appears directly in the identification letter body.",
+      "options": [],
+      "validationRules": {},
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
       "id": "aff-svc-01-fld-2",
       "affidavitServiceId": "aff-svc-01",
       "fieldKey": "receiving_authority",
@@ -3256,6 +3270,19 @@
         "minLength": 5
       },
       "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "fld-lga-id-council",
+      "affidavitServiceId": "svc-lga-letter-of-identification",
+      "fieldKey": "council_name",
+      "label": "Local Government Council Name (Optional)",
+      "fieldType": "text",
+      "placeholder": "Leave blank to use your LGA name as the heading",
+      "helpText": "If filled, this exact council/LGA title is used as the letter heading and closing.",
+      "options": [],
+      "validationRules": {},
+      "isRequired": false,
       "sortOrder": 2
     },
     {
@@ -4578,32 +4605,6 @@
       "options": [],
       "isRequired": true,
       "sortOrder": 7
-    },
-    {
-      "id": "fld-lga-id-community",
-      "affidavitServiceId": "svc-lga-letter-of-identification",
-      "fieldKey": "community_of_origin",
-      "label": "Community of Origin",
-      "fieldType": "text",
-      "placeholder": "Enter your community or town of origin",
-      "helpText": "This appears directly in the identification letter body.",
-      "options": [],
-      "validationRules": {},
-      "isRequired": true,
-      "sortOrder": 1
-    },
-    {
-      "id": "fld-lga-id-council",
-      "affidavitServiceId": "svc-lga-letter-of-identification",
-      "fieldKey": "council_name",
-      "label": "Local Government Council Name (Optional)",
-      "fieldType": "text",
-      "placeholder": "Leave blank to use your LGA name as the heading",
-      "helpText": "If filled, this exact council/LGA title is used as the letter heading and closing.",
-      "options": [],
-      "validationRules": {},
-      "isRequired": false,
-      "sortOrder": 2
     }
   ],
   "templates": [
@@ -5307,6 +5308,7 @@
     }
   ],
   "payments": [],
+  "serviceImages": {},
   "pricingMigratedV2": true,
   "catalogSeeded": true
 }

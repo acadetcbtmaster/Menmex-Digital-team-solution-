@@ -242,6 +242,41 @@
   "generatedDocuments": [],
   "auditLogs": [
     {
+      "id": "log-1797704147680-d90749",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_service_image_removed",
+      "details": {
+        "serviceId": "aff-svc-01"
+      },
+      "createdAt": "2026-12-19T18:15:47.680Z"
+    },
+    {
+      "id": "log-1797704147666-3062ee",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_service_image_updated",
+      "details": {
+        "serviceId": "aff-svc-01",
+        "imageUrl": "/api/affidavits/services/aff-svc-01/image?v=1797704147664"
+      },
+      "createdAt": "2026-12-19T18:15:47.667Z"
+    },
+    {
+      "id": "log-1797704147641-7582d5",
+      "applicationId": null,
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_service_image_updated",
+      "details": {
+        "serviceId": "aff-svc-01",
+        "imageUrl": "/api/affidavits/services/aff-svc-01/image?v=1797704147639"
+      },
+      "createdAt": "2026-12-19T18:15:47.641Z"
+    },
+    {
       "id": "log-1797677029499-47f67f",
       "applicationId": "aff-app-1797677029468-317",
       "userId": "admin",
