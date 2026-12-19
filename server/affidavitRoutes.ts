@@ -1147,7 +1147,9 @@ export function registerAffidavitRoutes(
         isPreviewSample: !application,
         rawDocumentsWithPaths: rawDocs,
         authorisedOfficerNameOverride: body.authorisedOfficerName ? String(body.authorisedOfficerName).trim() : null,
-        issueDateOverride: body.issueDate ? String(body.issueDate).trim() : null
+        issueDateOverride: body.issueDate ? String(body.issueDate).trim() : null,
+        councilHeaderOverride: body.councilHeader ? String(body.councilHeader).trim() : null,
+        signingTitleOverride: body.signingTitle ? String(body.signingTitle).trim() : null
       });
 
       res.setHeader('Content-Type', 'application/pdf');
@@ -1526,6 +1528,12 @@ export function registerAffidavitRoutes(
       const issueDateOverride = req.body?.issueDate
         ? String(req.body.issueDate).trim().slice(0, 60)
         : null;
+      const councilHeaderOverride = req.body?.councilHeader
+        ? String(req.body.councilHeader).trim().slice(0, 160)
+        : null;
+      const signingTitleOverride = req.body?.signingTitle
+        ? String(req.body.signingTitle).trim().slice(0, 160)
+        : null;
 
       const { buffer, submittedDateUsed } = await generateDynamicPdfBuffer({
         template,
@@ -1536,7 +1544,9 @@ export function registerAffidavitRoutes(
         isPreviewSample: false,
         rawDocumentsWithPaths: rawDocs,
         authorisedOfficerNameOverride,
-        issueDateOverride
+        issueDateOverride,
+        councilHeaderOverride,
+        signingTitleOverride
       });
 
       const safeOwnerFolder = appRecord.userId.replace(/[^a-zA-Z0-9_-]/g, '_');

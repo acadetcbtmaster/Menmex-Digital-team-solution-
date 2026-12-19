@@ -102,7 +102,9 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [previewingTemplatePdf, setPreviewingTemplatePdf] = useState(false);
   const [pdfTemplateOverride, setPdfTemplateOverride] = useState('');
+  const [pdfCouncilHeader, setPdfCouncilHeader] = useState('');
   const [pdfOfficerName, setPdfOfficerName] = useState('');
+  const [pdfSigningTitle, setPdfSigningTitle] = useState('');
   const [pdfIssueDate, setPdfIssueDate] = useState('');
 
   // Digital product delivery form state
@@ -210,7 +212,10 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
     setRejectionReason(app.rejectionReason || '');
     const matchedSvc = services.find((s) => s.id === app.affidavitServiceId);
     setPdfTemplateOverride(matchedSvc?.templateId || '');
+    const submittedCouncil = (app.answers || []).find((a) => a.fieldKey === 'council_name')?.fieldValue || '';
+    setPdfCouncilHeader(submittedCouncil);
     setPdfOfficerName('');
+    setPdfSigningTitle('');
     setPdfIssueDate('');
     setDigitalPin(app.fulfilmentPayload?.pin || '');
     setDigitalSerial(app.fulfilmentPayload?.serialNumber || '');
@@ -297,7 +302,9 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
           body: JSON.stringify({
             templateId: pdfTemplateOverride,
             applicationId: selectedApp.id,
+            councilHeader: pdfCouncilHeader.trim() || undefined,
             authorisedOfficerName: pdfOfficerName.trim() || undefined,
+            signingTitle: pdfSigningTitle.trim() || undefined,
             issueDate: pdfIssueDate.trim() || undefined
           })
         },
@@ -334,7 +341,9 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             templateId: pdfTemplateOverride || undefined,
+            councilHeader: pdfCouncilHeader.trim() || undefined,
             authorisedOfficerName: pdfOfficerName.trim() || undefined,
+            signingTitle: pdfSigningTitle.trim() || undefined,
             issueDate: pdfIssueDate.trim() || undefined,
             targetStatus: 'Completed'
           })
@@ -1176,13 +1185,37 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100">
                           <div>
                             <label className="block text-[11px] font-bold text-[#111827] mb-1">
+                              Header Council / LGA Name (Optional override)
+                            </label>
+                            <input
+                              type="text"
+                              value={pdfCouncilHeader}
+                              onChange={(e) => setPdfCouncilHeader(e.target.value)}
+                              placeholder="Defaults to applicant's submitted LGA"
+                              className="w-full min-h-[38px] px-3 py-1.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-[#111827] mb-1">
                               Authorised Officer&apos;s Name (For Approval)
                             </label>
                             <input
                               type="text"
                               value={pdfOfficerName}
                               onChange={(e) => setPdfOfficerName(e.target.value)}
-                              placeholder="e.g. UGWU OLIVER"
+                              placeholder="Enter approving officer's full name"
+                              className="w-full min-h-[38px] px-3 py-1.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-[#111827] mb-1">
+                              Signing Title (Optional)
+                            </label>
+                            <input
+                              type="text"
+                              value={pdfSigningTitle}
+                              onChange={(e) => setPdfSigningTitle(e.target.value)}
+                              placeholder="Local Government Chairman / Secretary"
                               className="w-full min-h-[38px] px-3 py-1.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
                             />
                           </div>

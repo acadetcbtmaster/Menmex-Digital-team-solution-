@@ -43,6 +43,94 @@
       "passportPhotoDocId": null,
       "signatureDocId": null,
       "updatedAt": "2026-12-18T15:21:56.097Z"
+    },
+    {
+      "userId": "usr-1797676999227-b0abb11e",
+      "firstName": "Adaeze",
+      "middleName": "Chidinma",
+      "surname": "Okafor",
+      "dateOfBirth": "",
+      "gender": "",
+      "maritalStatus": "",
+      "occupation": "",
+      "phoneNumber": "08031112222",
+      "email": "lga.dyn.app1.1797676999224@example.com",
+      "residentialAddress": "12 Oluwalogbon Street, Ogudu, Lagos",
+      "nationality": "Nigerian",
+      "stateOfOrigin": "Lagos",
+      "lga": "Kosofe",
+      "townOfOrigin": "",
+      "idType": "NIN",
+      "idNumber": "",
+      "passportPhotoDocId": null,
+      "signatureDocId": null,
+      "updatedAt": "2026-12-19T10:43:19.298Z"
+    },
+    {
+      "userId": "usr-1797677014414-6bd7768e",
+      "firstName": "Adaeze",
+      "middleName": "Chidinma",
+      "surname": "Okafor",
+      "dateOfBirth": "",
+      "gender": "",
+      "maritalStatus": "",
+      "occupation": "",
+      "phoneNumber": "08031112222",
+      "email": "lga.dyn.app1.1797677014412@example.com",
+      "residentialAddress": "12 Oluwalogbon Street, Ogudu, Lagos",
+      "nationality": "Nigerian",
+      "stateOfOrigin": "Lagos",
+      "lga": "Kosofe",
+      "townOfOrigin": "",
+      "idType": "NIN",
+      "idNumber": "",
+      "passportPhotoDocId": null,
+      "signatureDocId": null,
+      "updatedAt": "2026-12-19T10:43:34.474Z"
+    },
+    {
+      "userId": "usr-1797677029289-2b5a48b7",
+      "firstName": "Adaeze",
+      "middleName": "Chidinma",
+      "surname": "Okafor",
+      "dateOfBirth": "",
+      "gender": "",
+      "maritalStatus": "",
+      "occupation": "",
+      "phoneNumber": "08031112222",
+      "email": "lga.dyn.app1.1797677029279@example.com",
+      "residentialAddress": "12 Oluwalogbon Street, Ogudu, Lagos",
+      "nationality": "Nigerian",
+      "stateOfOrigin": "Lagos",
+      "lga": "Kosofe",
+      "townOfOrigin": "",
+      "idType": "NIN",
+      "idNumber": "",
+      "passportPhotoDocId": null,
+      "signatureDocId": null,
+      "updatedAt": "2026-12-19T10:43:49.344Z"
+    },
+    {
+      "userId": "usr-1797677029414-4d31d0d1",
+      "firstName": "Ibrahim",
+      "middleName": "Musa",
+      "surname": "Danjuma",
+      "dateOfBirth": "",
+      "gender": "",
+      "maritalStatus": "",
+      "occupation": "",
+      "phoneNumber": "08094445555",
+      "email": "lga.dyn.app2.1797677029405@example.com",
+      "residentialAddress": "45 Dutse Road, Kubwa, Abuja",
+      "nationality": "Nigerian",
+      "stateOfOrigin": "FCT",
+      "lga": "Bwari",
+      "townOfOrigin": "",
+      "idType": "NIN",
+      "idNumber": "",
+      "passportPhotoDocId": null,
+      "signatureDocId": null,
+      "updatedAt": "2026-12-19T10:43:49.466Z"
     }
   ],
   "services": [
@@ -1937,6 +2025,43 @@
       "updatedAt": "2026-12-17T18:10:44.687Z"
     },
     {
+      "id": "svc-lga-letter-of-identification",
+      "numberOrder": 38,
+      "slug": "letter-of-local-government-identification",
+      "title": "Letter / Certificate of Local Government Identification",
+      "description": "Apply for a Local Government Letter of Identification customised dynamically to your Local Government Area, State, council, and community of origin. Applications remain pending verification and approval before official issuance.",
+      "instructions": "Enter your full name, residential address, Local Government Area, State of origin, community of origin, and optional Council name accurately. Your letter heading and body will automatically reflect your details and remain pending approval before issuance.",
+      "categoryGroup": "Local Government & Identification",
+      "categoryId": "cat-affidavits-attestations",
+      "fulfilmentMethod": "automatic_pdf",
+      "templateId": "tpl-lga-letter-of-identification",
+      "estimatedMinutes": 15,
+      "processingInfo": "Pending verification and approval by the relevant Local Government authority before official issuance.",
+      "iconName": "FileText",
+      "externalUrl": "",
+      "externalInstructions": "",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "residentialAddress",
+        "lga",
+        "stateOfOrigin",
+        "phoneNumber",
+        "email"
+      ],
+      "requiredDocumentTypes": [],
+      "deliveryFields": [],
+      "requiresPassportPhoto": false,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-19T10:43:49.275Z",
+      "isReady": true,
+      "readinessReason": null
+    },
+    {
       "id": "svc-dyn-mxrvkmtf-yt6",
       "numberOrder": 39,
       "slug": "test-waec-result-checker-pin",
@@ -2605,6 +2730,19 @@
       "affidavitServiceId": "svc-dyn-mxrvkmu1-41a",
       "fieldKey": "reason_text",
       "label": "Purpose",
+      "fieldType": "text",
+      "placeholder": "",
+      "helpText": "",
+      "options": [],
+      "validationRules": {},
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "svc-dyn-mxt4ze5k-xyk-fld-1797607316073-1",
+      "affidavitServiceId": "svc-dyn-mxt4ze5k-xyk",
+      "fieldKey": "candidate_name",
+      "label": "Candidate Full Name",
       "fieldType": "text",
       "placeholder": "",
       "helpText": "",
@@ -4442,20 +4580,99 @@
       "sortOrder": 7
     },
     {
-      "id": "svc-dyn-mxt4ze5k-xyk-fld-1797607316073-1",
-      "affidavitServiceId": "svc-dyn-mxt4ze5k-xyk",
-      "fieldKey": "candidate_name",
-      "label": "Candidate Full Name",
+      "id": "fld-lga-id-community",
+      "affidavitServiceId": "svc-lga-letter-of-identification",
+      "fieldKey": "community_of_origin",
+      "label": "Community of Origin",
       "fieldType": "text",
-      "placeholder": "",
-      "helpText": "",
+      "placeholder": "Enter your community or town of origin",
+      "helpText": "This appears directly in the identification letter body.",
       "options": [],
       "validationRules": {},
       "isRequired": true,
       "sortOrder": 1
+    },
+    {
+      "id": "fld-lga-id-council",
+      "affidavitServiceId": "svc-lga-letter-of-identification",
+      "fieldKey": "council_name",
+      "label": "Local Government Council Name (Optional)",
+      "fieldType": "text",
+      "placeholder": "Leave blank to use your LGA name as the heading",
+      "helpText": "If filled, this exact council/LGA title is used as the letter heading and closing.",
+      "options": [],
+      "validationRules": {},
+      "isRequired": false,
+      "sortOrder": 2
     }
   ],
   "templates": [
+    {
+      "id": "tpl-lga-letter-of-identification",
+      "name": "Letter of Identification (Dynamic LGA Template)",
+      "description": "Reusable A4 portrait Letter of Identification format. Dynamically populates the LGA/Council heading, State subheading, applicant full name, residential address, community of origin, council name, issue date, and authorised officer name for each applicant.",
+      "headerBannerText": "{{lga_name}}",
+      "subHeaderText": "{{state_name}}, NIGERIA",
+      "recipientBlock": "TO WHOM IT MAY CONCERN",
+      "documentTitle": "LETTER OF IDENTIFICATION",
+      "bodyBlocks": [
+        {
+          "id": "lga-id-blk-1",
+          "text": "This is to certify that {{full_name}}, whose residential address is {{residential_address}}, has been presented for identification as an indigene of {{community_of_origin}}, within {{lga_name}}, {{state_name}}, Nigeria.",
+          "align": "left",
+          "bold": false,
+          "marginBottom": 14
+        },
+        {
+          "id": "lga-id-blk-2",
+          "text": "Following the appropriate verification of the applicant’s personal details and community of origin by the relevant authorities, the applicant may be recognised as an indigene of the Local Government Area, subject to the records and confirmation maintained by {{council_name}}.",
+          "align": "left",
+          "bold": false,
+          "marginBottom": 14
+        },
+        {
+          "id": "lga-id-blk-3",
+          "text": "This letter is intended to serve as a formal record of identification for presentation to the relevant institution, organisation, or authority requesting confirmation of the applicant’s local government and community of origin.",
+          "align": "left",
+          "bold": false,
+          "marginBottom": 14
+        },
+        {
+          "id": "lga-id-blk-4",
+          "text": "It is issued at the applicant’s request for official purposes and is subject to confirmation and authentication by the authorised officials of {{lga_name}}.",
+          "align": "left",
+          "bold": false,
+          "marginBottom": 14
+        }
+      ],
+      "footerSignatureText": "Thank you.\n\nYours faithfully,\n\n{{authorised_officer_name}}\nFor: {{signing_title}}\n{{lga_name}}\n\nDate: {{issue_date}}",
+      "fontFamily": "Times",
+      "titleFontSize": 15,
+      "bodyFontSize": 11,
+      "lineGap": 5,
+      "marginTop": 74,
+      "marginRight": 77,
+      "marginBottom": 56,
+      "marginLeft": 77,
+      "showReferenceHeader": false,
+      "showSubmissionDate": false,
+      "fieldMappings": {
+        "__layout_preset": "lga_identification_exact",
+        "community_of_origin": "community_of_origin",
+        "council_name": "council_name",
+        "lga_name": "lga",
+        "state_name": "state_of_origin",
+        "issue_date": "issue_date",
+        "authorised_officer_name": "authorised_officer_name",
+        "signing_title": "signing_title"
+      },
+      "sampleFileName": null,
+      "sampleFileMime": null,
+      "sampleFilePath": null,
+      "isActive": true,
+      "createdAt": "2026-12-19T10:36:18.594Z",
+      "updatedAt": "2026-12-19T10:38:12.592Z"
+    },
     {
       "id": "tpl-mxrvkmqp-3cox",
       "name": "Verification Age Declaration Template",
@@ -4503,6 +4720,22 @@
     }
   ],
   "generatedDocuments": [
+    {
+      "id": "sgd-1797677029495-9stl",
+      "applicationId": "aff-app-1797677029468-317",
+      "templateId": "tpl-lga-letter-of-identification",
+      "documentId": "aff-gen-1797677029493-795",
+      "submittedDateUsed": "2026-12-19T10:43:49.468Z",
+      "createdAt": "2026-12-19T10:43:49.495Z"
+    },
+    {
+      "id": "sgd-1797677029390-6knt",
+      "applicationId": "aff-app-1797677029348-546",
+      "templateId": "tpl-lga-letter-of-identification",
+      "documentId": "aff-gen-1797677029387-152",
+      "submittedDateUsed": "2026-12-19T10:43:49.348Z",
+      "createdAt": "2026-12-19T10:43:49.390Z"
+    },
     {
       "id": "sgd-1797531044716-bga0",
       "applicationId": "aff-app-1797531044699-624",
@@ -4593,6 +4826,82 @@
     }
   ],
   "applications": [
+    {
+      "id": "aff-app-1797677029468-317",
+      "referenceNumber": "DOC-2026-835990",
+      "userId": "usr-1797677029414-4d31d0d1",
+      "affidavitServiceId": "svc-lga-letter-of-identification",
+      "affidavitTitleSnapshot": "Letter / Certificate of Local Government Identification",
+      "categoryIdSnapshot": "cat-affidavits-attestations",
+      "categoryNameSnapshot": "AFFIDAVITS & ATTESTATIONS",
+      "fulfilmentMethodSnapshot": "automatic_pdf",
+      "status": "Completed",
+      "paymentId": null,
+      "paymentReference": null,
+      "customerInfoSnapshot": {
+        "firstName": "Ibrahim",
+        "middleName": "Musa",
+        "surname": "Danjuma",
+        "residentialAddress": "45 Dutse Road, Kubwa, Abuja",
+        "lga": "Bwari",
+        "stateOfOrigin": "FCT",
+        "phoneNumber": "08094445555",
+        "email": "lga.dyn.app2.1797677029405@example.com"
+      },
+      "declarationConfirmed": true,
+      "adminNotes": "",
+      "correctionNote": null,
+      "rejectionReason": null,
+      "finalDocumentId": "aff-gen-1797677029493-795",
+      "fulfilmentPayload": {
+        "method": "automatic_pdf",
+        "deliveredAt": "2026-12-19T10:43:49.496Z",
+        "deliveredByName": "Isaiah (MNX)"
+      },
+      "fulfilledAt": "2026-12-19T10:43:49.496Z",
+      "fulfilledBy": "admin",
+      "submittedAt": "2026-12-19T10:43:49.468Z",
+      "createdAt": "2026-12-19T10:43:49.468Z",
+      "updatedAt": "2026-12-19T10:43:49.497Z"
+    },
+    {
+      "id": "aff-app-1797677029348-546",
+      "referenceNumber": "DOC-2026-877726",
+      "userId": "usr-1797677029289-2b5a48b7",
+      "affidavitServiceId": "svc-lga-letter-of-identification",
+      "affidavitTitleSnapshot": "Letter / Certificate of Local Government Identification",
+      "categoryIdSnapshot": "cat-affidavits-attestations",
+      "categoryNameSnapshot": "AFFIDAVITS & ATTESTATIONS",
+      "fulfilmentMethodSnapshot": "automatic_pdf",
+      "status": "Completed",
+      "paymentId": null,
+      "paymentReference": null,
+      "customerInfoSnapshot": {
+        "firstName": "Adaeze",
+        "middleName": "Chidinma",
+        "surname": "Okafor",
+        "residentialAddress": "12 Oluwalogbon Street, Ogudu, Lagos",
+        "lga": "Kosofe",
+        "stateOfOrigin": "Lagos",
+        "phoneNumber": "08031112222",
+        "email": "lga.dyn.app1.1797677029279@example.com"
+      },
+      "declarationConfirmed": true,
+      "adminNotes": "",
+      "correctionNote": null,
+      "rejectionReason": null,
+      "finalDocumentId": "aff-gen-1797677029387-152",
+      "fulfilmentPayload": {
+        "method": "automatic_pdf",
+        "deliveredAt": "2026-12-19T10:43:49.391Z",
+        "deliveredByName": "Isaiah (MNX)"
+      },
+      "fulfilledAt": "2026-12-19T10:43:49.391Z",
+      "fulfilledBy": "admin",
+      "submittedAt": "2026-12-19T10:43:49.348Z",
+      "createdAt": "2026-12-19T10:43:49.348Z",
+      "updatedAt": "2026-12-19T10:43:49.392Z"
+    },
     {
       "id": "aff-app-1797607316098-322",
       "referenceNumber": "DOC-2026-333597",
@@ -4799,9 +5108,65 @@
       "fieldKey": "candidate_name",
       "fieldLabel": "Candidate Full Name",
       "fieldValue": "Chinedu Okafor"
+    },
+    {
+      "id": "aff-app-1797677029348-546-ans-1",
+      "applicationId": "aff-app-1797677029348-546",
+      "fieldKey": "community_of_origin",
+      "fieldLabel": "Community of Origin",
+      "fieldValue": "Ogudu"
+    },
+    {
+      "id": "aff-app-1797677029348-546-ans-2",
+      "applicationId": "aff-app-1797677029348-546",
+      "fieldKey": "council_name",
+      "fieldLabel": "Local Government Council Name (Optional)",
+      "fieldValue": ""
+    },
+    {
+      "id": "aff-app-1797677029468-317-ans-1",
+      "applicationId": "aff-app-1797677029468-317",
+      "fieldKey": "community_of_origin",
+      "fieldLabel": "Community of Origin",
+      "fieldValue": "Kubwa"
+    },
+    {
+      "id": "aff-app-1797677029468-317-ans-2",
+      "applicationId": "aff-app-1797677029468-317",
+      "fieldKey": "council_name",
+      "fieldLabel": "Local Government Council Name (Optional)",
+      "fieldValue": "Bwari Area Council"
     }
   ],
   "documents": [
+    {
+      "id": "aff-gen-1797677029493-795",
+      "applicationId": "aff-app-1797677029468-317",
+      "userId": "usr-1797677029414-4d31d0d1",
+      "documentCategory": "generated_official_pdf",
+      "originalFileName": "DOC-2026-835990_Letter _ Certificate of Local Government Identification.pdf",
+      "storedRelativePath": "usr-1797677029414-4d31d0d1/generated-532da03e-e4de-4501-aa36-7534a2b43e49.pdf",
+      "mimeType": "application/pdf",
+      "fileSize": 3837,
+      "sha256Checksum": "751e6e58d6995042098eeb3d935877d88aa6962d450ccf07e73f4522c79f519b",
+      "uploadedByRole": "admin",
+      "isFinalProcessed": true,
+      "createdAt": "2026-12-19T10:43:49.493Z"
+    },
+    {
+      "id": "aff-gen-1797677029387-152",
+      "applicationId": "aff-app-1797677029348-546",
+      "userId": "usr-1797677029289-2b5a48b7",
+      "documentCategory": "generated_official_pdf",
+      "originalFileName": "DOC-2026-877726_Letter _ Certificate of Local Government Identification.pdf",
+      "storedRelativePath": "usr-1797677029289-2b5a48b7/generated-d306382b-6942-4da8-9a12-d9b870c33afd.pdf",
+      "mimeType": "application/pdf",
+      "fileSize": 3917,
+      "sha256Checksum": "e1158ce64098f620ac90e4050e017111a4925e1e443eeac7d514cbe979bafec0",
+      "uploadedByRole": "admin",
+      "isFinalProcessed": true,
+      "createdAt": "2026-12-19T10:43:49.387Z"
+    },
     {
       "id": "aff-card-1797607316190-896",
       "applicationId": "aff-app-1797607316098-322",
@@ -4832,6 +5197,42 @@
     }
   ],
   "statusHistory": [
+    {
+      "id": "aff-app-1797677029468-317-hist-1797677029497",
+      "applicationId": "aff-app-1797677029468-317",
+      "status": "Completed",
+      "changedById": "admin",
+      "changedByName": "Isaiah (MNX)",
+      "note": "Generated official PDF (DOC-2026-835990_Letter _ Certificate of Local Government Identification.pdf) from template \"Letter of Identification (Dynamic LGA Template)\" using submission date 2026-12-19.",
+      "createdAt": "2026-12-19T10:43:49.497Z"
+    },
+    {
+      "id": "aff-app-1797677029468-317-hist-1",
+      "applicationId": "aff-app-1797677029468-317",
+      "status": "Submitted",
+      "changedById": "usr-1797677029414-4d31d0d1",
+      "changedByName": "Ibrahim Musa Danjuma",
+      "note": "Application submitted by customer.",
+      "createdAt": "2026-12-19T10:43:49.468Z"
+    },
+    {
+      "id": "aff-app-1797677029348-546-hist-1797677029392",
+      "applicationId": "aff-app-1797677029348-546",
+      "status": "Completed",
+      "changedById": "admin",
+      "changedByName": "Isaiah (MNX)",
+      "note": "Generated official PDF (DOC-2026-877726_Letter _ Certificate of Local Government Identification.pdf) from template \"Letter of Identification (Dynamic LGA Template)\" using submission date 2026-12-19.",
+      "createdAt": "2026-12-19T10:43:49.392Z"
+    },
+    {
+      "id": "aff-app-1797677029348-546-hist-1",
+      "applicationId": "aff-app-1797677029348-546",
+      "status": "Submitted",
+      "changedById": "usr-1797677029289-2b5a48b7",
+      "changedByName": "Adaeze Chidinma Okafor",
+      "note": "Application submitted by customer.",
+      "createdAt": "2026-12-19T10:43:49.348Z"
+    },
     {
       "id": "aff-app-1797607316098-322-hist-1797607316192",
       "applicationId": "aff-app-1797607316098-322",

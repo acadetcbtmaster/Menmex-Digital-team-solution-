@@ -452,6 +452,102 @@
   ],
   "notificationLogs": [
     {
+      "id": "notif-1797677029499-843",
+      "type": "enquiry",
+      "referenceOrSubject": "[DOCUMENT READY] DOC-2026-835990",
+      "senderName": "Ibrahim Danjuma",
+      "senderPhone": "08094445555",
+      "timestamp": "2026-12-19 10:43:49",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "sent",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Automated notification sent to idrismohamed2521@gmail.com"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
+      "id": "notif-1797677029470-443",
+      "type": "enquiry",
+      "referenceOrSubject": "[SERVICE] DOC-2026-835990",
+      "senderName": "Ibrahim Danjuma",
+      "senderPhone": "08094445555",
+      "timestamp": "2026-12-19 10:43:49",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "sent",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Automated notification sent to idrismohamed2521@gmail.com"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
+      "id": "notif-1797677029394-206",
+      "type": "enquiry",
+      "referenceOrSubject": "[DOCUMENT READY] DOC-2026-877726",
+      "senderName": "Adaeze Okafor",
+      "senderPhone": "08031112222",
+      "timestamp": "2026-12-19 10:43:49",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "sent",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Automated notification sent to idrismohamed2521@gmail.com"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
+      "id": "notif-1797677029352-972",
+      "type": "enquiry",
+      "referenceOrSubject": "[SERVICE] DOC-2026-877726",
+      "senderName": "Adaeze Okafor",
+      "senderPhone": "08031112222",
+      "timestamp": "2026-12-19 10:43:49",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "sent",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Automated notification sent to idrismohamed2521@gmail.com"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
       "id": "notif-1797607316195-401",
       "type": "enquiry",
       "referenceOrSubject": "[COMPLETED] DOC-2026-333597",

@@ -1,6 +1,58 @@
 {
   "userProfiles": [
     {
+      "id": "usr-1797677029414-4d31d0d1",
+      "fullName": "Ibrahim Musa Danjuma",
+      "email": "lga.dyn.app2.1797677029405@example.com",
+      "phoneNumber": "08094445555",
+      "passwordHash": "1652d331a42a76029c5e26859fdbac02:35f9338719611c6fc607396bf1cccbbee9b20aa11252869794c2d541576bd9ccfe01874a2e35f3bc6bc7980d2d0c4743f88f2777a28d4170b91b5d9132fa62eb",
+      "emailVerified": false,
+      "emailVerificationToken": "3f38e43c97951817f00dbbd8109a20630817c4c549d03ad3",
+      "profilePhotoUrl": "",
+      "role": "student",
+      "createdAt": "2026-12-19T10:43:49.414Z",
+      "updatedAt": "2026-12-19T10:43:49.414Z"
+    },
+    {
+      "id": "usr-1797677029289-2b5a48b7",
+      "fullName": "Adaeze Chidinma Okafor",
+      "email": "lga.dyn.app1.1797677029279@example.com",
+      "phoneNumber": "08031112222",
+      "passwordHash": "f5286e23ab07680ffa7dd91d6c1a1d17:ec2ac100b878dbbab03dfe458b4edfb57dcf7534c06b4aae52455ee6d1bb9529b1e1b3b3bf044e8f452cbc95ec36aa42ab95289f571c018ce21944a149ab021f",
+      "emailVerified": false,
+      "emailVerificationToken": "f0341c68a5d72c8a799a343392efe65e9ed5ad4caa0d7e46",
+      "profilePhotoUrl": "",
+      "role": "student",
+      "createdAt": "2026-12-19T10:43:49.289Z",
+      "updatedAt": "2026-12-19T10:43:49.289Z"
+    },
+    {
+      "id": "usr-1797677014414-6bd7768e",
+      "fullName": "Adaeze Chidinma Okafor",
+      "email": "lga.dyn.app1.1797677014412@example.com",
+      "phoneNumber": "08031112222",
+      "passwordHash": "c08cdf833d157a7967a969a4b747dfc0:fa2cb98ecde23ee4f154b8b2bd9e94858a6112762f76118f8693191cb35c5c3fd54e412848eac4a19c7133d0204edfe8fabfd1850106751b70f150d865aef50d",
+      "emailVerified": false,
+      "emailVerificationToken": "0b4311fa104361a16ff0292f3a06693d243b1ab15026e2ef",
+      "profilePhotoUrl": "",
+      "role": "student",
+      "createdAt": "2026-12-19T10:43:34.414Z",
+      "updatedAt": "2026-12-19T10:43:34.414Z"
+    },
+    {
+      "id": "usr-1797676999227-b0abb11e",
+      "fullName": "Adaeze Chidinma Okafor",
+      "email": "lga.dyn.app1.1797676999224@example.com",
+      "phoneNumber": "08031112222",
+      "passwordHash": "8169ea190e4201ae86f1ac7c9886f0c5:472f29cdf955e17d2f36b6f5c2ce31fa5d73644327c598bf175b1e883a2c93e5ff099a60a9f57425b43bccf06d15c2a82e70d6b100aed5c1183543ff7e73ada2",
+      "emailVerified": false,
+      "emailVerificationToken": "0b3db2afafbc6823f379d24c6e1505fa5c2f9f54a6b1ead4",
+      "profilePhotoUrl": "",
+      "role": "student",
+      "createdAt": "2026-12-19T10:43:19.227Z",
+      "updatedAt": "2026-12-19T10:43:19.227Z"
+    },
+    {
       "id": "usr-1797607315976-49f76dc8",
       "fullName": "Amaka Other Customer",
       "email": "amaka.1797607315904@example.com",
@@ -189,6 +241,78 @@
   "reviews": [],
   "generatedDocuments": [],
   "auditLogs": [
+    {
+      "id": "log-1797677029499-47f67f",
+      "applicationId": "aff-app-1797677029468-317",
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_dynamic_pdf_generated",
+      "details": {
+        "referenceNumber": "DOC-2026-835990",
+        "templateId": "tpl-lga-letter-of-identification",
+        "documentId": "aff-gen-1797677029493-795",
+        "submittedDateUsed": "2026-12-19T10:43:49.468Z"
+      },
+      "createdAt": "2026-12-19T10:43:49.496Z"
+    },
+    {
+      "id": "log-1797677029458-d3a0e9",
+      "applicationId": null,
+      "userId": "usr-1797677029414-4d31d0d1",
+      "actorRole": "student",
+      "action": "student_registered",
+      "details": {
+        "email": "lga.dyn.app2.1797677029405@example.com"
+      },
+      "createdAt": "2026-12-19T10:43:49.414Z"
+    },
+    {
+      "id": "log-1797677029394-75f2e4",
+      "applicationId": "aff-app-1797677029348-546",
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_dynamic_pdf_generated",
+      "details": {
+        "referenceNumber": "DOC-2026-877726",
+        "templateId": "tpl-lga-letter-of-identification",
+        "documentId": "aff-gen-1797677029387-152",
+        "submittedDateUsed": "2026-12-19T10:43:49.348Z"
+      },
+      "createdAt": "2026-12-19T10:43:49.391Z"
+    },
+    {
+      "id": "log-1797677029333-b3ec04",
+      "applicationId": null,
+      "userId": "usr-1797677029289-2b5a48b7",
+      "actorRole": "student",
+      "action": "student_registered",
+      "details": {
+        "email": "lga.dyn.app1.1797677029279@example.com"
+      },
+      "createdAt": "2026-12-19T10:43:49.289Z"
+    },
+    {
+      "id": "log-1797677014469-397afa",
+      "applicationId": null,
+      "userId": "usr-1797677014414-6bd7768e",
+      "actorRole": "student",
+      "action": "student_registered",
+      "details": {
+        "email": "lga.dyn.app1.1797677014412@example.com"
+      },
+      "createdAt": "2026-12-19T10:43:34.414Z"
+    },
+    {
+      "id": "log-1797676999292-36732c",
+      "applicationId": null,
+      "userId": "usr-1797676999227-b0abb11e",
+      "actorRole": "student",
+      "action": "student_registered",
+      "details": {
+        "email": "lga.dyn.app1.1797676999224@example.com"
+      },
+      "createdAt": "2026-12-19T10:43:19.227Z"
+    },
     {
       "id": "log-1797607316219-e3bca4",
       "applicationId": "aff-app-1797607316098-322",

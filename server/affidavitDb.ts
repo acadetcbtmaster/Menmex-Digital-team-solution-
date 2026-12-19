@@ -156,8 +156,17 @@ export class AffidavitRepository {
 
         const existingTemplates: DocumentTemplateRecord[] = Array.isArray(raw.templates) ? raw.templates : [];
         let templatesMutated = false;
-        if (!existingTemplates.some((t) => t.id === LGA_IDENTIFICATION_TEMPLATE_ID)) {
-          existingTemplates.unshift(buildLgaIdentificationTemplateSeed());
+        const freshLgaTpl = buildLgaIdentificationTemplateSeed();
+        const existingLgaTplIdx = existingTemplates.findIndex((t) => t.id === LGA_IDENTIFICATION_TEMPLATE_ID);
+        if (existingLgaTplIdx === -1) {
+          existingTemplates.unshift(freshLgaTpl);
+          templatesMutated = true;
+        } else if (existingTemplates[existingLgaTplIdx].name === 'Letter of Identification (Igbo Etiti LGA Exact)') {
+          existingTemplates[existingLgaTplIdx] = {
+            ...existingTemplates[existingLgaTplIdx],
+            ...freshLgaTpl,
+            createdAt: existingTemplates[existingLgaTplIdx].createdAt || freshLgaTpl.createdAt
+          };
           templatesMutated = true;
         }
 
@@ -175,6 +184,37 @@ export class AffidavitRepository {
             if (!fldMap.has(f.id)) fldMap.set(f.id, f);
           }
           lgaSvcAdded = true;
+        } else if (svcMap.has(LGA_IDENTIFICATION_SERVICE_ID)) {
+          const existingSvc = svcMap.get(LGA_IDENTIFICATION_SERVICE_ID)!;
+          if (
+            Array.isArray(existingSvc.requiredCustomerFields) &&
+            existingSvc.requiredCustomerFields.includes('townOfOrigin') &&
+            existingSvc.templateId === LGA_IDENTIFICATION_TEMPLATE_ID
+          ) {
+            svcMap.set(LGA_IDENTIFICATION_SERVICE_ID, {
+              ...existingSvc,
+              description: lgaSeed.service.description,
+              instructions: lgaSeed.service.instructions,
+              requiredCustomerFields: existingSvc.requiredCustomerFields.filter((k) => k !== 'townOfOrigin')
+            });
+            lgaSvcAdded = true;
+          }
+          for (const f of lgaSeed.fields) {
+            if (!fldMap.has(f.id)) {
+              fldMap.set(f.id, f);
+              lgaSvcAdded = true;
+            } else {
+              const existingFld = fldMap.get(f.id)!;
+              if (f.id === 'fld-lga-id-community' && existingFld.placeholder === 'e.g., Ukehe Community') {
+                fldMap.set(f.id, {
+                  ...existingFld,
+                  placeholder: f.placeholder,
+                  helpText: f.helpText
+                });
+                lgaSvcAdded = true;
+              }
+            }
+          }
         }
 
         const migrated: LocalAffidavitStore = {
@@ -316,7 +356,7 @@ export class AffidavitRepository {
         await this.pool.query(sql004);
       }
 
-      // Idempotently seed the exact Igbo Etiti LGA Letter of Identification template & service (never overwrites admin edits)
+      // Idempotently seed the dynamic LGA Letter of Identification template & service (never overwrites admin edits)
       const lgaTpl = buildLgaIdentificationTemplateSeed();
       await this.pool.query(
         `INSERT INTO document_templates (
@@ -353,6 +393,30 @@ export class AffidavitRepository {
           lgaTpl.sampleFileMime,
           lgaTpl.sampleFilePath,
           lgaTpl.isActive
+        ]
+      );
+
+      // Upgrade previous unmodified seed row from hardcoded Igbo Etiti display text to dynamic placeholders
+      await this.pool.query(
+        `UPDATE document_templates SET
+          name = $2,
+          description = $3,
+          header_banner_text = $4,
+          sub_header_text = $5,
+          body_blocks = $6::jsonb,
+          footer_signature_text = $7,
+          field_mappings = $8::jsonb,
+          updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1 AND name = 'Letter of Identification (Igbo Etiti LGA Exact)'`,
+        [
+          lgaTpl.id,
+          lgaTpl.name,
+          lgaTpl.description,
+          lgaTpl.headerBannerText,
+          lgaTpl.subHeaderText,
+          JSON.stringify(lgaTpl.bodyBlocks),
+          lgaTpl.footerSignatureText,
+          JSON.stringify(lgaTpl.fieldMappings)
         ]
       );
 
@@ -398,6 +462,24 @@ export class AffidavitRepository {
             lgaSvc.isActive
           ]
         );
+      }
+      if (existingLgaSvc.rows.length === 0 || existingLgaSvc.rows[0].id === lgaSvc.id) {
+        await this.pool.query(
+          `UPDATE affidavit_services SET
+            description = $2,
+            instructions = $3,
+            required_customer_fields = $4::jsonb
+           WHERE id = $1
+             AND template_id = $5
+             AND required_customer_fields ? 'townOfOrigin'`,
+          [
+            lgaSvc.id,
+            lgaSvc.description,
+            lgaSvc.instructions,
+            JSON.stringify(lgaSvc.requiredCustomerFields),
+            lgaTpl.id
+          ]
+        );
         for (const fld of lgaFields) {
           await this.pool.query(
             `INSERT INTO affidavit_field_configs (
@@ -419,6 +501,17 @@ export class AffidavitRepository {
             ]
           );
         }
+        await this.pool.query(
+          `UPDATE affidavit_field_configs SET
+            placeholder = $2,
+            help_text = $3
+           WHERE id = $1 AND placeholder = 'e.g., Ukehe Community'`,
+          [
+            'fld-lga-id-community',
+            lgaFields[0].placeholder || '',
+            lgaFields[0].helpText || ''
+          ]
+        );
       }
 
       console.log('[AFFIDAVIT_DB] PostgreSQL tables, Universal Engine & Manual Digital Delivery initialized.');

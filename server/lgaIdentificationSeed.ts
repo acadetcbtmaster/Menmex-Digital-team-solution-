@@ -11,11 +11,11 @@ export const LGA_IDENTIFICATION_SERVICE_SLUG = 'letter-of-local-government-ident
 export function buildLgaIdentificationTemplateSeed(now = new Date().toISOString()): DocumentTemplateRecord {
   return {
     id: LGA_IDENTIFICATION_TEMPLATE_ID,
-    name: 'Letter of Identification (Igbo Etiti LGA Exact)',
+    name: 'Letter of Identification (Dynamic LGA Template)',
     description:
-      'Exact A4 portrait clone of the Igbo Etiti Local Government Area Letter of Identification reference template. No logos, seals, QR codes, watermarks, reference numbers, or personal declarations.',
-    headerBannerText: 'IGBO ETITI LOCAL GOVERNMENT AREA',
-    subHeaderText: 'ENUGU STATE, NIGERIA',
+      'Reusable A4 portrait Letter of Identification format. Dynamically populates the LGA/Council heading, State subheading, applicant full name, residential address, community of origin, council name, issue date, and authorised officer name for each applicant.',
+    headerBannerText: '{{lga_name}}',
+    subHeaderText: '{{state_name}}, NIGERIA',
     recipientBlock: 'TO WHOM IT MAY CONCERN',
     documentTitle: 'LETTER OF IDENTIFICATION',
     bodyBlocks: [
@@ -28,7 +28,7 @@ export function buildLgaIdentificationTemplateSeed(now = new Date().toISOString(
       },
       {
         id: 'lga-id-blk-2',
-        text: 'Following the appropriate verification of the applicant\u2019s personal details and community of origin by the relevant authorities, the applicant may be recognised as an indigene of the Local Government Area, subject to the records and confirmation maintained by the Council.',
+        text: 'Following the appropriate verification of the applicant\u2019s personal details and community of origin by the relevant authorities, the applicant may be recognised as an indigene of the Local Government Area, subject to the records and confirmation maintained by {{council_name}}.',
         align: 'left',
         bold: false,
         marginBottom: 14
@@ -49,7 +49,7 @@ export function buildLgaIdentificationTemplateSeed(now = new Date().toISOString(
       }
     ],
     footerSignatureText:
-      'Thank you.\n\nYours faithfully,\n\n{{authorised_officer_name}}\nFor: Local Government Chairman / Secretary\n{{lga_name}}\n\nDate: {{issue_date}}',
+      'Thank you.\n\nYours faithfully,\n\n{{authorised_officer_name}}\nFor: {{signing_title}}\n{{lga_name}}\n\nDate: {{issue_date}}',
     fontFamily: 'Times',
     titleFontSize: 15,
     bodyFontSize: 11,
@@ -63,10 +63,12 @@ export function buildLgaIdentificationTemplateSeed(now = new Date().toISOString(
     fieldMappings: {
       __layout_preset: 'lga_identification_exact',
       community_of_origin: 'community_of_origin',
+      council_name: 'council_name',
       lga_name: 'lga',
       state_name: 'state_of_origin',
       issue_date: 'issue_date',
-      authorised_officer_name: 'authorised_officer_name'
+      authorised_officer_name: 'authorised_officer_name',
+      signing_title: 'signing_title'
     },
     sampleFileName: null,
     sampleFileMime: null,
@@ -88,11 +90,23 @@ export function buildLgaIdentificationServiceSeed(now = new Date().toISOString()
       fieldKey: 'community_of_origin',
       label: 'Community of Origin',
       fieldType: 'text',
-      placeholder: 'e.g., Ukehe Community',
-      helpText: 'Enter your autonomous community of origin within the Local Government Area.',
+      placeholder: 'Enter your community or town of origin',
+      helpText: 'This appears directly in the identification letter body.',
       options: [],
       isRequired: true,
       sortOrder: 1
+    },
+    {
+      id: 'fld-lga-id-council',
+      affidavitServiceId: LGA_IDENTIFICATION_SERVICE_ID,
+      fieldKey: 'council_name',
+      label: 'Local Government Council Name (Optional)',
+      fieldType: 'text',
+      placeholder: 'Leave blank to use your LGA name as the heading',
+      helpText: 'If filled, this exact council/LGA title is used as the letter heading and closing.',
+      options: [],
+      isRequired: false,
+      sortOrder: 2
     }
   ];
 
@@ -102,9 +116,9 @@ export function buildLgaIdentificationServiceSeed(now = new Date().toISOString()
     slug: LGA_IDENTIFICATION_SERVICE_SLUG,
     title: 'Letter / Certificate of Local Government Identification',
     description:
-      'Apply for a Local Government Letter of Identification. Submitted applications remain pending verification and approval by the relevant Local Government authority before official issuance.',
+      'Apply for a Local Government Letter of Identification customised dynamically to your Local Government Area, State, council, and community of origin. Applications remain pending verification and approval before official issuance.',
     instructions:
-      'Complete your full name, current residential address, community of origin, Local Government Area, and State of origin accurately. Your application will remain pending verification and approval before the official Letter of Identification is issued.',
+      'Enter your full name, residential address, Local Government Area, State of origin, community of origin, and optional Council name accurately. Your letter heading and body will automatically reflect your details and remain pending approval before issuance.',
     categoryGroup: 'Local Government & Identification',
     categoryId: 'cat-affidavits-attestations',
     fulfilmentMethod: 'automatic_pdf',
@@ -121,7 +135,6 @@ export function buildLgaIdentificationServiceSeed(now = new Date().toISOString()
       'residentialAddress',
       'lga',
       'stateOfOrigin',
-      'townOfOrigin',
       'phoneNumber',
       'email'
     ],

@@ -87,32 +87,37 @@ function formatAnswerDisplayValue(val: string): string {
 
 function getLgaReferenceSamples(): Record<string, string> {
   return {
-    full_name: 'UGWU NDIDIAMAKA LOVETH',
-    fullName: 'UGWU NDIDIAMAKA LOVETH',
-    residential_address: '66/5 Mbanafor Street, Trans-Ekulu, Enugu',
-    residentialAddress: '66/5 Mbanafor Street, Trans-Ekulu, Enugu',
-    community_of_origin: 'Ukehe Community',
-    communityOfOrigin: 'Ukehe Community',
-    town_of_origin: 'Ukehe Community',
-    townOfOrigin: 'Ukehe Community',
-    lga: 'Igbo Etiti Local Government Area',
-    lga_name: 'Igbo Etiti Local Government Area',
-    lgaName: 'Igbo Etiti Local Government Area',
-    state_of_origin: 'Enugu State',
-    state_name: 'Enugu State',
-    stateName: 'Enugu State',
-    issue_date: '14th December, 2026',
-    issueDate: '14th December, 2026',
-    authorised_officer_name: 'UGWU OLIVER',
-    authorisedOfficerName: 'UGWU OLIVER',
-    authorized_officer_name: 'UGWU OLIVER'
+    full_name: 'APPLICANT FULL NAME',
+    fullName: 'APPLICANT FULL NAME',
+    residential_address: 'Applicant Residential Address, Town, State',
+    residentialAddress: 'Applicant Residential Address, Town, State',
+    community_of_origin: 'Sample Community',
+    communityOfOrigin: 'Sample Community',
+    town_of_origin: 'Sample Community',
+    townOfOrigin: 'Sample Community',
+    lga: '[LOCAL GOVERNMENT AREA]',
+    lga_name: '[LOCAL GOVERNMENT AREA]',
+    lgaName: '[LOCAL GOVERNMENT AREA]',
+    council_name: '',
+    councilName: '',
+    state_of_origin: '[STATE]',
+    state_name: '[STATE]',
+    stateName: '[STATE]',
+    issue_date: formatInlineOrdinalDate(new Date().toISOString()),
+    issueDate: formatInlineOrdinalDate(new Date().toISOString()),
+    authorised_officer_name: "AUTHORISED OFFICER'S NAME",
+    authorisedOfficerName: "AUTHORISED OFFICER'S NAME",
+    authorized_officer_name: "AUTHORISED OFFICER'S NAME",
+    signing_title: 'Local Government Chairman / Secretary',
+    signingTitle: 'Local Government Chairman / Secretary'
   };
 }
 
 function formatLgaDisplayName(raw?: string | null): string {
   const cleaned = sanitizePdfText(raw || '', false).trim();
-  if (!cleaned) return 'Igbo Etiti Local Government Area';
-  if (/local\s+government(\s+area)?$/i.test(cleaned)) {
+  if (!cleaned) return 'Local Government Area';
+  if (cleaned.startsWith('[') && cleaned.endsWith(']')) return cleaned;
+  if (/local\s+government(\s+area|\s+council)?$/i.test(cleaned)) {
     return cleaned.replace(/local\s+government$/i, 'Local Government Area');
   }
   if (/\bl\.?g\.?a\.?$/i.test(cleaned)) {
@@ -123,14 +128,16 @@ function formatLgaDisplayName(raw?: string | null): string {
 
 function formatStateDisplayName(raw?: string | null): string {
   const cleaned = sanitizePdfText(raw || '', false).trim();
-  if (!cleaned) return 'Enugu State';
+  if (!cleaned) return 'State';
+  if (cleaned.startsWith('[') && cleaned.endsWith(']')) return cleaned;
   if (/\bstate$/i.test(cleaned)) return cleaned;
   return `${cleaned} State`;
 }
 
 function formatCommunityDisplayName(raw?: string | null): string {
   const cleaned = sanitizePdfText(raw || '', false).trim().replace(/[,.;]+$/, '');
-  if (!cleaned) return 'Ukehe Community';
+  if (!cleaned) return '—';
+  if (cleaned.startsWith('[') && cleaned.endsWith(']')) return cleaned;
   if (/\bcommunity$/i.test(cleaned)) return cleaned;
   return `${cleaned} Community`;
 }
@@ -301,7 +308,7 @@ function buildSamplePlaceholderMap(template: DocumentTemplateRecord): Record<str
 
   for (const [k, mapped] of Object.entries(template.fieldMappings || {})) {
     if (k.startsWith('__')) continue;
-    if (!samples[k]) {
+    if (!Object.prototype.hasOwnProperty.call(samples, k)) {
       samples[k] = samples[mapped] || `[Sample: ${mapped || k}]`;
     }
   }
@@ -431,6 +438,10 @@ export interface GenerateDynamicPdfOptions {
   authorisedOfficerNameOverride?: string | null;
   /** Optional admin-confirmed issue date override at approval/preview time */
   issueDateOverride?: string | null;
+  /** Optional admin-confirmed council/LGA header override at approval/preview time */
+  councilHeaderOverride?: string | null;
+  /** Optional admin-confirmed signing designation override */
+  signingTitleOverride?: string | null;
 }
 
 async function renderLgaIdentificationExactPdf(
@@ -443,7 +454,9 @@ async function renderLgaIdentificationExactPdf(
     categoryName,
     isPreviewSample = false,
     authorisedOfficerNameOverride,
-    issueDateOverride
+    issueDateOverride,
+    councilHeaderOverride,
+    signingTitleOverride
   } = options;
 
   const { map, submittedDateIsoUsed } = application
@@ -454,13 +467,15 @@ async function renderLgaIdentificationExactPdf(
       };
 
   const fullNameRaw = sanitizePdfText(
-    map.full_name || map.fullName || (isPreviewSample ? 'UGWU NDIDIAMAKA LOVETH' : 'APPLICANT'),
+    map.full_name || map.fullName || (isPreviewSample ? 'APPLICANT FULL NAME' : 'APPLICANT'),
     false
   ).trim();
   const fullNameUpper = fullNameRaw.toUpperCase();
 
   const addressRaw = sanitizePdfText(
-    map.residential_address || map.residentialAddress || (isPreviewSample ? '66/5 Mbanafor Street, Trans-Ekulu, Enugu' : '—'),
+    map.residential_address ||
+      map.residentialAddress ||
+      (isPreviewSample ? 'Applicant Residential Address, Town, State' : '—'),
     false
   ).replace(/[,.;\s]+$/, '');
 
@@ -470,15 +485,26 @@ async function renderLgaIdentificationExactPdf(
     map.community ||
     map.town_of_origin ||
     map.townOfOrigin ||
-    (isPreviewSample ? 'Ukehe Community' : '');
+    (isPreviewSample ? 'Community of Origin' : '');
   const communityDisplay = communityRaw ? formatCommunityDisplayName(communityRaw) : '—';
 
   const lgaRaw =
     map.lga_name ||
     map.lgaName ||
     map.lga ||
-    (isPreviewSample ? 'Igbo Etiti Local Government Area' : 'Igbo Etiti Local Government Area');
-  const lgaDisplay = formatLgaDisplayName(lgaRaw);
+    (isPreviewSample ? '[LOCAL GOVERNMENT AREA]' : '');
+  const lgaDisplay = lgaRaw ? formatLgaDisplayName(lgaRaw) : 'Local Government Area';
+
+  const councilRaw = sanitizePdfText(
+    (councilHeaderOverride && councilHeaderOverride.trim()) ||
+      map.council_name ||
+      map.councilName ||
+      '',
+    false
+  ).trim();
+  const headerPrimaryText = councilRaw ? councilRaw.toUpperCase() : lgaDisplay.toUpperCase();
+  const footerCouncilText = councilRaw || lgaDisplay;
+  const councilClauseText = councilRaw ? councilRaw : 'the Council';
 
   const stateRaw =
     map.state_name ||
@@ -486,14 +512,14 @@ async function renderLgaIdentificationExactPdf(
     map.state_of_origin ||
     map.stateOfOrigin ||
     map.state ||
-    'Enugu State';
-  const stateDisplay = formatStateDisplayName(stateRaw);
+    (isPreviewSample ? '[STATE]' : '');
+  const stateDisplay = stateRaw ? formatStateDisplayName(stateRaw) : 'State';
 
   const rawDateCandidate =
     (issueDateOverride && issueDateOverride.trim()) ||
     map.issue_date ||
     map.issueDate ||
-    (isPreviewSample ? '14th December, 2026' : submittedDateIsoUsed);
+    submittedDateIsoUsed;
   const issueDateFormatted = formatInlineOrdinalDate(rawDateCandidate);
 
   const rawOfficer = sanitizePdfText(
@@ -502,10 +528,18 @@ async function renderLgaIdentificationExactPdf(
       map.authorisedOfficerName ||
       map.authorized_officer_name ||
       map.officer_name ||
-      (isPreviewSample ? 'UGWU OLIVER' : "AUTHORISED OFFICER'S NAME"),
+      "AUTHORISED OFFICER'S NAME",
     false
   ).trim();
   const officerUpper = rawOfficer.toUpperCase();
+
+  const signingTitle = sanitizePdfText(
+    (signingTitleOverride && signingTitleOverride.trim()) ||
+      map.signing_title ||
+      map.signingTitle ||
+      'Local Government Chairman / Secretary',
+    false
+  ).trim();
 
   const doc = new PDFDocument({
     size: 'A4',
@@ -513,7 +547,7 @@ async function renderLgaIdentificationExactPdf(
     margins: { top: 0, right: 0, bottom: 0, left: 0 },
     info: {
       Title: 'LETTER OF IDENTIFICATION',
-      Author: lgaDisplay,
+      Author: footerCouncilText,
       Subject: `Letter of Identification - ${fullNameUpper}`
     }
   });
@@ -536,18 +570,18 @@ async function renderLgaIdentificationExactPdf(
   const BODY_SIZE = 10.8;
   const LINE_HEIGHT = 16.4;
 
-  // 1. Header Line 1: IGBO ETITI LOCAL GOVERNMENT AREA (Dark-blue, bold uppercase, centered)
+  // 1. Header Line 1: Dynamic LGA / Council Name (Dark-blue, bold uppercase, centered)
   doc
     .font('Helvetica-Bold')
-    .fontSize(14.1)
+    .fontSize(headerPrimaryText.length > 44 ? 12.2 : headerPrimaryText.length > 36 ? 13.0 : 14.1)
     .fillColor(HEADER_BLUE)
-    .text(lgaDisplay.toUpperCase(), 0, 74, {
+    .text(headerPrimaryText, 0, 74, {
       width: PAGE_W,
       align: 'center',
       lineBreak: false
     });
 
-  // 2. Header Line 2: ENUGU STATE, NIGERIA (Black, bold uppercase, centered)
+  // 2. Header Line 2: Dynamic STATE, NIGERIA (Black, bold uppercase, centered)
   doc
     .font('Helvetica-Bold')
     .fontSize(10.5)
@@ -586,7 +620,7 @@ async function renderLgaIdentificationExactPdf(
       lineBreak: false
     });
 
-  // 6. Paragraph 1 — exact wording with exact bold applicant/location runs (including trailing punctuation)
+  // 6. Paragraph 1 — exact wording with dynamic bold applicant/location runs
   let y = 207;
   y = drawWrappedTextRuns(
     doc,
@@ -610,13 +644,13 @@ async function renderLgaIdentificationExactPdf(
     BLACK
   );
 
-  // 7. Paragraph 2 — exact wording
+  // 7. Paragraph 2 — exact wording (dynamic council name if provided)
   y += 14.5;
   y = drawWrappedTextRuns(
     doc,
     [
       {
-        text: "Following the appropriate verification of the applicant\u2019s personal details and community of origin by the relevant authorities, the applicant may be recognised as an indigene of the Local Government Area, subject to the records and confirmation maintained by the Council."
+        text: `Following the appropriate verification of the applicant\u2019s personal details and community of origin by the relevant authorities, the applicant may be recognised as an indigene of the Local Government Area, subject to the records and confirmation maintained by ${councilClauseText}.`
       }
     ],
     BODY_LEFT,
@@ -648,13 +682,13 @@ async function renderLgaIdentificationExactPdf(
     BLACK
   );
 
-  // 9. Paragraph 4 — exact wording
+  // 9. Paragraph 4 — exact wording with dynamic LGA/Council name
   y += 14.5;
   y = drawWrappedTextRuns(
     doc,
     [
       {
-        text: `It is issued at the applicant\u2019s request for official purposes and is subject to confirmation and authentication by the authorised officials of ${lgaDisplay}.`
+        text: `It is issued at the applicant\u2019s request for official purposes and is subject to confirmation and authentication by the authorised officials of ${footerCouncilText}.`
       }
     ],
     BODY_LEFT,
@@ -694,14 +728,14 @@ async function renderLgaIdentificationExactPdf(
     .font('Times-Roman')
     .fontSize(BODY_SIZE)
     .fillColor(BLACK)
-    .text('For: Local Government Chairman / Secretary', BODY_LEFT, y, { lineBreak: false });
+    .text(`For: ${signingTitle}`, BODY_LEFT, y, { lineBreak: false });
 
   y += 14.8;
   doc
     .font('Times-Roman')
     .fontSize(BODY_SIZE)
     .fillColor(BLACK)
-    .text(lgaDisplay, BODY_LEFT, y, { lineBreak: false });
+    .text(footerCouncilText, BODY_LEFT, y, { lineBreak: false });
 
   // 11. Bottom Row: Date (bottom left) & Signature line (bottom right)
   const bottomRowY = y + 26.5;
