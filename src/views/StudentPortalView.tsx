@@ -2934,7 +2934,12 @@ export const StudentPortalView: React.FC = () => {
                           <div className="flex items-center gap-2 text-emerald-800 font-extrabold uppercase tracking-wider">
                             <FileCheck2 className="w-4 h-4" />
                             <span>
-                              {/nimc|nin slip/i.test(selectedAffidavitDetail.affidavitTitleSnapshot || '')
+                              {selectedAffidavitDetail.affidavitServiceId === 'svc-nin-information-summary' ||
+                              selectedAffidavitDetail.fulfilmentMethodSnapshot === 'automatic_pdf'
+                                ? /nin information summary/i.test(selectedAffidavitDetail.affidavitTitleSnapshot || '')
+                                  ? 'NIN Information Summary PDF Approved & Ready'
+                                  : 'Official Document Approved & Released'
+                                : /nimc|nin slip/i.test(selectedAffidavitDetail.affidavitTitleSnapshot || '')
                                 ? 'Genuine NIMC-Issued Slip Released'
                                 : 'Official Document Approved & Released'}
                             </span>
@@ -2969,7 +2974,11 @@ export const StudentPortalView: React.FC = () => {
                             >
                               <Download className="w-3.5 h-3.5" />
                               <span>
-                                {/nimc|nin slip/i.test(selectedAffidavitDetail.affidavitTitleSnapshot || '')
+                                {selectedAffidavitDetail.affidavitServiceId === 'svc-nin-information-summary' ||
+                                /nin information summary/i.test(selectedAffidavitDetail.affidavitTitleSnapshot || '')
+                                  ? 'Download Summary PDF'
+                                  : selectedAffidavitDetail.fulfilmentMethodSnapshot !== 'automatic_pdf' &&
+                                    /nimc|nin slip/i.test(selectedAffidavitDetail.affidavitTitleSnapshot || '')
                                   ? 'Download NIMC NIN Slip'
                                   : 'Download Document'}
                               </span>
@@ -3054,7 +3063,12 @@ export const StudentPortalView: React.FC = () => {
                                       Credentials Ready
                                     </span>
                                   )}
-                                  {app.status === 'Completed' && app.finalDocument && /nimc|nin slip/i.test(app.affidavitTitleSnapshot || '') && (
+                                  {app.status === 'Completed' && app.finalDocument && (app.affidavitServiceId === 'svc-nin-information-summary' || /nin information summary/i.test(app.affidavitTitleSnapshot || '')) && (
+                                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                      Summary PDF Ready
+                                    </span>
+                                  )}
+                                  {app.status === 'Completed' && app.finalDocument && app.fulfilmentMethodSnapshot !== 'automatic_pdf' && /nimc|nin slip/i.test(app.affidavitTitleSnapshot || '') && (
                                     <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
                                       NIMC Slip Ready
                                     </span>
@@ -3255,7 +3269,11 @@ export const StudentPortalView: React.FC = () => {
                           >
                             <Download className="w-4 h-4" />
                             <span>
-                              {/nimc|nin slip/i.test(app.affidavitTitleSnapshot || '')
+                              {app.affidavitServiceId === 'svc-nin-information-summary' ||
+                              /nin information summary/i.test(app.affidavitTitleSnapshot || '')
+                                ? 'Download Summary PDF'
+                                : app.fulfilmentMethodSnapshot !== 'automatic_pdf' &&
+                                  /nimc|nin slip/i.test(app.affidavitTitleSnapshot || '')
                                 ? 'Download NIMC NIN Slip'
                                 : /certificate/i.test(app.affidavitTitleSnapshot || '')
                                 ? 'Download Certificate'

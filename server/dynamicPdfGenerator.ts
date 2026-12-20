@@ -7,6 +7,7 @@ import type {
   AffidavitServiceRecord,
   DocumentTemplateRecord
 } from '../src/types/affidavit.ts';
+import { renderNinInformationSummaryExactPdf } from './ninInfoSummaryTemplatePdf.ts';
 
 function sanitizePdfText(input: unknown, preserveNewlines = true): string {
   if (input === null || input === undefined) return '';
@@ -183,6 +184,13 @@ export function isLgaIdentificationExactTemplate(template: DocumentTemplateRecor
   return (
     template.id === 'tpl-lga-letter-of-identification' ||
     template.fieldMappings?.__layout_preset === 'lga_identification_exact'
+  );
+}
+
+export function isNinInformationSummaryTemplate(template: DocumentTemplateRecord): boolean {
+  return (
+    template.id === 'tpl-nin-information-summary' ||
+    template.fieldMappings?.__layout_preset === 'nin_information_summary_exact'
   );
 }
 
@@ -442,6 +450,14 @@ export interface GenerateDynamicPdfOptions {
   councilHeaderOverride?: string | null;
   /** Optional admin-confirmed signing designation override */
   signingTitleOverride?: string | null;
+  /** Optional NIN Information Summary card field overrides & branding */
+  ninTaxIdOverride?: string | null;
+  ninNumberOverride?: string | null;
+  backSectionNotesOverride?: string | null;
+  passportPhotoBufferOverride?: Buffer | null;
+  portalUrl?: string;
+  supportEmail?: string;
+  supportPhone?: string;
 }
 
 async function renderLgaIdentificationExactPdf(
@@ -790,6 +806,25 @@ export async function generateDynamicPdfBuffer(
 
   if (isLgaIdentificationExactTemplate(template)) {
     return await renderLgaIdentificationExactPdf(options);
+  }
+
+  if (isNinInformationSummaryTemplate(template)) {
+    return await renderNinInformationSummaryExactPdf({
+      template,
+      application,
+      service,
+      uploadRootDir,
+      isPreviewSample,
+      rawDocumentsWithPaths,
+      ninTaxIdOverride: options.ninTaxIdOverride,
+      ninNumberOverride: options.ninNumberOverride,
+      issueDateOverride: options.issueDateOverride,
+      backSectionNotesOverride: options.backSectionNotesOverride,
+      passportPhotoBufferOverride: options.passportPhotoBufferOverride,
+      portalUrl: options.portalUrl,
+      supportEmail: options.supportEmail,
+      supportPhone: options.supportPhone
+    });
   }
 
   const { map, submittedDateIsoUsed } = application

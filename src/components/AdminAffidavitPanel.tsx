@@ -110,6 +110,9 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
   const [pdfOfficerName, setPdfOfficerName] = useState('');
   const [pdfSigningTitle, setPdfSigningTitle] = useState('');
   const [pdfIssueDate, setPdfIssueDate] = useState('');
+  const [pdfNinTaxId, setPdfNinTaxId] = useState('');
+  const [pdfNinNumber, setPdfNinNumber] = useState('');
+  const [pdfNinBackNotes, setPdfNinBackNotes] = useState('');
 
   // Digital product delivery form state
   const [digitalPin, setDigitalPin] = useState('');
@@ -226,10 +229,17 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
     const matchedSvc = services.find((s) => s.id === app.affidavitServiceId);
     setPdfTemplateOverride(matchedSvc?.templateId || '');
     const submittedCouncil = (app.answers || []).find((a) => a.fieldKey === 'council_name')?.fieldValue || '';
+    const submittedTaxRef = (app.answers || []).find((a) => a.fieldKey === 'tax_id_ref')?.fieldValue || '';
+    const submittedNin = (app.answers || []).find((a) => a.fieldKey === 'nin_number')?.fieldValue || '';
+    const submittedIssueDate = (app.answers || []).find((a) => a.fieldKey === 'issue_date')?.fieldValue || '';
+    const submittedBackNotes = (app.answers || []).find((a) => a.fieldKey === 'additional_notes')?.fieldValue || '';
     setPdfCouncilHeader(submittedCouncil);
     setPdfOfficerName('');
     setPdfSigningTitle('');
-    setPdfIssueDate('');
+    setPdfIssueDate(submittedIssueDate);
+    setPdfNinTaxId(submittedTaxRef || app.referenceNumber || '');
+    setPdfNinNumber(submittedNin);
+    setPdfNinBackNotes(submittedBackNotes || app.adminNotes || '');
     setDigitalPin(app.fulfilmentPayload?.pin || '');
     setDigitalSerial(app.fulfilmentPayload?.serialNumber || '');
     setDigitalToken(app.fulfilmentPayload?.token || '');
@@ -360,7 +370,10 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
             councilHeader: pdfCouncilHeader.trim() || undefined,
             authorisedOfficerName: pdfOfficerName.trim() || undefined,
             signingTitle: pdfSigningTitle.trim() || undefined,
-            issueDate: pdfIssueDate.trim() || undefined
+            issueDate: pdfIssueDate.trim() || undefined,
+            ninTaxId: pdfNinTaxId.trim() || undefined,
+            ninNumber: pdfNinNumber.trim() || undefined,
+            backSectionNotes: pdfNinBackNotes.trim() || undefined
           })
         },
         'admin'
@@ -400,6 +413,9 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
             authorisedOfficerName: pdfOfficerName.trim() || undefined,
             signingTitle: pdfSigningTitle.trim() || undefined,
             issueDate: pdfIssueDate.trim() || undefined,
+            ninTaxId: pdfNinTaxId.trim() || undefined,
+            ninNumber: pdfNinNumber.trim() || undefined,
+            backSectionNotes: pdfNinBackNotes.trim() || undefined,
             targetStatus: 'Completed'
           })
         },
@@ -410,9 +426,10 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
         setBanner({ type: 'error', message: json.message || 'Failed to generate official PDF.' });
         return;
       }
+      const emailSuffix = json.emailResult?.message ? ` ${json.emailResult.message}` : '';
       setBanner({
         type: 'success',
-        message: `Generated A4 PDF (${json.document?.originalFileName || 'document.pdf'}) and unlocked it for download.`
+        message: `Approved & generated PDF (${json.document?.originalFileName || 'document.pdf'}) and unlocked it on customer dashboard.${emailSuffix}`
       });
       openApplicationDetail(json.application);
       loadApplications();
@@ -1333,7 +1350,8 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                     Customer Information
                   </h3>
                   {(selectedApp.affidavitServiceId === 'svc-nimc-nin-slip-processing' ||
-                    /nimc|nin slip/i.test(selectedApp.affidavitTitleSnapshot || '') ||
+                    ((selectedApp.fulfilmentMethodSnapshot || 'admin_processing') === 'admin_processing' &&
+                      /nimc/i.test(selectedApp.affidavitTitleSnapshot || '')) ||
                     Boolean(passportPreviewUrl)) && (
                     <div className="flex flex-wrap items-center gap-2">
                       <button
@@ -1494,14 +1512,24 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                       (selectedTpl.id === 'tpl-lga-letter-of-identification' ||
                         selectedTpl.fieldMappings?.__layout_preset === 'lga_identification_exact')
                   );
+                  const isNinSummaryExact = Boolean(
+                    selectedTpl &&
+                      (selectedTpl.id === 'tpl-nin-information-summary' ||
+                        selectedTpl.fieldMappings?.__layout_preset === 'nin_information_summary_exact')
+                  );
                   return (
                     <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-3">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
-                          <strong className="text-[#111827] block">Automated A4 PDF Generation (Preserves Submission Date)</strong>
+                          <strong className="text-[#111827] block">
+                            {isNinSummaryExact
+                              ? 'Automated Horizontal NIN Information Summary PDF (Preview & Approve)'
+                              : 'Automated A4 PDF Generation (Preserves Submission Date)'}
+                          </strong>
                           <span className="text-[11px] text-slate-500">
-                            Generates a formatted PDF from the Document Template using the applicant&apos;s submitted answers and submission date (
-                            {new Date(selectedApp.submittedAt || selectedApp.createdAt).toLocaleDateString()}).
+                            {isNinSummaryExact
+                              ? 'Automatically populates customer details, passport photograph, and Back section. Approving generates the PDF, unlocks Customer Dashboard download, and emails the PDF attachment.'
+                              : `Generates a formatted PDF from the Document Template using the applicant's submitted answers and submission date (${new Date(selectedApp.submittedAt || selectedApp.createdAt).toLocaleDateString()}).`}
                           </span>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1533,10 +1561,67 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                             className="min-h-[38px] px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                           >
                             {generatingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
-                            <span>{isLgaExact ? 'Approve & Issue PDF' : 'Generate Official PDF'}</span>
+                            <span>
+                              {isNinSummaryExact
+                                ? 'Approve & Generate Summary PDF'
+                                : isLgaExact
+                                ? 'Approve & Issue PDF'
+                                : 'Generate Official PDF'}
+                            </span>
                           </button>
                         </div>
                       </div>
+                      {isNinSummaryExact && (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-100">
+                          <div>
+                            <label className="block text-[11px] font-bold text-[#111827] mb-1">
+                              Tax ID / Processing Reference
+                            </label>
+                            <input
+                              type="text"
+                              value={pdfNinTaxId}
+                              onChange={(e) => setPdfNinTaxId(e.target.value)}
+                              placeholder="Defaults to application reference"
+                              className="w-full min-h-[38px] px-3 py-1.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden font-mono"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-[#111827] mb-1">
+                              NIN (11-digit National ID)
+                            </label>
+                            <input
+                              type="text"
+                              value={pdfNinNumber}
+                              onChange={(e) => setPdfNinNumber(e.target.value)}
+                              placeholder="Auto-filled from application"
+                              className="w-full min-h-[38px] px-3 py-1.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden font-mono"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-[#111827] mb-1">
+                              Issue Date (Optional)
+                            </label>
+                            <input
+                              type="date"
+                              value={pdfIssueDate}
+                              onChange={(e) => setPdfIssueDate(e.target.value)}
+                              className="w-full min-h-[38px] px-3 py-1.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                            />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <label className="block text-[11px] font-bold text-[#111827] mb-1">
+                              Back Section — Additional Customer Information / Processing Notes
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={pdfNinBackNotes}
+                              onChange={(e) => setPdfNinBackNotes(e.target.value)}
+                              placeholder="Additional remarks or processing notes rendered in the rectangular Back section..."
+                              className="w-full p-2.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                            />
+                          </div>
+                        </div>
+                      )}
                       {isLgaExact && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100">
                           <div>

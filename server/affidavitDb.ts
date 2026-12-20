@@ -20,6 +20,13 @@ import {
   NIMC_NIN_SERVICE_ID,
   NIMC_NIN_SERVICE_SLUG
 } from './nimcNinSeed.ts';
+import {
+  buildNinInfoSummaryServiceSeed,
+  buildNinInfoSummaryTemplateSeed,
+  NIN_INFO_SUMMARY_SERVICE_ID,
+  NIN_INFO_SUMMARY_SERVICE_SLUG,
+  NIN_INFO_SUMMARY_TEMPLATE_ID
+} from './ninInfoSummarySeed.ts';
 import type {
   AffidavitAnswerRecord,
   AffidavitApplicationRecord,
@@ -113,11 +120,18 @@ export class AffidavitRepository {
     const academicCatId = this.resolveLocalAcademicCategoryId();
     const birthSeed = buildBirthCertificateServiceSeed(academicCatId);
     const nimcSeed = buildNimcNinServiceSeed(academicCatId);
+    const ninInfoSeed = buildNinInfoSummaryServiceSeed(academicCatId);
     return {
       customerProfiles: [],
-      services: [...services, lgaSeed.service, birthSeed.service, nimcSeed.service],
-      fieldConfigs: [...fieldConfigs, ...lgaSeed.fields, ...birthSeed.fields, ...nimcSeed.fields],
-      templates: [buildLgaIdentificationTemplateSeed()],
+      services: [...services, lgaSeed.service, birthSeed.service, nimcSeed.service, ninInfoSeed.service],
+      fieldConfigs: [
+        ...fieldConfigs,
+        ...lgaSeed.fields,
+        ...birthSeed.fields,
+        ...nimcSeed.fields,
+        ...ninInfoSeed.fields
+      ],
+      templates: [buildLgaIdentificationTemplateSeed(), buildNinInfoSummaryTemplateSeed()],
       generatedDocuments: [],
       manualDeliveries: [],
       applications: [],
@@ -204,6 +218,13 @@ export class AffidavitRepository {
           templatesMutated = true;
         }
 
+        const freshNinInfoTpl = buildNinInfoSummaryTemplateSeed();
+        const existingNinInfoTplIdx = existingTemplates.findIndex((t) => t.id === NIN_INFO_SUMMARY_TEMPLATE_ID);
+        if (existingNinInfoTplIdx === -1) {
+          existingTemplates.push(freshNinInfoTpl);
+          templatesMutated = true;
+        }
+
         const lgaSeed = buildLgaIdentificationServiceSeed();
         const hasLgaService = Array.from(svcMap.values()).some(
           (s) =>
@@ -284,6 +305,22 @@ export class AffidavitRepository {
           nimcSvcMutated = true;
         }
 
+        const ninInfoSeed = buildNinInfoSummaryServiceSeed(birthCategoryId);
+        const existingNinInfoSvc = Array.from(svcMap.values()).find(
+          (s) =>
+            s.id === NIN_INFO_SUMMARY_SERVICE_ID ||
+            s.slug === NIN_INFO_SUMMARY_SERVICE_SLUG ||
+            s.title.toLowerCase() === ninInfoSeed.service.title.toLowerCase()
+        );
+        let ninInfoSvcMutated = false;
+        if (!existingNinInfoSvc) {
+          svcMap.set(ninInfoSeed.service.id, ninInfoSeed.service);
+          for (const f of ninInfoSeed.fields) {
+            if (!fldMap.has(f.id)) fldMap.set(f.id, f);
+          }
+          ninInfoSvcMutated = true;
+        }
+
         const migrated: LocalAffidavitStore = {
           customerProfiles: Array.isArray(raw.customerProfiles) ? raw.customerProfiles : [],
           services: Array.from(svcMap.values()).sort((a, b) => a.numberOrder - b.numberOrder),
@@ -300,7 +337,15 @@ export class AffidavitRepository {
           pricingMigratedV2: true,
           catalogSeeded: true
         };
-        if (shouldUpgradeSeedPricing || !raw.catalogSeeded || templatesMutated || lgaSvcAdded || birthSvcMutated || nimcSvcMutated) {
+        if (
+          shouldUpgradeSeedPricing ||
+          !raw.catalogSeeded ||
+          templatesMutated ||
+          lgaSvcAdded ||
+          birthSvcMutated ||
+          nimcSvcMutated ||
+          ninInfoSvcMutated
+        ) {
           this.saveLocalStore(migrated);
         }
         return migrated;
@@ -768,6 +813,114 @@ export class AffidavitRepository {
             [
               fld.id,
               nimcSvc.id,
+              fld.fieldKey,
+              fld.label,
+              fld.fieldType,
+              fld.placeholder || '',
+              fld.helpText || '',
+              JSON.stringify(fld.options || []),
+              fld.isRequired,
+              fld.sortOrder
+            ]
+          );
+        }
+      }
+
+      // Idempotently seed NIN Information Summary template & automated PDF service
+      const ninInfoTpl = buildNinInfoSummaryTemplateSeed();
+      await this.pool.query(
+        `INSERT INTO document_templates (
+          id, name, description, header_banner_text, sub_header_text, recipient_block,
+          document_title, body_blocks, footer_signature_text, font_family,
+          title_font_size, body_font_size, line_gap,
+          margin_top, margin_right, margin_bottom, margin_left,
+          show_reference_header, show_submission_date, field_mappings,
+          sample_file_name, sample_file_mime, sample_file_path, is_active
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20::jsonb,$21,$22,$23,$24)
+        ON CONFLICT (id) DO NOTHING`,
+        [
+          ninInfoTpl.id,
+          ninInfoTpl.name,
+          ninInfoTpl.description,
+          ninInfoTpl.headerBannerText,
+          ninInfoTpl.subHeaderText,
+          ninInfoTpl.recipientBlock,
+          ninInfoTpl.documentTitle,
+          JSON.stringify(ninInfoTpl.bodyBlocks),
+          ninInfoTpl.footerSignatureText,
+          ninInfoTpl.fontFamily,
+          ninInfoTpl.titleFontSize,
+          ninInfoTpl.bodyFontSize,
+          ninInfoTpl.lineGap,
+          ninInfoTpl.marginTop,
+          ninInfoTpl.marginRight,
+          ninInfoTpl.marginBottom,
+          ninInfoTpl.marginLeft,
+          ninInfoTpl.showReferenceHeader,
+          ninInfoTpl.showSubmissionDate,
+          JSON.stringify(ninInfoTpl.fieldMappings),
+          ninInfoTpl.sampleFileName,
+          ninInfoTpl.sampleFileMime,
+          ninInfoTpl.sampleFilePath,
+          ninInfoTpl.isActive
+        ]
+      );
+
+      const { service: ninInfoSvc, fields: ninInfoFields } = buildNinInfoSummaryServiceSeed(academicCategoryId);
+      const existingNinInfo = await this.pool.query(
+        `SELECT id FROM affidavit_services
+         WHERE id = $1 OR slug = $2 OR LOWER(title) = LOWER($3)
+         LIMIT 1`,
+        [ninInfoSvc.id, ninInfoSvc.slug, ninInfoSvc.title]
+      );
+      if (existingNinInfo.rows.length === 0) {
+        const maxOrderRes = await this.pool.query('SELECT COALESCE(MAX(number_order), 44)::int AS max_order FROM affidavit_services');
+        const nextNum = Math.max(ninInfoSvc.numberOrder, Number(maxOrderRes.rows[0]?.max_order || 44) + 1);
+        await this.pool.query(
+          `INSERT INTO affidavit_services (
+            id, number_order, slug, title, description, instructions, category_group,
+            category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
+            icon_name, external_url, external_instructions,
+            required_customer_fields, optional_customer_fields, required_document_types,
+            requires_passport_photo, requires_signature, fee_ngn, payment_required, is_active
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17::jsonb,$18::jsonb,$19,$20,$21,$22,$23)
+          ON CONFLICT (id) DO NOTHING`,
+          [
+            ninInfoSvc.id,
+            nextNum,
+            ninInfoSvc.slug,
+            ninInfoSvc.title,
+            ninInfoSvc.description,
+            ninInfoSvc.instructions,
+            ninInfoSvc.categoryGroup,
+            academicCategoryId,
+            ninInfoSvc.fulfilmentMethod,
+            ninInfoTpl.id,
+            ninInfoSvc.estimatedMinutes ?? 30,
+            ninInfoSvc.processingInfo || '',
+            ninInfoSvc.iconName || 'FileCheck2',
+            '',
+            '',
+            JSON.stringify(ninInfoSvc.requiredCustomerFields),
+            JSON.stringify(ninInfoSvc.optionalCustomerFields || []),
+            JSON.stringify(ninInfoSvc.requiredDocumentTypes),
+            true,
+            false,
+            ninInfoSvc.feeNgn,
+            ninInfoSvc.paymentRequired,
+            ninInfoSvc.isActive
+          ]
+        );
+        for (const fld of ninInfoFields) {
+          await this.pool.query(
+            `INSERT INTO affidavit_field_configs (
+              id, affidavit_service_id, field_key, label, field_type,
+              placeholder, help_text, options, is_required, sort_order
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10)
+            ON CONFLICT (affidavit_service_id, field_key) DO NOTHING`,
+            [
+              fld.id,
+              ninInfoSvc.id,
               fld.fieldKey,
               fld.label,
               fld.fieldType,

@@ -19,6 +19,7 @@ import { generateManualCardPdfBuffer } from './manualCardPdfGenerator.ts';
 import { generateNinApplicationSummaryPdfBuffer } from './ninSummaryCardPdfGenerator.ts';
 import {
   getResolvedEmailBranding,
+  sendGeneratedSummaryPdfEmail,
   sendManualDeliveryEmail,
   sendOfficialCertificateReadyEmail
 } from './emailService.ts';
@@ -1292,6 +1293,14 @@ export function registerAffidavitRoutes(
           ).filter((d): d is NonNullable<typeof d> => Boolean(d))
         : [];
 
+      const passportDocId = application?.customerInfoSnapshot?.passportPhotoDocId
+        ? String(application.customerInfoSnapshot.passportPhotoDocId)
+        : rawDocs.find((d) => d.documentCategory === 'passport_photo')?.id || null;
+      const passportPhotoBufferOverride = passportDocId
+        ? await affidavitRepo.getDocumentFileBytes(passportDocId)
+        : null;
+      const branding = getResolvedEmailBranding(getBaseUrl(req));
+
       const { buffer } = await generateDynamicPdfBuffer({
         template: templatePayload,
         application,
@@ -1303,7 +1312,14 @@ export function registerAffidavitRoutes(
         authorisedOfficerNameOverride: body.authorisedOfficerName ? String(body.authorisedOfficerName).trim() : null,
         issueDateOverride: body.issueDate ? String(body.issueDate).trim() : null,
         councilHeaderOverride: body.councilHeader ? String(body.councilHeader).trim() : null,
-        signingTitleOverride: body.signingTitle ? String(body.signingTitle).trim() : null
+        signingTitleOverride: body.signingTitle ? String(body.signingTitle).trim() : null,
+        ninTaxIdOverride: body.ninTaxId ? String(body.ninTaxId).trim().slice(0, 120) : null,
+        ninNumberOverride: body.ninNumber ? String(body.ninNumber).trim().slice(0, 40) : null,
+        backSectionNotesOverride: body.backSectionNotes ? String(body.backSectionNotes).trim().slice(0, 1500) : null,
+        passportPhotoBufferOverride,
+        portalUrl: branding.publicAppUrl,
+        supportEmail: branding.supportEmail,
+        supportPhone: branding.supportPhone
       });
 
       res.setHeader('Content-Type', 'application/pdf');
@@ -1913,6 +1929,23 @@ export function registerAffidavitRoutes(
       const signingTitleOverride = req.body?.signingTitle
         ? String(req.body.signingTitle).trim().slice(0, 160)
         : null;
+      const ninTaxIdOverride = req.body?.ninTaxId
+        ? String(req.body.ninTaxId).trim().slice(0, 120)
+        : null;
+      const ninNumberOverride = req.body?.ninNumber
+        ? String(req.body.ninNumber).trim().slice(0, 40)
+        : null;
+      const backSectionNotesOverride = req.body?.backSectionNotes
+        ? String(req.body.backSectionNotes).trim().slice(0, 1500)
+        : null;
+
+      const passportDocId = appRecord.customerInfoSnapshot?.passportPhotoDocId
+        ? String(appRecord.customerInfoSnapshot.passportPhotoDocId)
+        : rawDocs.find((d) => d.documentCategory === 'passport_photo')?.id || null;
+      const passportPhotoBufferOverride = passportDocId
+        ? await affidavitRepo.getDocumentFileBytes(passportDocId)
+        : null;
+      const branding = getResolvedEmailBranding(getBaseUrl(req));
 
       const { buffer, submittedDateUsed } = await generateDynamicPdfBuffer({
         template,
@@ -1925,7 +1958,14 @@ export function registerAffidavitRoutes(
         authorisedOfficerNameOverride,
         issueDateOverride,
         councilHeaderOverride,
-        signingTitleOverride
+        signingTitleOverride,
+        ninTaxIdOverride,
+        ninNumberOverride,
+        backSectionNotesOverride,
+        passportPhotoBufferOverride,
+        portalUrl: branding.publicAppUrl,
+        supportEmail: branding.supportEmail,
+        supportPhone: branding.supportPhone
       });
 
       const safeOwnerFolder = appRecord.userId.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -1975,6 +2015,7 @@ export function registerAffidavitRoutes(
       const updated = await affidavitRepo.updateApplicationByAdmin(appRecord.id, {
         status: targetStatus,
         finalDocumentId: docRecord.id,
+        adminNotes: backSectionNotesOverride ? backSectionNotesOverride : undefined,
         fulfilmentPayload: {
           method: 'automatic_pdf',
           deliveredAt: now,
@@ -1984,8 +2025,38 @@ export function registerAffidavitRoutes(
         fulfilledBy: req.auth!.userId,
         adminId: req.auth!.userId,
         adminName,
-        historyNote: `Generated official PDF (${originalFileName}) from template "${template.name}" using submission date ${submittedDateUsed.slice(0, 10)}.`
+        historyNote: `Approved & generated PDF (${originalFileName}) from template "${template.name}".`
       });
+
+      const snap = appRecord.customerInfoSnapshot || {};
+      const customerName =
+        `${snap.firstName || ''} ${snap.surname || ''}`.trim() || appRecord.userFullName || 'Customer';
+      const customerEmail = String(snap.email || appRecord.userEmail || '').trim();
+
+      let emailResult: { status: 'sent' | 'logged' | 'failed'; sentTo: string | null; message: string } | null = null;
+      if (targetStatus === 'Completed') {
+        const baseUrl = branding.publicAppUrl || getBaseUrl(req);
+        const dlToken = signDocumentDownloadToken(
+          { docId: docRecord.id, userId: appRecord.userId, appId: appRecord.id },
+          60 * 60 * 24 * 7
+        );
+        const secureDownloadUrl = `${baseUrl}/api/affidavits/documents/${encodeURIComponent(docRecord.id)}/secure-download?token=${encodeURIComponent(dlToken)}`;
+        emailResult = await sendGeneratedSummaryPdfEmail({
+          to: customerEmail,
+          customerName,
+          serviceTitle: appRecord.affidavitTitleSnapshot,
+          referenceNumber: appRecord.referenceNumber,
+          pdfBuffer: buffer,
+          pdfFileName: originalFileName,
+          portalUrl: `${baseUrl}/`,
+          secureDownloadUrl,
+          expiresInDays: 7
+        }).catch((err: any) => ({
+          status: 'failed' as const,
+          sentTo: customerEmail || null,
+          message: err?.message || 'Unable to send PDF email.'
+        }));
+      }
 
       await attestationRepo.addAuditLog({
         id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
@@ -1997,27 +2068,26 @@ export function registerAffidavitRoutes(
           referenceNumber: appRecord.referenceNumber,
           templateId: template.id,
           documentId: docRecord.id,
-          submittedDateUsed
+          submittedDateUsed,
+          emailStatus: emailResult?.status || null
         },
         createdAt: now
       });
 
       if (notifyHook) {
-        const snap = appRecord.customerInfoSnapshot || {};
-        const name = `${snap.firstName || ''} ${snap.surname || ''}`.trim() || appRecord.userFullName || 'Customer';
         await notifyHook(
           `[DOCUMENT READY] ${appRecord.referenceNumber}`,
-          name,
+          customerName,
           String(snap.phoneNumber || appRecord.userPhone || ''),
-          String(snap.email || appRecord.userEmail || ''),
-          `Your ${appRecord.affidavitTitleSnapshot} (${appRecord.referenceNumber}) PDF is ready for download in your dashboard.`,
+          customerEmail,
+          `Your ${appRecord.affidavitTitleSnapshot} (${appRecord.referenceNumber}) PDF has been approved and is ready for download in your dashboard.`,
           { eventType: 'status_update', referenceNumber: appRecord.referenceNumber, serviceTitle: appRecord.affidavitTitleSnapshot }
         ).catch(() => {});
       }
 
       const cleanDoc = { ...docRecord };
       delete cleanDoc.storedRelativePath;
-      res.status(201).json({ success: true, application: updated, document: cleanDoc });
+      res.status(201).json({ success: true, application: updated, document: cleanDoc, emailResult });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err?.message || 'Failed to generate document PDF.' });
     }
