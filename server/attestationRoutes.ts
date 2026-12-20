@@ -15,7 +15,7 @@ import {
 } from './attestationAuth.ts';
 import { generateAttestationPdfBuffer } from './pdfGenerator.ts';
 import type { PasswordResetStore } from './passwordResetStore.ts';
-import { getResolvedEmailBranding, sendPasswordResetEmail } from './emailService.ts';
+import { getResolvedEmailBranding, sendPasswordResetEmail, sendVerificationEmail } from './emailService.ts';
 import {
   AttestationApplicationRecord,
   DocumentAvailabilityStatus,
@@ -169,6 +169,24 @@ function getBaseUrl(req: Request): string {
   return `${proto}://${host}`;
 }
 
+// Lightweight per-IP rate limit for forgot-password / resend-verification (prevents bot abuse)
+const authEmailRateMap = new Map<string, number[]>();
+function isAuthEmailRateLimited(ipKey: string, maxRequests = 12, windowMs = 5 * 60 * 1000): boolean {
+  const now = Date.now();
+  const prev = (authEmailRateMap.get(ipKey) || []).filter((ts) => now - ts < windowMs);
+  if (prev.length >= maxRequests) {
+    authEmailRateMap.set(ipKey, prev);
+    return true;
+  }
+  prev.push(now);
+  authEmailRateMap.set(ipKey, prev);
+  if (authEmailRateMap.size > 2000) {
+    const oldestKey = authEmailRateMap.keys().next().value;
+    if (oldestKey) authEmailRateMap.delete(oldestKey);
+  }
+  return false;
+}
+
 export function registerAttestationRoutes(
   app: Express,
   repo: AttestationRepository,
@@ -304,12 +322,31 @@ export function registerAttestationRoutes(
       });
       setSessionCookie(res, token);
 
+      // Automatically send branded email verification link (non-blocking if mail server is unconfigured)
+      const reqOrigin = getBaseUrl(req);
+      const branding = getResolvedEmailBranding(reqOrigin);
+      const verifyBase = branding.publicAppUrl || reqOrigin;
+      const verifyUrl = `${verifyBase}/?verify_email_token=${encodeURIComponent(verifyToken)}`;
+      const verifyEmailRes = await sendVerificationEmail({
+        to: created.email,
+        fullName: created.fullName,
+        verifyUrl,
+        overridePublicUrl: reqOrigin
+      }).catch((err) => {
+        console.error('[REGISTER_VERIFY_EMAIL_ERR]', err?.message || err);
+        return { status: 'failed' as const, sentTo: created.email, message: 'Email send failed.' };
+      });
+
       res.status(201).json({
         success: true,
-        message: 'Student account created successfully.',
+        message:
+          verifyEmailRes.status === 'sent'
+            ? 'Account created! A verification link has been sent to your email address.'
+            : 'Student account created successfully.',
         token,
         verificationRequired: true,
         verificationToken: verifyToken,
+        verificationEmailStatus: verifyEmailRes.status,
         user: stripSensitiveUser(created)
       });
     } catch (err: any) {
@@ -355,43 +392,165 @@ export function registerAttestationRoutes(
   });
 
   app.post('/api/student/forgot-password', async (req: Request, res: Response) => {
-    const genericMsg =
-      'If an account exists for that email address, we have sent a password reset link. Please check your inbox and spam folder.';
     try {
+      const clientIp =
+        (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
+        req.socket?.remoteAddress ||
+        'unknown';
+      if (isAuthEmailRateLimited(`fp:${clientIp}`, 12, 5 * 60 * 1000)) {
+        return res.status(429).json({
+          success: false,
+          code: 'RATE_LIMITED',
+          message: 'Too many reset attempts. Please wait a few minutes and try again.'
+        });
+      }
+
       const email = sanitizeText(req.body?.email, 160).toLowerCase();
       if (!email || !isValidEmail(email)) {
-        return res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_EMAIL',
+          message: 'Please enter a valid email address.'
+        });
       }
       if (!passwordResetStore) {
-        return res.status(503).json({ success: false, message: 'Password reset service is temporarily unavailable.' });
+        return res.status(503).json({
+          success: false,
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'Password reset service is temporarily unavailable.'
+        });
       }
 
+      // Immediately verify that this email is registered in the database BEFORE creating a token or sending mail
       const user = await repo.findUserByEmail(email);
-      if (user) {
-        const reqOrigin = getBaseUrl(req);
-        const branding = getResolvedEmailBranding(reqOrigin);
-        const { rawToken, expiresMinutes } = await passwordResetStore.createToken({
-          userId: user.id,
-          email: user.email,
-          ttlMinutes: branding.resetLinkExpiryMinutes
-        });
-        const baseUrl = branding.publicAppUrl || reqOrigin;
-        const resetUrl = `${baseUrl}/?reset_token=${encodeURIComponent(rawToken)}`;
-        await sendPasswordResetEmail({
-          to: user.email,
-          fullName: user.fullName,
-          resetUrl,
-          expiresMinutes,
-          overridePublicUrl: reqOrigin
-        }).catch((err) => {
-          console.error('[FORGOT_PASSWORD_EMAIL_ERR]', err?.message || err);
+      if (!user) {
+        return res.status(404).json({
+          success: false,
+          code: 'EMAIL_NOT_FOUND',
+          message: 'Incorrect email. This email address is not registered.'
         });
       }
 
-      return res.json({ success: true, message: genericMsg });
+      const reqOrigin = getBaseUrl(req);
+      const branding = getResolvedEmailBranding(reqOrigin);
+      const { rawToken, expiresMinutes } = await passwordResetStore.createToken({
+        userId: user.id,
+        email: user.email,
+        ttlMinutes: branding.resetLinkExpiryMinutes
+      });
+      const baseUrl = branding.publicAppUrl || reqOrigin;
+      const resetUrl = `${baseUrl}/?reset_token=${encodeURIComponent(rawToken)}`;
+
+      const emailRes = await sendPasswordResetEmail({
+        to: user.email,
+        fullName: user.fullName,
+        resetUrl,
+        expiresMinutes,
+        overridePublicUrl: reqOrigin
+      });
+
+      await repo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: user.id,
+        actorRole: 'student',
+        action: 'password_reset_requested',
+        details: { email: user.email, deliveryStatus: emailRes.status },
+        createdAt: new Date().toISOString()
+      }).catch(() => {});
+
+      if (emailRes.status === 'sent') {
+        return res.json({
+          success: true,
+          status: 'sent',
+          message: `A password reset link has been sent to ${user.email}. Please check your inbox and spam folder.`
+        });
+      }
+
+      if (emailRes.status === 'logged') {
+        return res.status(503).json({
+          success: false,
+          status: 'not_configured',
+          code: 'EMAIL_NOT_CONFIGURED',
+          message:
+            'Email delivery is not configured on the server yet. The administrator must add RESEND_API_KEY and EMAIL_FROM in Render Environment Variables to send reset emails.'
+        });
+      }
+
+      return res.status(502).json({
+        success: false,
+        status: 'failed',
+        code: 'EMAIL_SEND_FAILED',
+        message:
+          'We found your account, but the email server could not send the reset link right now. Please try again shortly or contact support.'
+      });
     } catch (err: any) {
       console.error('[FORGOT_PASSWORD_ERR]', err?.message || err);
-      return res.json({ success: true, message: genericMsg });
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to process password reset request right now. Please try again.'
+      });
+    }
+  });
+
+  app.post('/api/student/resend-verification', requireStudent, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const clientIp =
+        (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
+        req.socket?.remoteAddress ||
+        'unknown';
+      if (isAuthEmailRateLimited(`rv:${clientIp}:${req.auth?.userId || ''}`, 6, 5 * 60 * 1000)) {
+        return res.status(429).json({
+          success: false,
+          message: 'Please wait a few minutes before requesting another verification email.'
+        });
+      }
+
+      const user = await repo.ensureCustomerUser(req.auth!);
+      if (!user) {
+        return res.status(404).json({ success: false, message: 'Account not found.' });
+      }
+      if (user.emailVerified) {
+        return res.json({ success: true, status: 'already_verified', message: 'Your email address is already verified.' });
+      }
+
+      const verifyToken = crypto.randomBytes(24).toString('hex');
+      await repo.updateUserProfile(user.id, { emailVerificationToken: verifyToken });
+
+      const reqOrigin = getBaseUrl(req);
+      const branding = getResolvedEmailBranding(reqOrigin);
+      const verifyBase = branding.publicAppUrl || reqOrigin;
+      const verifyUrl = `${verifyBase}/?verify_email_token=${encodeURIComponent(verifyToken)}`;
+
+      const emailRes = await sendVerificationEmail({
+        to: user.email,
+        fullName: user.fullName,
+        verifyUrl,
+        overridePublicUrl: reqOrigin
+      });
+
+      if (emailRes.status === 'sent') {
+        return res.json({
+          success: true,
+          status: 'sent',
+          message: `Verification email sent to ${user.email}. Please check your inbox and spam folder.`
+        });
+      }
+      if (emailRes.status === 'logged') {
+        return res.status(503).json({
+          success: false,
+          status: 'not_configured',
+          message:
+            'Email delivery is not configured on the server yet (RESEND_API_KEY and EMAIL_FROM are required on Render).'
+        });
+      }
+      return res.status(502).json({
+        success: false,
+        status: 'failed',
+        message: 'Could not send verification email right now. Please try again shortly.'
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, message: err?.message || 'Unable to send verification email.' });
     }
   });
 

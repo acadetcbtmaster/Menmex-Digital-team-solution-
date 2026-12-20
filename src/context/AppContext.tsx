@@ -62,6 +62,8 @@ interface AppContextType {
   setPendingAffidavitPaymentRef: (ref: string | null) => void;
   pendingResetToken: string | null;
   setPendingResetToken: (tok: string | null) => void;
+  pendingVerifyEmailToken: string | null;
+  setPendingVerifyEmailToken: (tok: string | null) => void;
   studentLogin: (email: string, password: string) => Promise<{ success: boolean; message?: string }>;
   studentRegister: (payload: {
     fullName: string;
@@ -187,6 +189,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [pendingPaymentRef, setPendingPaymentRef] = useState<string | null>(null);
   const [pendingAffidavitPaymentRef, setPendingAffidavitPaymentRef] = useState<string | null>(null);
   const [pendingResetToken, setPendingResetToken] = useState<string | null>(null);
+  const [pendingVerifyEmailToken, setPendingVerifyEmailToken] = useState<string | null>(null);
 
   const setActiveTab = (nextTab: string) => {
     setActiveTabState((prev) => {
@@ -344,11 +347,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const affServiceSlug = params.get('affidavit_service');
     const rawRef = params.get('reference');
     const resetTok = params.get('reset_token');
+    const verifyEmailTok = params.get('verify_email_token');
     const payRef = params.get('attestation_payment_ref') || (rawRef && !rawRef.startsWith('PAY-AFF-') ? rawRef : null);
     const resolvedAffRef = affPayRef || (rawRef && rawRef.startsWith('PAY-AFF-') ? rawRef : null);
 
     if (resetTok) {
       setPendingResetToken(resetTok);
+      setActiveTab('student-portal');
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (verifyEmailTok) {
+      setPendingVerifyEmailToken(verifyEmailTok);
       setActiveTab('student-portal');
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (resolvedAffRef) {
@@ -900,6 +908,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setPendingAffidavitPaymentRef,
         pendingResetToken,
         setPendingResetToken,
+        pendingVerifyEmailToken,
+        setPendingVerifyEmailToken,
         studentLogin,
         studentRegister,
         studentLogout,

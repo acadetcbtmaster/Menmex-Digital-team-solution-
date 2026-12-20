@@ -538,3 +538,56 @@ export async function sendPasswordResetEmail(params: {
     logTag: params.isTest ? 'RESET_TEST_EMAIL' : 'RESET_EMAIL'
   });
 }
+
+export async function sendVerificationEmail(params: {
+  to: string;
+  fullName: string;
+  verifyUrl: string;
+  overridePublicUrl?: string;
+}): Promise<ManualDeliveryEmailResult> {
+  const branding = getResolvedEmailBranding(params.overridePublicUrl);
+
+  const html = renderBrandedEmailHtml({
+    branding,
+    preheader: `Confirm your email address for your ${branding.senderName} account.`,
+    eyebrow: 'Verify Email',
+    title: 'Confirm Your Email Address',
+    subtitle: 'Activate full alerts and document delivery notifications',
+    badgeText: 'Welcome to MenMex',
+    badgeTone: 'blue',
+    greetingName: params.fullName || 'Customer',
+    introParagraphs: [
+      `Thank you for registering with <strong>${escapeEmailHtml(branding.senderName)}</strong>!`,
+      `Please verify your email address below so you can receive instant application updates, official certificates, and password reset links without interruption.`
+    ],
+    buttons: [
+      { label: 'Verify My Email', url: params.verifyUrl, variant: 'primary' }
+    ],
+    fallbackUrl: {
+      label: 'If the button does not work, copy and paste this link into your browser:',
+      url: params.verifyUrl
+    },
+    securityNote:
+      'If you did not create this account, you can safely ignore this email.',
+    footerReason: 'You received this email because an account was registered with this email address.'
+  });
+
+  const text = [
+    `${branding.senderName.toUpperCase()} — Verify Your Email Address`,
+    ``,
+    `Hello ${params.fullName || 'Customer'},`,
+    `Click the link below to verify your email address:`,
+    params.verifyUrl,
+    ``,
+    `If you did not create this account, simply ignore this message.`
+  ].join('\n');
+
+  return sendEmailMessage({
+    to: params.to,
+    subject: `Verify your ${branding.senderName} email address`,
+    text,
+    html,
+    logTag: 'VERIFY_EMAIL'
+  });
+}
+

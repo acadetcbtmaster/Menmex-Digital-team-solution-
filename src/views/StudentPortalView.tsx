@@ -121,6 +121,8 @@ export const StudentPortalView: React.FC = () => {
     adminLogin,
     pendingResetToken,
     setPendingResetToken,
+    pendingVerifyEmailToken,
+    setPendingVerifyEmailToken,
     authFetch,
     pendingPaymentRef,
     setPendingPaymentRef,
@@ -292,6 +294,35 @@ export const StudentPortalView: React.FC = () => {
     }
   }, [pendingResetToken]);
 
+  // Automatically verify email address when arriving via verification email link
+  useEffect(() => {
+    if (!pendingVerifyEmailToken) return;
+    const tok = pendingVerifyEmailToken;
+    setPendingVerifyEmailToken(null);
+    (async () => {
+      try {
+        const res = await fetch('/api/student/verify-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: tok })
+        });
+        const json = await res.json().catch(() => null);
+        if (res.ok && json?.success) {
+          setVerificationNoticeToken(null);
+          setAuthSuccessMsg('Your email address has been verified successfully! You can now sign in.');
+          setPortalBanner({ type: 'success', message: 'Your email address has been verified successfully.' });
+          await refreshStudentProfile();
+        } else {
+          const msg = json?.message || 'This email verification link is invalid or has already been used.';
+          setAuthError(msg);
+          setPortalBanner({ type: 'error', message: msg });
+        }
+      } catch {
+        setAuthError('Network error while verifying your email address. Please try again.');
+      }
+    })();
+  }, [pendingVerifyEmailToken]);
+
   const populateFormFromApp = (app: AttestationApplicationRecord) => {
     setActiveApp(app);
     setInstitutionName(app.institutionName || '');
@@ -441,6 +472,23 @@ export const StudentPortalView: React.FC = () => {
       await refreshStudentProfile();
     } else {
       setPortalBanner({ type: 'error', message: json.message || 'Email verification failed.' });
+    }
+  };
+
+  const handleResendVerificationEmail = async () => {
+    try {
+      const res = await authFetch('/api/student/resend-verification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        setPortalBanner({ type: 'success', message: json.message || 'Verification email sent.' });
+      } else {
+        setPortalBanner({ type: 'error', message: json?.message || 'Could not send verification email right now.' });
+      }
+    } catch {
+      setPortalBanner({ type: 'error', message: 'Network error while sending verification email.' });
     }
   };
 
@@ -1377,21 +1425,32 @@ export const StudentPortalView: React.FC = () => {
         {/* Main Content Canvas (padded bottom for fixed mobile bottom nav) */}
         <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-10 space-y-6">
           {/* Email verification notice bar */}
-          {!studentUser.emailVerified && verificationNoticeToken && (
+          {!studentUser.emailVerified && (
             <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
               <div className="flex items-start gap-2.5">
                 <Mail className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Email verification pending:</strong> Verify your email to ensure smooth delivery of alerts.
+                  <strong>Email verification pending:</strong> Verify your email address ({studentUser.email}) to ensure smooth delivery of alerts and certificates.
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => handleVerifyEmailNow(verificationNoticeToken)}
-                className="min-h-[38px] px-4 py-1.5 bg-amber-700 hover:bg-amber-800 text-white font-bold rounded-xl cursor-pointer whitespace-nowrap"
-              >
-                Verify Now
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleResendVerificationEmail}
+                  className="min-h-[38px] px-3.5 py-1.5 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold rounded-xl cursor-pointer whitespace-nowrap"
+                >
+                  Resend Email
+                </button>
+                {verificationNoticeToken && (
+                  <button
+                    type="button"
+                    onClick={() => handleVerifyEmailNow(verificationNoticeToken)}
+                    className="min-h-[38px] px-4 py-1.5 bg-amber-700 hover:bg-amber-800 text-white font-bold rounded-xl cursor-pointer whitespace-nowrap"
+                  >
+                    Verify Now
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
