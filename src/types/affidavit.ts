@@ -383,6 +383,7 @@ export interface AffidavitApplicationRecord {
   customerInfoSnapshot: Partial<CustomerAffidavitProfile>;
   declarationConfirmed: boolean;
   adminNotes: string;
+  adminTaxId?: string;
   correctionNote?: string | null;
   rejectionReason?: string | null;
   finalDocumentId?: string | null;

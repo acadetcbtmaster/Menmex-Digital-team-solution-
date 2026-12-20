@@ -15,6 +15,11 @@ import {
   BIRTH_CERTIFICATE_SERVICE_SLUG,
   buildBirthCertificateServiceSeed
 } from './birthCertificateSeed.ts';
+import {
+  buildNimcNinServiceSeed,
+  NIMC_NIN_SERVICE_ID,
+  NIMC_NIN_SERVICE_SLUG
+} from './nimcNinSeed.ts';
 import type {
   AffidavitAnswerRecord,
   AffidavitApplicationRecord,
@@ -105,11 +110,13 @@ export class AffidavitRepository {
     }));
     const fieldConfigs: AffidavitFieldConfig[] = AFFIDAVIT_CATALOG_SEED.flatMap((svc) => svc.fields || []);
     const lgaSeed = buildLgaIdentificationServiceSeed();
-    const birthSeed = buildBirthCertificateServiceSeed(this.resolveLocalAcademicCategoryId());
+    const academicCatId = this.resolveLocalAcademicCategoryId();
+    const birthSeed = buildBirthCertificateServiceSeed(academicCatId);
+    const nimcSeed = buildNimcNinServiceSeed(academicCatId);
     return {
       customerProfiles: [],
-      services: [...services, lgaSeed.service, birthSeed.service],
-      fieldConfigs: [...fieldConfigs, ...lgaSeed.fields, ...birthSeed.fields],
+      services: [...services, lgaSeed.service, birthSeed.service, nimcSeed.service],
+      fieldConfigs: [...fieldConfigs, ...lgaSeed.fields, ...birthSeed.fields, ...nimcSeed.fields],
       templates: [buildLgaIdentificationTemplateSeed()],
       generatedDocuments: [],
       manualDeliveries: [],
@@ -261,6 +268,22 @@ export class AffidavitRepository {
           birthSvcMutated = true;
         }
 
+        const nimcSeed = buildNimcNinServiceSeed(birthCategoryId);
+        const existingNimcSvc = Array.from(svcMap.values()).find(
+          (s) =>
+            s.id === NIMC_NIN_SERVICE_ID ||
+            s.slug === NIMC_NIN_SERVICE_SLUG ||
+            s.title.toLowerCase() === nimcSeed.service.title.toLowerCase()
+        );
+        let nimcSvcMutated = false;
+        if (!existingNimcSvc) {
+          svcMap.set(nimcSeed.service.id, nimcSeed.service);
+          for (const f of nimcSeed.fields) {
+            if (!fldMap.has(f.id)) fldMap.set(f.id, f);
+          }
+          nimcSvcMutated = true;
+        }
+
         const migrated: LocalAffidavitStore = {
           customerProfiles: Array.isArray(raw.customerProfiles) ? raw.customerProfiles : [],
           services: Array.from(svcMap.values()).sort((a, b) => a.numberOrder - b.numberOrder),
@@ -277,7 +300,7 @@ export class AffidavitRepository {
           pricingMigratedV2: true,
           catalogSeeded: true
         };
-        if (shouldUpgradeSeedPricing || !raw.catalogSeeded || templatesMutated || lgaSvcAdded || birthSvcMutated) {
+        if (shouldUpgradeSeedPricing || !raw.catalogSeeded || templatesMutated || lgaSvcAdded || birthSvcMutated || nimcSvcMutated) {
           this.saveLocalStore(migrated);
         }
         return migrated;
@@ -664,6 +687,87 @@ export class AffidavitRepository {
             [
               fld.id,
               birthSvc.id,
+              fld.fieldKey,
+              fld.label,
+              fld.fieldType,
+              fld.placeholder || '',
+              fld.helpText || '',
+              JSON.stringify(fld.options || []),
+              fld.isRequired,
+              fld.sortOrder
+            ]
+          );
+        }
+      }
+
+      // Ensure private admin_tax_id column exists on affidavit_applications (self-healing + migration 009)
+      const migration009Path = path.resolve(process.cwd(), 'migrations', '009_nimc_nin_slip_processing.sql');
+      if (fs.existsSync(migration009Path)) {
+        const sql009 = fs.readFileSync(migration009Path, 'utf-8');
+        await this.pool.query(sql009);
+      } else {
+        await this.pool.query(
+          `ALTER TABLE affidavit_applications
+             ADD COLUMN IF NOT EXISTS admin_tax_id TEXT NOT NULL DEFAULT '';`
+        );
+      }
+
+      // Idempotently seed NIMC NIN Slip Processing service (never overwrites admin edits once created)
+      const { service: nimcSvc, fields: nimcFields } = buildNimcNinServiceSeed(academicCategoryId);
+      const existingNimc = await this.pool.query(
+        `SELECT id FROM affidavit_services
+         WHERE id = $1 OR slug = $2 OR LOWER(title) = LOWER($3)
+         LIMIT 1`,
+        [nimcSvc.id, nimcSvc.slug, nimcSvc.title]
+      );
+      if (existingNimc.rows.length === 0) {
+        const maxOrderRes = await this.pool.query('SELECT COALESCE(MAX(number_order), 43)::int AS max_order FROM affidavit_services');
+        const nextNum = Math.max(nimcSvc.numberOrder, Number(maxOrderRes.rows[0]?.max_order || 43) + 1);
+        await this.pool.query(
+          `INSERT INTO affidavit_services (
+            id, number_order, slug, title, description, instructions, category_group,
+            category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
+            icon_name, external_url, external_instructions,
+            required_customer_fields, optional_customer_fields, required_document_types,
+            requires_passport_photo, requires_signature, fee_ngn, payment_required, is_active
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17::jsonb,$18::jsonb,$19,$20,$21,$22,$23)
+          ON CONFLICT (id) DO NOTHING`,
+          [
+            nimcSvc.id,
+            nextNum,
+            nimcSvc.slug,
+            nimcSvc.title,
+            nimcSvc.description,
+            nimcSvc.instructions,
+            nimcSvc.categoryGroup,
+            academicCategoryId,
+            nimcSvc.fulfilmentMethod || 'admin_processing',
+            null,
+            nimcSvc.estimatedMinutes ?? 45,
+            nimcSvc.processingInfo || '',
+            nimcSvc.iconName || 'BadgeCheck',
+            '',
+            '',
+            JSON.stringify(nimcSvc.requiredCustomerFields),
+            JSON.stringify(nimcSvc.optionalCustomerFields || []),
+            JSON.stringify(nimcSvc.requiredDocumentTypes),
+            true,
+            false,
+            nimcSvc.feeNgn,
+            nimcSvc.paymentRequired,
+            nimcSvc.isActive
+          ]
+        );
+        for (const fld of nimcFields) {
+          await this.pool.query(
+            `INSERT INTO affidavit_field_configs (
+              id, affidavit_service_id, field_key, label, field_type,
+              placeholder, help_text, options, is_required, sort_order
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10)
+            ON CONFLICT (affidavit_service_id, field_key) DO NOTHING`,
+            [
+              fld.id,
+              nimcSvc.id,
               fld.fieldKey,
               fld.label,
               fld.fieldType,
@@ -2478,7 +2582,7 @@ export class AffidavitRepository {
           [historyEntry.id, id, historyEntry.status, historyEntry.changedById, historyEntry.changedByName, historyEntry.note]
         );
 
-        const created = await this.getApplicationById(id);
+        const created = await this.getApplicationById(id, { forCustomer: true });
         if (created) return created;
       } catch (err) {
         this.handlePgFailure(err);
@@ -2500,6 +2604,7 @@ export class AffidavitRepository {
       customerInfoSnapshot: params.customerInfoSnapshot,
       declarationConfirmed: params.declarationConfirmed,
       adminNotes: '',
+      adminTaxId: '',
       correctionNote: null,
       rejectionReason: null,
       finalDocumentId: null,
@@ -2520,7 +2625,7 @@ export class AffidavitRepository {
     this.store.statusHistory.unshift(historyEntry);
     this.saveLocalStore();
 
-    return (await this.getApplicationById(id))!;
+    return (await this.getApplicationById(id, { forCustomer: true }))!;
   }
 
   public async updateApplicationByCustomer(
@@ -2586,7 +2691,7 @@ export class AffidavitRepository {
           [historyEntry.id, applicationId, historyEntry.status, historyEntry.changedById, historyEntry.changedByName, historyEntry.note]
         );
 
-        return await this.getApplicationById(applicationId);
+        return await this.getApplicationById(applicationId, { forCustomer: true });
       } catch (err) {
         this.handlePgFailure(err);
       }
@@ -2607,7 +2712,7 @@ export class AffidavitRepository {
     await this.linkDocumentsToApplication(params.documentIds, applicationId, userId);
     this.store.statusHistory.unshift(historyEntry);
     this.saveLocalStore();
-    return await this.getApplicationById(applicationId);
+    return await this.getApplicationById(applicationId, { forCustomer: true });
   }
 
   private mapManualDeliveryRow(row: any): ManualDeliveryRecord {
@@ -2666,6 +2771,7 @@ export class AffidavitRepository {
       customerInfoSnapshot: row.customer_info_snapshot ?? row.customerInfoSnapshot ?? {},
       declarationConfirmed: Boolean(row.declaration_confirmed ?? row.declarationConfirmed),
       adminNotes: forCustomer ? '' : (row.admin_notes ?? row.adminNotes ?? ''),
+      adminTaxId: forCustomer ? undefined : (row.admin_tax_id ?? row.adminTaxId ?? ''),
       correctionNote: row.correction_note ?? row.correctionNote ?? null,
       rejectionReason: row.rejection_reason ?? row.rejectionReason ?? null,
       finalDocumentId: row.final_document_id ?? row.finalDocumentId ?? null,
@@ -2901,6 +3007,7 @@ export class AffidavitRepository {
     params: {
       status?: AffidavitStatus;
       adminNotes?: string;
+      adminTaxId?: string;
       correctionNote?: string | null;
       rejectionReason?: string | null;
       finalDocumentId?: string | null;
@@ -2917,6 +3024,7 @@ export class AffidavitRepository {
 
     const nextStatus = params.status || existing.status;
     const nextAdminNotes = params.adminNotes !== undefined ? params.adminNotes : existing.adminNotes;
+    const nextAdminTaxId = params.adminTaxId !== undefined ? String(params.adminTaxId).trim() : (existing.adminTaxId || '');
     const nextCorrection = params.correctionNote !== undefined ? params.correctionNote : existing.correctionNote;
     const nextRejection = params.rejectionReason !== undefined ? params.rejectionReason : existing.rejectionReason;
     const nextFinalDocId = params.finalDocumentId !== undefined ? params.finalDocumentId : existing.finalDocumentId;
@@ -2959,6 +3067,7 @@ export class AffidavitRepository {
             fulfilment_payload = COALESCE($7::jsonb, fulfilment_payload),
             fulfilled_at = COALESCE($8::timestamptz, fulfilled_at),
             fulfilled_by = COALESCE($9, fulfilled_by),
+            admin_tax_id = $10,
             updated_at = CURRENT_TIMESTAMP
           WHERE id = $1`,
           [
@@ -2972,7 +3081,8 @@ export class AffidavitRepository {
               ? JSON.stringify(params.fulfilmentPayload)
               : null,
             nextFulfilledAt || null,
-            nextFulfilledBy || null
+            nextFulfilledBy || null,
+            nextAdminTaxId
           ]
         );
         if (historyEntry) {
@@ -2994,6 +3104,7 @@ export class AffidavitRepository {
         ...this.store.applications[idx],
         status: nextStatus,
         adminNotes: nextAdminNotes,
+        adminTaxId: nextAdminTaxId,
         correctionNote: nextCorrection || null,
         rejectionReason: nextRejection || null,
         finalDocumentId: nextFinalDocId || null,

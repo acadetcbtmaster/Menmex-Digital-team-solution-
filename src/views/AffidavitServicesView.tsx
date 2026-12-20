@@ -136,6 +136,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
 
   const passportInputRef = useRef<HTMLInputElement>(null);
   const signatureInputRef = useRef<HTMLInputElement>(null);
+  const [passportPreviewUrl, setPassportPreviewUrl] = useState<string | null>(null);
 
   const loadCatalogue = async () => {
     setLoadingCatalog(true);
@@ -180,6 +181,33 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
       }
     })();
   }, [studentUser?.id]);
+
+  // Live authenticated preview of customer's uploaded passport photograph
+  useEffect(() => {
+    const docId = customerInfo.passportPhotoDocId;
+    if (!studentUser || !docId) {
+      setPassportPreviewUrl(null);
+      return;
+    }
+    let active = true;
+    let objectUrl: string | null = null;
+    (async () => {
+      try {
+        const res = await authFetch(`/api/affidavits/documents/${docId}/download?inline=1`);
+        if (!res.ok) return;
+        const blob = await res.blob();
+        if (!active) return;
+        objectUrl = URL.createObjectURL(blob);
+        setPassportPreviewUrl(objectUrl);
+      } catch {
+        // ignore thumbnail miss
+      }
+    })();
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [studentUser?.id, customerInfo.passportPhotoDocId]);
 
   // Auto-open pre-selected affidavit (e.g., returning from login) or Correction Required edit mode
   useEffect(() => {
@@ -448,6 +476,16 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
     return { isRequired: Boolean(docOpt.required) || conditional, isConditional: conditional };
   };
 
+  const isPassportRequired = Boolean(
+    selectedService &&
+      (selectedService.requiresPassportPhoto || selectedService.requiredCustomerFields.includes('passportPhoto')) &&
+      !(selectedService.optionalCustomerFields || []).includes('passportPhoto')
+  );
+  const isSignatureRequired = Boolean(
+    selectedService &&
+      (selectedService.requiresSignature || selectedService.requiredCustomerFields.includes('signature')) &&
+      !(selectedService.optionalCustomerFields || []).includes('signature')
+  );
   const showPassportUploader = Boolean(
     selectedService &&
       (selectedService.requiresPassportPhoto || selectedService.requiredCustomerFields.includes('passportPhoto'))
@@ -570,6 +608,15 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
         setErrorBanner(`Please complete required field: ${meta.label}`);
         return;
       }
+    }
+
+    if (isPassportRequired && !customerInfo.passportPhotoDocId) {
+      setErrorBanner('Please upload your Passport Photograph (JPG or PNG) before continuing.');
+      return;
+    }
+    if (isSignatureRequired && !customerInfo.signatureDocId) {
+      setErrorBanner('Please upload your Signature Specimen before continuing.');
+      return;
     }
 
     setSavingStep(true);
@@ -1380,15 +1427,30 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                   {(showPassportUploader || showSignatureUploader) && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#E5E7EB]">
                       {showPassportUploader && (
-                        <div className="p-4 rounded-2xl bg-[#EFF6FF]/50 border border-[#E5E7EB] space-y-2">
+                        <div className="p-4 rounded-2xl bg-[#EFF6FF]/50 border border-[#E5E7EB] space-y-2.5">
                           <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-[#111827]">Passport Photograph</span>
+                            <span className="text-xs font-bold text-[#111827]">
+                              Passport Photograph {isPassportRequired && <span className="text-rose-500">*</span>}
+                            </span>
                             {customerInfo.passportPhotoDocId && (
                               <span className="text-[11px] font-bold text-emerald-700 inline-flex items-center gap-1">
                                 <Check className="w-3 h-3" /> Saved
                               </span>
                             )}
                           </div>
+                          {passportPreviewUrl && (
+                            <div className="flex items-center gap-3 p-2 rounded-xl bg-white border border-sky-200">
+                              <img
+                                src={passportPreviewUrl}
+                                alt="Passport photograph preview"
+                                className="w-16 h-20 object-cover rounded-lg border border-[#E5E7EB] shrink-0"
+                              />
+                              <div className="text-[11px] text-slate-600 leading-relaxed">
+                                <strong className="text-[#111827] block">Passport Preview</strong>
+                                Ready for inclusion on your application record.
+                              </div>
+                            </div>
+                          )}
                           <input
                             ref={passportInputRef}
                             type="file"
@@ -1757,15 +1819,33 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                         <span>Edit</span>
                       </button>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                      {applicableCustomerFields.map((meta) => (
-                        <div key={meta.key}>
-                          <span className="text-slate-500">{meta.label}: </span>
-                          <span className="font-semibold text-[#111827]">
-                            {getProfileValue(customerInfo, meta.key) || '—'}
-                          </span>
+                    <div className="flex flex-col sm:flex-row gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs flex-1">
+                        {applicableCustomerFields.map((meta) => (
+                          <div key={meta.key}>
+                            <span className="text-slate-500">{meta.label}: </span>
+                            <span className="font-semibold text-[#111827]">
+                              {getProfileValue(customerInfo, meta.key) || '—'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      {showPassportUploader && (
+                        <div className="shrink-0 flex flex-col items-start sm:items-center gap-1.5">
+                          <span className="text-[11px] font-bold text-slate-500 uppercase">Passport Photo</span>
+                          {passportPreviewUrl ? (
+                            <img
+                              src={passportPreviewUrl}
+                              alt="Applicant passport"
+                              className="w-20 h-24 object-cover rounded-xl border border-[#E5E7EB] bg-white"
+                            />
+                          ) : (
+                            <span className="text-xs text-slate-500">
+                              {customerInfo.passportPhotoDocId ? 'Attached' : 'Not uploaded'}
+                            </span>
+                          )}
                         </div>
-                      ))}
+                      )}
                     </div>
                   </div>
 

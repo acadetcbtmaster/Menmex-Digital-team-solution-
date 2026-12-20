@@ -26,11 +26,13 @@ import {
   Download,
   Edit3,
   Eye,
+  EyeOff,
   FileText,
   History,
   ImagePlus,
   KeyRound,
   Loader2,
+  Lock,
   Mail,
   Plus,
   RefreshCw,
@@ -126,6 +128,11 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
   const [approvingManual, setApprovingManual] = useState(false);
   const [resendingManualEmail, setResendingManualEmail] = useState(false);
   const [approvingRelease, setApprovingRelease] = useState(false);
+  const [adminTaxId, setAdminTaxId] = useState('');
+  const [showAdminTaxId, setShowAdminTaxId] = useState(false);
+  const [savingTaxId, setSavingTaxId] = useState(false);
+  const [loadingNinSummaryPdf, setLoadingNinSummaryPdf] = useState(false);
+  const [passportPreviewUrl, setPassportPreviewUrl] = useState<string | null>(null);
 
   const [previewUrl, setPreviewUrl] = useState<{ url: string; mime: string; name: string } | null>(null);
   const finalFileInputRef = useRef<HTMLInputElement>(null);
@@ -254,7 +261,46 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       'Rejected'
     ];
     setManualDraftStatus(draftStatuses.includes(app.status) ? app.status : 'Processing');
+    setAdminTaxId(app.adminTaxId || '');
+    setShowAdminTaxId(false);
   };
+
+  useEffect(() => {
+    if (!selectedApp) {
+      setPassportPreviewUrl(null);
+      return;
+    }
+    const passportDocId =
+      selectedApp.customerInfoSnapshot?.passportPhotoDocId ||
+      (selectedApp.documents || []).find((d) => d.documentCategory === 'passport_photo')?.id ||
+      null;
+    if (!passportDocId) {
+      setPassportPreviewUrl(null);
+      return;
+    }
+    let active = true;
+    let objectUrl: string | null = null;
+    (async () => {
+      try {
+        const res = await authFetch(
+          `/api/affidavits/documents/${passportDocId}/download?inline=1`,
+          {},
+          'admin'
+        );
+        if (!res.ok) return;
+        const blob = await res.blob();
+        if (!active) return;
+        objectUrl = URL.createObjectURL(blob);
+        setPassportPreviewUrl(objectUrl);
+      } catch {
+        // ignore thumbnail miss
+      }
+    })();
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedApp?.id, selectedApp?.customerInfoSnapshot?.passportPhotoDocId]);
 
   const handleSaveApplicationReview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -270,6 +316,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
           body: JSON.stringify({
             status: nextStatus,
             adminNotes,
+            adminTaxId,
             notifyCustomer,
             correctionNote:
               nextStatus === 'Correction Required' ||
@@ -610,7 +657,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ adminNotes, forceResend })
+          body: JSON.stringify({ adminNotes, adminTaxId, forceResend })
         },
         'admin'
       );
@@ -629,6 +676,82 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       setBanner({ type: 'error', message: 'Network error approving and releasing certificate.' });
     } finally {
       setApprovingRelease(false);
+    }
+  };
+
+  const handleSavePrivateTaxId = async () => {
+    if (!selectedApp) return;
+    setBanner(null);
+    setSavingTaxId(true);
+    try {
+      const res = await authFetch(
+        `/api/admin/affidavits/applications/${selectedApp.id}/status`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            adminTaxId,
+            adminNotes,
+            notifyCustomer: false,
+            historyNote: 'Updated private administrative Tax ID field (internal only).'
+          })
+        },
+        'admin'
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setBanner({ type: 'error', message: json.message || 'Failed to save private Tax ID.' });
+        return;
+      }
+      setBanner({
+        type: 'success',
+        message: `Private Admin-Only Tax ID saved for ${selectedApp.referenceNumber}. It remains hidden from customer view and documents.`
+      });
+      if (json.application) openApplicationDetail(json.application);
+      loadApplications();
+    } catch {
+      setBanner({ type: 'error', message: 'Network error saving private Tax ID.' });
+    } finally {
+      setSavingTaxId(false);
+    }
+  };
+
+  const handleAccessNinSummaryPdf = async (download = false) => {
+    if (!selectedApp) return;
+    setBanner(null);
+    setLoadingNinSummaryPdf(true);
+    try {
+      const res = await authFetch(
+        `/api/admin/affidavits/applications/${selectedApp.id}/nin-summary-pdf${download ? '?download=1' : ''}`,
+        {},
+        'admin'
+      );
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        setBanner({ type: 'error', message: errJson.message || 'Unable to generate Application Summary PDF.' });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      if (download) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${selectedApp.referenceNumber}_MenMex_Application_Summary.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      } else {
+        setPreviewUrl({
+          url,
+          mime: 'application/pdf',
+          name: `${selectedApp.referenceNumber}_MenMex_Application_Summary.pdf`
+        });
+      }
+    } catch {
+      setBanner({ type: 'error', message: 'Network error generating Application Summary PDF.' });
+    } finally {
+      setLoadingNinSummaryPdf(false);
     }
   };
 
@@ -1203,21 +1326,102 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                 </div>
               </div>
 
-              {/* Customer Info */}
+              {/* Customer Info + Passport Photograph */}
               <div className="rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 space-y-3">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
-                  Customer Information
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                  {Object.entries(selectedApp.customerInfoSnapshot || {})
-                    .filter(([k, v]) => v && k !== 'userId' && k !== 'updatedAt')
-                    .map(([k, v]) => (
-                      <div key={k}>
-                        <span className="text-slate-500 capitalize block">{k.replace(/([A-Z])/g, ' $1')}</span>
-                        <span className="font-semibold text-[#111827]">{String(v)}</span>
-                      </div>
-                    ))}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+                    Customer Information
+                  </h3>
+                  {(selectedApp.affidavitServiceId === 'svc-nimc-nin-slip-processing' ||
+                    /nimc|nin slip/i.test(selectedApp.affidavitTitleSnapshot || '') ||
+                    Boolean(passportPreviewUrl)) && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={loadingNinSummaryPdf}
+                        onClick={() => handleAccessNinSummaryPdf(false)}
+                        className="min-h-[34px] px-3 py-1.5 rounded-xl bg-[#EFF6FF] border border-sky-200 hover:bg-sky-100 text-[#0369A1] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        {loadingNinSummaryPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Eye className="w-3.5 h-3.5" />}
+                        <span>Preview MenMex Summary Card PDF</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={loadingNinSummaryPdf}
+                        onClick={() => handleAccessNinSummaryPdf(true)}
+                        className="min-h-[34px] px-3 py-1.5 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#2563EB] text-[#111827] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Download className="w-3.5 h-3.5 text-[#2563EB]" />
+                        <span>Download Summary PDF</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
+
+                {(() => {
+                  const passportDoc =
+                    (selectedApp.documents || []).find(
+                      (d) =>
+                        d.id === selectedApp.customerInfoSnapshot?.passportPhotoDocId ||
+                        d.documentCategory === 'passport_photo'
+                    ) || null;
+                  return (
+                    <div className="flex flex-col md:flex-row gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs flex-1">
+                        {Object.entries(selectedApp.customerInfoSnapshot || {})
+                          .filter(
+                            ([k, v]) =>
+                              v &&
+                              k !== 'userId' &&
+                              k !== 'updatedAt' &&
+                              k !== 'passportPhotoDocId' &&
+                              k !== 'signatureDocId'
+                          )
+                          .map(([k, v]) => (
+                            <div key={k}>
+                              <span className="text-slate-500 capitalize block">{k.replace(/([A-Z])/g, ' $1')}</span>
+                              <span className="font-semibold text-[#111827] break-words">{String(v)}</span>
+                            </div>
+                          ))}
+                      </div>
+
+                      {passportDoc && (
+                        <div className="shrink-0 w-full md:w-44 p-3 rounded-xl bg-[#EFF6FF]/50 border border-sky-200 flex flex-col items-center gap-2 text-center">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB]">
+                            Passport Photograph
+                          </span>
+                          {passportPreviewUrl ? (
+                            <img
+                              src={passportPreviewUrl}
+                              alt="Customer passport photograph"
+                              className="w-24 h-28 object-cover rounded-lg border border-[#111827]/20 bg-white"
+                            />
+                          ) : (
+                            <div className="w-24 h-28 rounded-lg border border-dashed border-slate-300 bg-white flex items-center justify-center text-[11px] text-slate-400">
+                              Loading...
+                            </div>
+                          )}
+                          <div className="flex items-center gap-1.5 w-full justify-center">
+                            <button
+                              type="button"
+                              onClick={() => handleAdminDocAccess(passportDoc, true)}
+                              className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] text-[11px] font-semibold text-[#2563EB] cursor-pointer"
+                            >
+                              Full View
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleAdminDocAccess(passportDoc, false)}
+                              className="px-2.5 py-1 rounded-lg bg-[#2563EB] text-white text-[11px] font-semibold cursor-pointer"
+                            >
+                              Save
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Dynamic Service Answers */}
@@ -1765,18 +1969,26 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                 )}
 
                 {/* 4. Manual Authority-Issued Certificate / Processed Document Release Workspace */}
-                {(selectedApp.fulfilmentMethodSnapshot || 'admin_processing') === 'admin_processing' && (
-                  <div className="bg-white rounded-2xl border-2 border-emerald-200 p-4 sm:p-5 space-y-3 shadow-xs">
+                {(selectedApp.fulfilmentMethodSnapshot || 'admin_processing') === 'admin_processing' && (() => {
+                  const isNimcService =
+                    selectedApp.affidavitServiceId === 'svc-nimc-nin-slip-processing' ||
+                    /nimc|nin slip/i.test(selectedApp.affidavitTitleSnapshot || '');
+                  return (
+                  <div className="bg-white rounded-2xl border-2 border-emerald-200 p-4 sm:p-5 space-y-4 shadow-xs">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-2">
                           <ShieldCheck className="w-4 h-4 text-emerald-600" />
                           <strong className="text-sm text-[#0F172A]">
-                            Manual Authority-Issued Document &amp; Release
+                            {isNimcService
+                              ? 'NIMC NIN Slip Processing & Official Release'
+                              : 'Manual Authority-Issued Document & Release'}
                           </strong>
                         </div>
                         <p className="text-[11px] text-slate-600 mt-0.5 max-w-2xl">
-                          Upload only the genuine, authorised document issued by the appropriate civil registration authority (PDF, JPG, or PNG, max 5MB). Uploaded files remain private until you preview and click <strong>Approve &amp; Release Certificate</strong>.
+                          {isNimcService
+                            ? 'Use the MenMex Application Summary PDF above for intake review. Upload only the genuine NIMC-issued NIN slip without modifying its contents. Uploaded slips stay private until you preview and click Approve & Release.'
+                            : 'Upload only the genuine, authorised document issued by the appropriate civil registration authority (PDF, JPG, or PNG, max 5MB). Uploaded files remain private until you preview and click Approve & Release Certificate.'}
                         </p>
                       </div>
                       <span
@@ -1794,6 +2006,51 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                           ? 'Uploaded — Pending Approval'
                           : 'Awaiting Upload'}
                       </span>
+                    </div>
+
+                    {/* Private Admin-Only Tax ID (Manual Entry — Never Auto-Generated or Customer Visible) */}
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="text-xs font-bold text-[#0F172A] inline-flex items-center gap-1.5">
+                          <Lock className="w-3.5 h-3.5 text-[#2563EB]" />
+                          <span>Private Admin-Only Tax ID (Internal Record Only)</span>
+                        </label>
+                        <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded bg-slate-200 text-slate-700">
+                          Hidden from Customer &amp; PDF
+                        </span>
+                      </div>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <div className="relative flex-1">
+                          <input
+                            type={showAdminTaxId ? 'text' : 'password'}
+                            value={adminTaxId}
+                            onChange={(e) => setAdminTaxId(e.target.value)}
+                            placeholder="Manually enter Tax ID for internal admin reference..."
+                            autoComplete="off"
+                            className="w-full min-h-[38px] px-3 py-1.5 pr-10 bg-white border border-[#E5E7EB] rounded-xl font-mono text-xs focus:border-[#2563EB] focus:outline-hidden"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowAdminTaxId((v) => !v)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer p-1"
+                            aria-label={showAdminTaxId ? 'Hide Tax ID' : 'Show Tax ID'}
+                          >
+                            {showAdminTaxId ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={savingTaxId}
+                          onClick={handleSavePrivateTaxId}
+                          className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                        >
+                          {savingTaxId ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                          <span>Save Tax ID</span>
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        This value is entered manually by administrators only, never auto-generated, never sent to the applicant, and never embedded in PDFs.
+                      </p>
                     </div>
 
                     {selectedApp.finalDocument && (
@@ -1836,7 +2093,13 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                         className="min-h-[40px] px-4 py-2 rounded-xl bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
                         {uploadingFinal ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                        <span>{selectedApp.finalDocument ? 'Replace Uploaded File' : 'Upload Authorised Certificate'}</span>
+                        <span>
+                          {selectedApp.finalDocument
+                            ? 'Replace Uploaded File'
+                            : isNimcService
+                            ? 'Upload Genuine NIMC-Issued Slip'
+                            : 'Upload Authorised Certificate'}
+                        </span>
                       </button>
 
                       {selectedApp.status === 'Completed' && selectedApp.finalDocument ? (
@@ -1857,12 +2120,13 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                           className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
                           {approvingRelease ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                          <span>Approve &amp; Release Certificate</span>
+                          <span>{isNimcService ? 'Approve & Release NIMC Slip' : 'Approve & Release Certificate'}</span>
                         </button>
                       )}
                     </div>
                   </div>
-                )}
+                  );
+                })()}
               </div>
 
               {/* Uploaded Supporting & Final Documents */}

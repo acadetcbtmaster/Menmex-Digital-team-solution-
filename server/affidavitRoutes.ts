@@ -16,7 +16,12 @@ import type { AffidavitRepository } from './affidavitDb.ts';
 import { ensureApplicationCreatedForPayment } from './attestationRoutes.ts';
 import { generateDynamicPdfBuffer } from './dynamicPdfGenerator.ts';
 import { generateManualCardPdfBuffer } from './manualCardPdfGenerator.ts';
-import { sendManualDeliveryEmail, sendOfficialCertificateReadyEmail } from './emailService.ts';
+import { generateNinApplicationSummaryPdfBuffer } from './ninSummaryCardPdfGenerator.ts';
+import {
+  getResolvedEmailBranding,
+  sendManualDeliveryEmail,
+  sendOfficialCertificateReadyEmail
+} from './emailService.ts';
 import {
   AFFIDAVIT_STATUSES,
   type AffidavitFieldConfig,
@@ -182,7 +187,15 @@ async function validateDynamicApplicationSubmission(params: {
   };
 
   const optionalCustomerSet = new Set(service.optionalCustomerFields || []);
-  for (const fieldKey of service.requiredCustomerFields || []) {
+  const requiredFieldsList = [...(service.requiredCustomerFields || [])];
+  if (service.requiresPassportPhoto && !requiredFieldsList.includes('passportPhoto')) {
+    requiredFieldsList.push('passportPhoto');
+  }
+  if (service.requiresSignature && !requiredFieldsList.includes('signature')) {
+    requiredFieldsList.push('signature');
+  }
+
+  for (const fieldKey of requiredFieldsList) {
     if (optionalCustomerSet.has(fieldKey)) {
       continue;
     }
@@ -1820,7 +1833,7 @@ export function registerAffidavitRoutes(
 
   app.patch('/api/admin/affidavits/applications/:id/status', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res) => {
     try {
-      const { status, adminNotes, correctionNote, rejectionReason, historyNote, notifyCustomer } = req.body || {};
+      const { status, adminNotes, adminTaxId, correctionNote, rejectionReason, historyNote, notifyCustomer } = req.body || {};
       if (status && !AFFIDAVIT_STATUSES.includes(status as AffidavitStatus)) {
         return res.status(400).json({ success: false, message: 'Invalid application status.' });
       }
@@ -1828,6 +1841,7 @@ export function registerAffidavitRoutes(
       const updated = await affidavitRepo.updateApplicationByAdmin(req.params.id, {
         status: status as AffidavitStatus | undefined,
         adminNotes,
+        adminTaxId: adminTaxId !== undefined ? String(adminTaxId || '').trim().slice(0, 120) : undefined,
         correctionNote,
         rejectionReason,
         adminId: req.auth!.userId,
@@ -2208,6 +2222,8 @@ export function registerAffidavitRoutes(
         status: 'Completed',
         finalDocumentId: finalDoc.id,
         adminNotes: req.body?.adminNotes !== undefined ? String(req.body.adminNotes) : undefined,
+        adminTaxId:
+          req.body?.adminTaxId !== undefined ? String(req.body.adminTaxId || '').trim().slice(0, 120) : undefined,
         fulfilmentPayload: {
           ...(appRecord.fulfilmentPayload || {}),
           method: appRecord.fulfilmentMethodSnapshot || 'admin_processing',
@@ -2731,6 +2747,64 @@ export function registerAffidavitRoutes(
     }
   });
 
+  // Admin-only compact horizontal MenMex Application Summary PDF (populates customer info + passport photo; excludes private Tax ID & never uses NIMC branding)
+  app.get('/api/admin/affidavits/applications/:id/nin-summary-pdf', requirePermission('manage_applications'), async (req, res) => {
+    try {
+      const appRecord = await affidavitRepo.getApplicationById(req.params.id);
+      if (!appRecord) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      const service = await affidavitRepo.getServiceByIdOrSlug(appRecord.affidavitServiceId);
+
+      // Locate applicant passport photo document
+      const passportDocId = appRecord.customerInfoSnapshot?.passportPhotoDocId
+        ? String(appRecord.customerInfoSnapshot.passportPhotoDocId)
+        : (appRecord.documents || []).find((d) => d.documentCategory === 'passport_photo')?.id || null;
+
+      let passportPhotoBuffer: Buffer | null = null;
+      if (passportDocId) {
+        const passportDoc = await affidavitRepo.getDocumentById(passportDocId);
+        if (passportDoc) {
+          if (passportDoc.storedRelativePath) {
+            try {
+              const fullPath = resolveConfinedPath(passportDoc.storedRelativePath);
+              if (fs.existsSync(fullPath)) {
+                passportPhotoBuffer = fs.readFileSync(fullPath);
+              }
+            } catch {
+              // ignore disk miss
+            }
+          }
+          if (!passportPhotoBuffer || passportPhotoBuffer.length === 0) {
+            passportPhotoBuffer = await affidavitRepo.getDocumentFileBytes(passportDoc.id);
+          }
+        }
+      }
+
+      const branding = getResolvedEmailBranding(getBaseUrl(req));
+      const pdfBuffer = await generateNinApplicationSummaryPdfBuffer({
+        application: appRecord,
+        service,
+        passportPhotoBuffer,
+        portalUrl: branding.publicAppUrl,
+        supportEmail: branding.supportEmail,
+        supportPhone: branding.supportPhone
+      });
+
+      const download = req.query.download === '1';
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader(
+        'Content-Disposition',
+        `${download ? 'attachment' : 'inline'}; filename="${appRecord.referenceNumber}_MenMex_Application_Summary.pdf"`
+      );
+      return res.send(pdfBuffer);
+    } catch (err: any) {
+      return res.status(500).json({ success: false, message: err?.message || 'Failed to generate MenMex application summary PDF.' });
+    }
+  });
+
   app.get('/api/admin/affidavits/applications/:id/export', requirePermission('manage_applications'), async (req, res) => {
     try {
       const application = await affidavitRepo.getApplicationById(req.params.id);
@@ -2778,7 +2852,8 @@ export function registerAffidavitRoutes(
         ),
         '',
         `Declaration Confirmed: ${application.declarationConfirmed ? 'YES' : 'NO'}`,
-        `Admin Internal Notes : ${application.adminNotes || 'None'}`
+        `Admin Internal Notes : ${application.adminNotes || 'None'}`,
+        ...(application.adminTaxId ? [`Admin Private Tax ID : ${application.adminTaxId}`] : [])
       ];
 
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');

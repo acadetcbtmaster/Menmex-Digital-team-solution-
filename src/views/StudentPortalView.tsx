@@ -180,6 +180,7 @@ export const StudentPortalView: React.FC = () => {
   const [payments, setPayments] = useState<ServicePaymentRecord[]>([]);
   const [loadingPortal, setLoadingPortal] = useState(false);
   const [portalBanner, setPortalBanner] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+  const [affidavitDocPreview, setAffidavitDocPreview] = useState<{ url: string; mime: string; name: string } | null>(null);
 
   // Profile Edit State
   const [profileName, setProfileName] = useState('');
@@ -750,6 +751,36 @@ export const StudentPortalView: React.FC = () => {
       URL.revokeObjectURL(url);
     } catch {
       setPortalBanner({ type: 'error', message: 'Error downloading PDF document.' });
+    }
+  };
+
+  const handleCustomerAffidavitDocAccess = async (
+    doc: { id: string; originalFileName: string; mimeType: string },
+    preview = false
+  ) => {
+    try {
+      const res = await authFetch(`/api/affidavits/documents/${doc.id}/download${preview ? '?inline=1' : ''}`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ message: 'Unable to access released document.' }));
+        setPortalBanner({ type: 'error', message: err.message || 'Unable to access released document.' });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      if (preview) {
+        if (affidavitDocPreview?.url) URL.revokeObjectURL(affidavitDocPreview.url);
+        setAffidavitDocPreview({ url, mime: doc.mimeType, name: doc.originalFileName });
+      } else {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = doc.originalFileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+    } catch {
+      setPortalBanner({ type: 'error', message: 'Network error downloading document.' });
     }
   };
 
@@ -2897,6 +2928,57 @@ export const StudentPortalView: React.FC = () => {
                       </div>
                     )}
 
+                    {selectedAffidavitDetail.status === 'Completed' && selectedAffidavitDetail.finalDocument && (
+                      <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-emerald-50 via-white to-[#EFF6FF] border-2 border-emerald-300 space-y-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 text-emerald-800 font-extrabold uppercase tracking-wider">
+                            <FileCheck2 className="w-4 h-4" />
+                            <span>
+                              {/nimc|nin slip/i.test(selectedAffidavitDetail.affidavitTitleSnapshot || '')
+                                ? 'Genuine NIMC-Issued Slip Released'
+                                : 'Official Document Approved & Released'}
+                            </span>
+                          </div>
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">
+                            Completed
+                          </span>
+                        </div>
+                        <div className="p-3 rounded-xl bg-white border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="font-bold text-[#111827] block truncate">
+                              {selectedAffidavitDetail.finalDocument.originalFileName}
+                            </span>
+                            <span className="text-[11px] text-slate-500">
+                              {Math.max(1, Math.round(selectedAffidavitDetail.finalDocument.fileSize / 1024))} KB · Released{' '}
+                              {new Date(selectedAffidavitDetail.fulfilledAt || selectedAffidavitDetail.finalDocument.createdAt).toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleCustomerAffidavitDocAccess(selectedAffidavitDetail.finalDocument!, true)}
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#EFF6FF] border border-sky-200 text-[#0369A1] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Preview</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleCustomerAffidavitDocAccess(selectedAffidavitDetail.finalDocument!, false)}
+                              className="min-h-[38px] px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>
+                                {/nimc|nin slip/i.test(selectedAffidavitDetail.affidavitTitleSnapshot || '')
+                                  ? 'Download NIMC NIN Slip'
+                                  : 'Download Document'}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
                     <div className="flex flex-wrap gap-2.5 pt-2 border-t border-[#E5E7EB]">
                       {(selectedAffidavitDetail.status === 'Correction Required' ||
                         selectedAffidavitDetail.status === 'Requires Correction' ||
@@ -2918,27 +3000,15 @@ export const StudentPortalView: React.FC = () => {
                       {selectedAffidavitDetail.finalDocument && (
                         <button
                           type="button"
-                          onClick={async () => {
-                            const doc = selectedAffidavitDetail.finalDocument!;
-                            const res = await authFetch(`/api/affidavits/documents/${doc.id}/download`);
-                            if (res.ok) {
-                              const blob = await res.blob();
-                              const url = URL.createObjectURL(blob);
-                              const a = document.createElement('a');
-                              a.href = url;
-                              a.download = doc.originalFileName;
-                              document.body.appendChild(a);
-                              a.click();
-                              a.remove();
-                              setTimeout(() => URL.revokeObjectURL(url), 4000);
-                            }
-                          }}
+                          onClick={() => handleCustomerAffidavitDocAccess(selectedAffidavitDetail.finalDocument!, false)}
                           className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Download className="w-3.5 h-3.5" />
                           <span>
                             {selectedAffidavitDetail.fulfilmentMethodSnapshot === 'manual_digital_delivery'
                               ? 'Download Official MenMex Card (PDF)'
+                              : /nimc|nin slip/i.test(selectedAffidavitDetail.affidavitTitleSnapshot || '')
+                              ? 'Download NIMC NIN Slip'
                               : /certificate/i.test(selectedAffidavitDetail.affidavitTitleSnapshot || '')
                               ? 'Download Certificate'
                               : 'Download Official PDF / Document'}
@@ -2979,80 +3049,83 @@ export const StudentPortalView: React.FC = () => {
                                 <span className="font-mono-nums text-xs font-bold text-[#2563EB] bg-[#EFF6FF] px-2 py-0.5 rounded-md">
                                   {app.referenceNumber}
                                 </span>
-                                {hasDigital && (
-                                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                    Credentials Ready
-                                  </span>
+                                  {hasDigital && (
+                                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                      Credentials Ready
+                                    </span>
+                                  )}
+                                  {app.status === 'Completed' && app.finalDocument && /nimc|nin slip/i.test(app.affidavitTitleSnapshot || '') && (
+                                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                      NIMC Slip Ready
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-xs text-slate-500 font-mono-nums mt-0.5">
+                                  {app.categoryNameSnapshot ? `${app.categoryNameSnapshot} · ` : ''}
+                                  Submitted {new Date(app.submittedAt || app.createdAt).toLocaleDateString()}
+                                </div>
+                              </div>
+                              <span className="self-start sm:self-center px-3 py-1 rounded-full border border-sky-200 bg-[#EFF6FF] text-[#2563EB] text-xs font-semibold">
+                                {app.status}
+                              </span>
+                            </div>
+                            {canFix && app.correctionNote && (
+                              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                                <strong>Action Needed:</strong> {app.correctionNote}
+                              </div>
+                            )}
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E7EB]">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedAffidavitDetail(app)}
+                                className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] text-xs font-semibold text-[#111827] inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5 text-[#2563EB]" />
+                                <span>{hasDigital ? 'View PIN / Details' : 'View Details'}</span>
+                              </button>
+                              <div className="flex flex-wrap gap-2">
+                                {canFix && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingAffidavitAppId(app.id);
+                                      setPortalTab('affidavit-services');
+                                    }}
+                                    className="min-h-[38px] px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                    <span>Fix &amp; Resubmit</span>
+                                  </button>
+                                )}
+                                {app.finalDocument && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCustomerAffidavitDocAccess(app.finalDocument!, true)}
+                                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#EFF6FF] border border-sky-200 hover:bg-sky-100 text-[#0369A1] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Eye className="w-3.5 h-3.5" />
+                                      <span>Preview</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCustomerAffidavitDocAccess(app.finalDocument!, false)}
+                                      className="min-h-[38px] px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                      <Download className="w-3.5 h-3.5" />
+                                      <span>
+                                        {/nimc|nin slip/i.test(app.affidavitTitleSnapshot || '')
+                                          ? 'Download NIMC NIN Slip'
+                                          : /certificate/i.test(app.affidavitTitleSnapshot || '')
+                                          ? 'Download Certificate'
+                                          : 'Download PDF / File'}
+                                      </span>
+                                    </button>
+                                  </>
                                 )}
                               </div>
-                              <div className="text-xs text-slate-500 font-mono-nums mt-0.5">
-                                {app.categoryNameSnapshot ? `${app.categoryNameSnapshot} · ` : ''}
-                                Submitted {new Date(app.submittedAt || app.createdAt).toLocaleDateString()}
-                              </div>
-                            </div>
-                            <span className="self-start sm:self-center px-3 py-1 rounded-full border border-sky-200 bg-[#EFF6FF] text-[#2563EB] text-xs font-semibold">
-                              {app.status}
-                            </span>
-                          </div>
-                          {canFix && app.correctionNote && (
-                            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
-                              <strong>Action Needed:</strong> {app.correctionNote}
-                            </div>
-                          )}
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E7EB]">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedAffidavitDetail(app)}
-                              className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] text-xs font-semibold text-[#111827] inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <Eye className="w-3.5 h-3.5 text-[#2563EB]" />
-                              <span>{hasDigital ? 'View PIN / Details' : 'View Details'}</span>
-                            </button>
-                            <div className="flex flex-wrap gap-2">
-                              {canFix && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingAffidavitAppId(app.id);
-                                    setPortalTab('affidavit-services');
-                                  }}
-                                  className="min-h-[38px] px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                  <span>Fix &amp; Resubmit</span>
-                                </button>
-                              )}
-                              {app.finalDocument && (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    const doc = app.finalDocument!;
-                                    const res = await authFetch(`/api/affidavits/documents/${doc.id}/download`);
-                                    if (res.ok) {
-                                      const blob = await res.blob();
-                                      const url = URL.createObjectURL(blob);
-                                      const a = document.createElement('a');
-                                      a.href = url;
-                                      a.download = doc.originalFileName;
-                                      document.body.appendChild(a);
-                                      a.click();
-                                      a.remove();
-                                      setTimeout(() => URL.revokeObjectURL(url), 4000);
-                                    }
-                                  }}
-                                  className="min-h-[38px] px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                                >
-                                  <Download className="w-3.5 h-3.5" />
-                                  <span>
-                                    {/certificate/i.test(app.affidavitTitleSnapshot || '')
-                                      ? 'Download Certificate'
-                                      : 'Download PDF / File'}
-                                  </span>
-                                </button>
-                              )}
                             </div>
                           </div>
-                        </div>
                       );
                     })}
                   </div>
@@ -3166,32 +3239,30 @@ export const StudentPortalView: React.FC = () => {
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const doc = app.finalDocument!;
-                            const res = await authFetch(`/api/affidavits/documents/${doc.id}/download`);
-                            if (res.ok) {
-                              const blob = await res.blob();
-                              const url = URL.createObjectURL(blob);
-                              const a = document.createElement('a');
-                              a.href = url;
-                              a.download = doc.originalFileName;
-                              document.body.appendChild(a);
-                              a.click();
-                              a.remove();
-                              setTimeout(() => URL.revokeObjectURL(url), 4000);
-                            }
-                          }}
-                          className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
-                        >
-                          <Download className="w-4 h-4" />
-                          <span>
-                            {/certificate/i.test(app.affidavitTitleSnapshot || '')
-                              ? 'Download Certificate'
-                              : 'Download Official Document'}
-                          </span>
-                        </button>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleCustomerAffidavitDocAccess(app.finalDocument!, true)}
+                            className="min-h-[44px] py-2.5 px-4 rounded-xl bg-[#EFF6FF] border border-sky-200 hover:bg-sky-100 text-[#0369A1] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Eye className="w-4 h-4" />
+                            <span>Preview</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCustomerAffidavitDocAccess(app.finalDocument!, false)}
+                            className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            <Download className="w-4 h-4" />
+                            <span>
+                              {/nimc|nin slip/i.test(app.affidavitTitleSnapshot || '')
+                                ? 'Download NIMC NIN Slip'
+                                : /certificate/i.test(app.affidavitTitleSnapshot || '')
+                                ? 'Download Certificate'
+                                : 'Download Official Document'}
+                            </span>
+                          </button>
+                        </div>
                       </div>
                     ))}
 
@@ -4101,6 +4172,42 @@ export const StudentPortalView: React.FC = () => {
           );
         })}
       </nav>
+      {/* CUSTOMER DOCUMENT PREVIEW MODAL */}
+      {affidavitDocPreview && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-[#E5E7EB] max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#E5E7EB] flex items-center justify-between gap-2">
+              <span className="text-sm font-bold text-[#111827] truncate">{affidavitDocPreview.name}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  URL.revokeObjectURL(affidavitDocPreview.url);
+                  setAffidavitDocPreview(null);
+                }}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer"
+                aria-label="Close document preview"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-auto p-4 bg-slate-50 flex items-center justify-center">
+              {affidavitDocPreview.mime === 'application/pdf' ? (
+                <iframe
+                  src={affidavitDocPreview.url}
+                  title={affidavitDocPreview.name}
+                  className="w-full h-[65vh] rounded-xl border border-[#E5E7EB]"
+                />
+              ) : (
+                <img
+                  src={affidavitDocPreview.url}
+                  alt={affidavitDocPreview.name}
+                  className="max-w-full max-h-[65vh] object-contain rounded-xl"
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
