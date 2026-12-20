@@ -11,6 +11,7 @@ import type { AffidavitApplicationRecord, AffidavitPaymentRecord, AffidavitServi
 import { AttestationDocumentPreview } from '../components/AttestationDocumentPreview.tsx';
 import { DocumentServiceIcon } from '../components/DocumentServiceIcon.tsx';
 import { AffidavitServicesView } from './AffidavitServicesView.tsx';
+import { openPaystackInline } from '../utils/paystackInline.ts';
 import {
   User,
   FileText,
@@ -488,34 +489,36 @@ export const StudentPortalView: React.FC = () => {
       await loadStudentWorkspace();
 
       const pubKey = json.publicKey || paystackPublicKey;
-      const scriptReady = pubKey ? await loadPaystackScript() : false;
 
-      if (scriptReady && window.PaystackPop && pubKey && studentUser) {
-        const handler = window.PaystackPop.setup({
-          key: pubKey,
-          email: studentUser.email,
-          amount: json.amountKobo,
-          ref: json.reference,
-          currency: 'NGN',
-          callback: () => {
-            verifyPaymentReference(json.reference);
-          },
-          onClose: () => {
-            setPaymentProcessing(false);
-            setPortalBanner({
-              type: 'info',
-              message: `Payment window closed. Reference: ${json.reference}. If you completed payment, click "Verify Payment" below.`
-            });
-          }
-        });
-        handler.openIframe();
-      } else if (json.authorizationUrl) {
+      const opened = studentUser
+        ? await openPaystackInline({
+            accessCode: json.accessCode,
+            publicKey: pubKey,
+            email: studentUser.email,
+            amountKobo: json.amountKobo,
+            reference: json.reference,
+            onSuccess: (ref) => {
+              verifyPaymentReference(ref);
+            },
+            onClose: () => {
+              setPaymentProcessing(false);
+              setPortalBanner({
+                type: 'info',
+                message: `Payment window closed. Reference: ${json.reference}. If you completed payment, click "Verify Payment" below.`
+              });
+            }
+          })
+        : false;
+
+      if (!opened) {
         setPaymentProcessing(false);
-        setPortalBanner({
-          type: 'info',
-          message: `Payment initialized (Reference: ${json.reference}). Complete payment in Paystack, then click "Verify Payment".`
-        });
-        window.open(json.authorizationUrl, '_blank', 'noopener,noreferrer');
+        if (json.authorizationUrl) {
+          setPortalBanner({
+            type: 'info',
+            message: `Payment initialized (Reference: ${json.reference}). Complete payment in Paystack, then click "Verify Payment".`
+          });
+          window.open(json.authorizationUrl, '_blank', 'noopener,noreferrer');
+        }
       }
     } catch {
       setPortalBanner({ type: 'error', message: 'Network error initializing Paystack payment.' });
@@ -1804,6 +1807,213 @@ export const StudentPortalView: React.FC = () => {
                 </div>
               </div>
 
+              {/* Unified Applications & Payment Status Table (Pending, Paid/Open Form, Submitted) */}
+              {!selectedDetailApp && !selectedAffidavitDetail && (() => {
+                type UnifiedCustomerRow = {
+                  id: string;
+                  kind: 'attestation' | 'affidavit';
+                  serviceTitle: string;
+                  reference: string;
+                  paymentStatus: 'pending' | 'verified' | 'failed';
+                  formStatus: string;
+                  actionType: 'open_form' | 'verify' | 'view_att' | 'view_aff' | 'download_att';
+                  date: string;
+                  serviceId?: string;
+                  appRef?: any;
+                };
+
+                const linkedAttPaymentIds = new Set(applications.map((a) => a.paymentId).filter(Boolean));
+                const linkedAffPaymentIds = new Set(affidavitApps.map((a) => a.paymentId).filter(Boolean));
+
+                const rows: UnifiedCustomerRow[] = [
+                  // 1. Standalone Attestation payments (Pending OR Paid & Form Still Open)
+                  ...payments
+                    .filter((p) => !linkedAttPaymentIds.has(p.id))
+                    .map((p): UnifiedCustomerRow => ({
+                      id: `att-pay-${p.id}`,
+                      kind: 'attestation',
+                      serviceTitle: 'Parent/Guardian Attestation Letter',
+                      reference: p.reference,
+                      paymentStatus: p.status === 'verified' ? 'verified' : p.status === 'failed' ? 'failed' : 'pending',
+                      formStatus: p.status === 'verified' ? 'Form Still Open — Fill Now' : p.status === 'failed' ? 'Payment Failed' : 'Payment Pending',
+                      actionType: p.status === 'verified' ? 'open_form' : 'verify',
+                      date: p.createdAt
+                    })),
+                  // 2. Standalone Universal Service / Affidavit payments (Pending OR Paid & Form Still Open)
+                  ...affidavitPayments
+                    .filter((p) => !p.applicationId && !linkedAffPaymentIds.has(p.id))
+                    .map((p): UnifiedCustomerRow => ({
+                      id: `aff-pay-${p.id}`,
+                      kind: 'affidavit',
+                      serviceTitle: p.affidavitTitle || 'Document / Affidavit Service',
+                      reference: p.reference,
+                      paymentStatus: p.status === 'verified' ? 'verified' : p.status === 'failed' ? 'failed' : 'pending',
+                      formStatus: p.status === 'verified' ? 'Form Still Open — Fill Now' : p.status === 'failed' ? 'Payment Failed' : 'Payment Pending',
+                      actionType: p.status === 'verified' ? 'open_form' : 'verify',
+                      date: p.createdAt,
+                      serviceId: p.affidavitServiceId
+                    })),
+                  // 3. Attestation applications
+                  ...applications.map((app): UnifiedCustomerRow => {
+                    const isOpen = app.status === 'Payment Confirmed' || app.status === 'Form Incomplete' || app.status === 'Correction Required';
+                    const isReady = app.status === 'Approved' || app.status === 'Document Ready';
+                    return {
+                      id: `att-app-${app.id}`,
+                      kind: 'attestation',
+                      serviceTitle: 'Parent/Guardian Attestation Letter',
+                      reference: app.referenceNumber,
+                      paymentStatus: 'verified',
+                      formStatus: isOpen ? 'Form Open — Complete Now' : app.status,
+                      actionType: isReady ? 'download_att' : 'view_att',
+                      date: app.submittedAt || app.createdAt,
+                      appRef: app
+                    };
+                  }),
+                  // 4. Universal Service / Affidavit applications
+                  ...affidavitApps.map((app): UnifiedCustomerRow => ({
+                    id: `aff-app-${app.id}`,
+                    kind: 'affidavit',
+                    serviceTitle: app.affidavitTitleSnapshot,
+                    reference: app.referenceNumber,
+                    paymentStatus: 'verified',
+                    formStatus: app.status,
+                    actionType: 'view_aff',
+                    date: app.submittedAt || app.createdAt,
+                    appRef: app
+                  }))
+                ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+                if (rows.length === 0) return null;
+
+                return (
+                  <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden shadow-xs">
+                    <div className="px-5 py-3.5 border-b border-[#E5E7EB] bg-[#EFF6FF]/60 flex items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-sm font-extrabold text-[#111827]">
+                          All Applications &amp; Payment Status ({rows.length})
+                        </h2>
+                        <p className="text-[11px] text-slate-600">
+                          Paid forms stay open right here until you finish submitting — no need to search for the service again.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-[#E5E7EB] text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                            <th className="py-2.5 px-4">Service</th>
+                            <th className="py-2.5 px-4">Reference</th>
+                            <th className="py-2.5 px-4">Payment</th>
+                            <th className="py-2.5 px-4">Form / Status</th>
+                            <th className="py-2.5 px-4">Date</th>
+                            <th className="py-2.5 px-4 text-right">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#E5E7EB]">
+                          {rows.map((row) => (
+                            <tr key={row.id} className="hover:bg-[#EFF6FF]/30 transition-colors">
+                              <td className="py-3 px-4 font-bold text-[#111827] max-w-[200px] truncate">
+                                {row.serviceTitle}
+                              </td>
+                              <td className="py-3 px-4 font-mono-nums text-slate-700 whitespace-nowrap">
+                                {row.reference}
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                    row.paymentStatus === 'verified'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : row.paymentStatus === 'failed'
+                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                                  }`}
+                                >
+                                  {row.paymentStatus === 'verified' ? 'Successful' : row.paymentStatus === 'failed' ? 'Failed' : 'Pending'}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                                    row.formStatus.includes('Open')
+                                      ? 'bg-sky-50 text-[#2563EB] border-sky-200'
+                                      : row.formStatus.includes('Pending')
+                                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                        : 'bg-slate-50 text-slate-700 border-slate-200'
+                                  }`}
+                                >
+                                  {row.formStatus}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 font-mono-nums text-slate-500 whitespace-nowrap">
+                                {new Date(row.date).toLocaleDateString()}
+                              </td>
+                              <td className="py-3 px-4 text-right whitespace-nowrap">
+                                {row.actionType === 'open_form' ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (row.kind === 'affidavit' && row.serviceId) {
+                                        setSelectedAffidavitIdOrSlug(row.serviceId);
+                                        setPortalTab('affidavit-services');
+                                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                                      } else {
+                                        startOrContinueAttestation();
+                                      }
+                                    }}
+                                    className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                    <span>Open Form &amp; Fill</span>
+                                  </button>
+                                ) : row.actionType === 'verify' ? (
+                                  <button
+                                    type="button"
+                                    disabled={paymentProcessing}
+                                    onClick={() =>
+                                      row.kind === 'affidavit'
+                                        ? verifyAffidavitPaymentFromHistory(row.reference)
+                                        : verifyPaymentReference(row.reference)
+                                    }
+                                    className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
+                                  >
+                                    Verify Payment
+                                  </button>
+                                ) : row.actionType === 'download_att' ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDownloadPdf(row.appRef)}
+                                    className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Download className="w-3 h-3" />
+                                    <span>Download PDF</span>
+                                  </button>
+                                ) : row.actionType === 'view_att' ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedDetailApp(row.appRef)}
+                                    className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] text-[#111827] font-semibold text-[11px] cursor-pointer"
+                                  >
+                                    View / Open
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedAffidavitDetail(row.appRef)}
+                                    className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] text-[#111827] font-semibold text-[11px] cursor-pointer"
+                                  >
+                                    View Details
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {selectedDetailApp ? (
                 /* Application Details Sub-view */
                 <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 sm:p-6 space-y-5">
@@ -2500,19 +2710,25 @@ export const StudentPortalView: React.FC = () => {
               )
             );
             const processedDocApps = affidavitApps.filter((a) => Boolean(a.finalDocument));
+            const uploadedDocItems = affidavitApps.flatMap((app) =>
+              (app.documents || [])
+                .filter((doc) => doc.id !== app.finalDocument?.id)
+                .map((doc) => ({ app, doc }))
+            );
 
             return (
               <div className="space-y-5">
                 <div>
                   <h1 className="text-xl font-extrabold text-[#111827]">My Documents &amp; Fulfilment</h1>
                   <p className="text-xs sm:text-sm text-slate-600">
-                    Download your official attestation PDF letters, generated documents, and delivered digital PINs.
+                    All your available completed documents, digital deliveries, and previously uploaded supporting files.
                   </p>
                 </div>
 
                 {approvedDocuments.length === 0 &&
                 processedDocApps.length === 0 &&
-                digitalDeliveredApps.length === 0 ? (
+                digitalDeliveredApps.length === 0 &&
+                uploadedDocItems.length === 0 ? (
                   <div className="bg-white rounded-3xl border border-[#E5E7EB] p-8 text-center space-y-3">
                     <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center mx-auto">
                       <FileCheck2 className="w-6 h-6" />
@@ -2662,6 +2878,60 @@ export const StudentPortalView: React.FC = () => {
                         </div>
                       );
                     })}
+                  </div>
+                )}
+
+                {uploadedDocItems.length > 0 && (
+                  <div className="pt-4 border-t border-[#E5E7EB] space-y-3">
+                    <div>
+                      <h2 className="text-base font-extrabold text-[#111827]">
+                        My Previously Uploaded Documents ({uploadedDocItems.length})
+                      </h2>
+                      <p className="text-xs text-slate-600">
+                        Supporting documents you uploaded across your submitted applications.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      {uploadedDocItems.map(({ app, doc }) => (
+                        <div
+                          key={doc.id}
+                          className="bg-white rounded-2xl border border-[#E5E7EB] p-4 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="text-[11px] font-mono-nums font-bold text-[#2563EB] truncate">
+                              {app.referenceNumber} · {doc.documentCategory || 'Uploaded File'}
+                            </div>
+                            <div className="text-xs font-bold text-[#111827] truncate">
+                              {doc.originalFileName}
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate">
+                              {app.affidavitTitleSnapshot}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await authFetch(`/api/affidavits/documents/${doc.id}/download`);
+                              if (res.ok) {
+                                const blob = await res.blob();
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement('a');
+                                a.href = url;
+                                a.download = doc.originalFileName;
+                                document.body.appendChild(a);
+                                a.click();
+                                a.remove();
+                                setTimeout(() => URL.revokeObjectURL(url), 4000);
+                              }
+                            }}
+                            className="shrink-0 px-3 py-2 rounded-xl bg-[#EFF6FF] hover:bg-blue-100/70 text-[#2563EB] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Download</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>

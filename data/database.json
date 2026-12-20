@@ -488,6 +488,64 @@
   ],
   "notificationLogs": [
     {
+      "id": "notif-1797733616323-684",
+      "type": "contact",
+      "referenceOrSubject": "cnt-1797733616247",
+      "senderName": "Unified Contact Test",
+      "senderPhone": "08033334444",
+      "timestamp": "2026-12-20 02:26:56",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "logged",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Email logged only. Set RESEND_API_KEY or SMTP_HOST/SMTP_USER/SMTP_PASS on Render for live inbox delivery."
+        },
+        "phonePush": {
+          "status": "sent",
+          "deliveredCount": 1,
+          "message": "Alert sent to 1 device(s)"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
+      "id": "notif-1797733616241-743",
+      "type": "enquiry",
+      "referenceOrSubject": "MNX-2026-9699",
+      "senderName": "Unified Inbox Test User",
+      "senderPhone": "08011112222",
+      "timestamp": "2026-12-20 02:26:55",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "logged",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Email logged only. Set RESEND_API_KEY or SMTP_HOST/SMTP_USER/SMTP_PASS on Render for live inbox delivery."
+        },
+        "phonePush": {
+          "status": "sent",
+          "deliveredCount": 1,
+          "message": "Alert sent to 1 device(s)"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
       "id": "notif-1797708096816-766",
       "type": "test",
       "referenceOrSubject": "MNX-TEST-6815",
@@ -1017,10 +1075,7 @@
     "googleVerificationText": "You manage this Business Profile",
     "socialLinks": {
       "whatsapp": "https://wa.me/2347053157243",
-      "facebook": "https://www.facebook.com/share/1DzH6eycuZ/",
-      "tiktok": "https://www.tiktok.com/@menmex01?_r=1&_t=ZN-9AlFGUElAus",
-      "youtube": "https://youtube.com/@menmex001?si=IGbArnqmuNiRHXvv",
-      "linkedin": ""
+      "facebook": "https://facebook.com/menmex"
     }
   },
   "settings": {
@@ -1043,8 +1098,8 @@
     "contactDetails": {
       "phone": "07053157243",
       "whatsapp": "07053157243",
-      "email": "idrismohamed2521@gmail.com",
-      "address": "Digital Suite 4, Technology Hub Complex, Nigeria (Virtual & Nationwide Service Delivery)",
+      "email": "support@menmexdigital.com",
+      "address": "Enugu, Nigeria",
       "workingHours": "Monday – Saturday: 8:00 AM – 7:00 PM (WAT)"
     },
     "seoMeta": {

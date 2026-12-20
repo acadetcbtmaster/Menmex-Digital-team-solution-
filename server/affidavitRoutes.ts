@@ -2815,20 +2815,42 @@ export function registerAffidavitRoutes(
     }
   });
 
+  app.delete('/api/admin/affidavits/applications/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const result = await affidavitRepo.deleteApplication(req.params.id);
+      if (!result.deleted) {
+        return res.status(404).json({ success: false, message: result.message });
+      }
+      await attestationRepo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: 'admin_service_application_deleted',
+        details: { deletedApplicationId: req.params.id, referenceNumber: result.referenceNumber },
+        createdAt: new Date().toISOString()
+      });
+      res.json({ success: true, message: result.message });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to delete service application.' });
+    }
+  });
+
   app.delete('/api/admin/payments/:kind/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
     try {
       const kind = req.params.kind === 'affidavit' ? 'affidavit' : req.params.kind === 'attestation' ? 'attestation' : null;
       if (!kind) {
         return res.status(400).json({ success: false, message: 'Invalid payment type.' });
       }
+      const cascade = req.query.cascade === 'true' || req.body?.cascade === true;
       const result =
         kind === 'attestation'
-          ? await attestationRepo.deletePayment(req.params.id)
+          ? await attestationRepo.deletePayment(req.params.id, { cascade })
           : await affidavitRepo.deletePayment(req.params.id);
 
       if (!result.deleted) {
-        const status = result.code === 'NOT_FOUND' ? 404 : result.code === 'VERIFIED' || result.code === 'LINKED' ? 409 : 400;
-        return res.status(status).json({ success: false, message: result.message });
+        const status = result.code === 'NOT_FOUND' ? 404 : result.code === 'LINKED' ? 409 : 400;
+        return res.status(status).json({ success: false, code: result.code, message: result.message });
       }
       await attestationRepo.addAuditLog({
         id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
@@ -2836,7 +2858,7 @@ export function registerAffidavitRoutes(
         userId: req.auth!.userId,
         actorRole: 'admin',
         action: 'admin_payment_deleted',
-        details: { kind, paymentId: req.params.id },
+        details: { kind, paymentId: req.params.id, cascade },
         createdAt: new Date().toISOString()
       });
       res.json({ success: true, message: result.message });

@@ -9,6 +9,7 @@ import { AdminDocumentCatalogManager } from '../components/AdminDocumentCatalogM
 import { AdminDocumentTemplatesPanel } from '../components/AdminDocumentTemplatesPanel.tsx';
 import { AdminAlarmPanel } from '../components/AdminAlarmPanel.tsx';
 import { AdminLiveAlarmWatcher } from '../components/AdminLiveAlarmWatcher.tsx';
+import { AdminUnifiedApplicationsPanel } from '../components/AdminUnifiedApplicationsPanel.tsx';
 import { 
   ShieldCheck, 
   Lock, 
@@ -95,13 +96,13 @@ export const AdminDashboardView: React.FC = () => {
 
   // Active Admin Sub-Section
   const [activeAdminTab, setActiveAdminTab] = useState<
-    'overview' | 'enquiries' | 'attestation' | 'affidavits' | 'articles' | 'projects' | 'services' | 'founder' | 'announcements' | 'contacts' | 'settings' | 'automation' | 'security' | 'attestation-users' | 'attestation-service' | 'attestation-payments' | 'attestation-documents' | 'document-catalog' | 'affidavit-catalog' | 'document-templates'
+    'overview' | 'all-applications' | 'enquiries' | 'attestation' | 'affidavits' | 'articles' | 'projects' | 'services' | 'founder' | 'announcements' | 'contacts' | 'settings' | 'automation' | 'security' | 'attestation-users' | 'attestation-service' | 'attestation-payments' | 'attestation-documents' | 'document-catalog' | 'affidavit-catalog' | 'document-templates'
   >('overview');
 
   const selectAdminSection = (section: AdminSection) => {
     setAdminSection(section);
     if (section === 'overview') setActiveAdminTab('overview');
-    else if (section === 'applications') setActiveAdminTab('attestation');
+    else if (section === 'applications') setActiveAdminTab('all-applications');
     else if (section === 'users') setActiveAdminTab('attestation-users');
     else if (section === 'services') setActiveAdminTab('attestation-service');
     else if (section === 'payments') setActiveAdminTab('attestation-payments');
@@ -475,9 +476,12 @@ export const AdminDashboardView: React.FC = () => {
     e.preventDefault();
     setIsSaving(true);
     try {
-      await updateSettings(settingsForm);
+      await Promise.all([
+        updateSettings(settingsForm),
+        updateFounder({ socialLinks: founderForm.socialLinks })
+      ]);
       setSettingsSaved(true);
-      setGlobalSuccessMessage('Successfully saved! Website announcements, hero banner, SEO & contact settings updated.');
+      setGlobalSuccessMessage('Successfully saved! Footer contact details, social links, announcements & SEO updated.');
       setTimeout(() => setSettingsSaved(false), 4000);
       setTimeout(() => setGlobalSuccessMessage(''), 4000);
     } finally {
@@ -694,6 +698,17 @@ export const AdminDashboardView: React.FC = () => {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                onClick={() => setActiveAdminTab('all-applications')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'all-applications'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                All Applications (Unified)
+              </button>
+              <button
+                type="button"
                 onClick={() => setActiveAdminTab('attestation')}
                 className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
                   activeAdminTab === 'attestation'
@@ -725,7 +740,27 @@ export const AdminDashboardView: React.FC = () => {
               >
                 Consultancy Enquiries ({data.enquiries.length})
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveAdminTab('contacts')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  activeAdminTab === 'contacts'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                }`}
+              >
+                Contact Messages ({data.contacts.length})
+              </button>
             </div>
+          )}
+
+          {activeAdminTab === 'all-applications' && (
+            <AdminUnifiedApplicationsPanel
+              onOpenTab={(tab) => {
+                setActiveAdminTab(tab);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
           )}
 
           {adminSection === 'users' && (
@@ -2637,17 +2672,96 @@ export const AdminDashboardView: React.FC = () => {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Corporate Address</label>
-                <input
-                  type="text"
-                  value={settingsForm.contactDetails.address}
-                  onChange={(e) => setSettingsForm({
-                    ...settingsForm,
-                    contactDetails: { ...settingsForm.contactDetails, address: e.target.value }
-                  })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Official Contact Email (Shown in Footer)</label>
+                  <input
+                    type="email"
+                    value={settingsForm.contactDetails.email || ''}
+                    onChange={(e) => setSettingsForm({
+                      ...settingsForm,
+                      contactDetails: { ...settingsForm.contactDetails, email: e.target.value }
+                    })}
+                    placeholder="support@menmexdigital.com"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Corporate Address (Shown in Footer)</label>
+                  <input
+                    type="text"
+                    value={settingsForm.contactDetails.address || ''}
+                    onChange={(e) => setSettingsForm({
+                      ...settingsForm,
+                      contactDetails: { ...settingsForm.contactDetails, address: e.target.value }
+                    })}
+                    placeholder="Enugu, Nigeria"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 space-y-3">
+                <div>
+                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Footer &amp; Social Contact Links</h3>
+                  <p className="text-[11px] text-slate-500">
+                    Update every link displayed in the &ldquo;Connect With Us&rdquo; section at the bottom of your website.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">WhatsApp Link</label>
+                    <input
+                      type="text"
+                      value={founderForm.socialLinks?.whatsapp || ''}
+                      onChange={(e) => setFounderForm({
+                        ...founderForm,
+                        socialLinks: { ...founderForm.socialLinks, whatsapp: e.target.value }
+                      })}
+                      placeholder="https://wa.me/234..."
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Facebook Link</label>
+                    <input
+                      type="text"
+                      value={founderForm.socialLinks?.facebook || ''}
+                      onChange={(e) => setFounderForm({
+                        ...founderForm,
+                        socialLinks: { ...founderForm.socialLinks, facebook: e.target.value }
+                      })}
+                      placeholder="https://facebook.com/..."
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">YouTube Link</label>
+                    <input
+                      type="text"
+                      value={founderForm.socialLinks?.youtube || ''}
+                      onChange={(e) => setFounderForm({
+                        ...founderForm,
+                        socialLinks: { ...founderForm.socialLinks, youtube: e.target.value }
+                      })}
+                      placeholder="https://youtube.com/..."
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">TikTok Link</label>
+                    <input
+                      type="text"
+                      value={founderForm.socialLinks?.tiktok || ''}
+                      onChange={(e) => setFounderForm({
+                        ...founderForm,
+                        socialLinks: { ...founderForm.socialLinks, tiktok: e.target.value }
+                      })}
+                      placeholder="https://tiktok.com/@..."
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                    />
+                  </div>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-3 pt-2">

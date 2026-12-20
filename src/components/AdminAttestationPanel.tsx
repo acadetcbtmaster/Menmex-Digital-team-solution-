@@ -132,6 +132,9 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
   const [manualVerifyNote, setManualVerifyNote] = useState('');
   const [submittingPaymentAction, setSubmittingPaymentAction] = useState(false);
   const [deletePaymentTarget, setDeletePaymentTarget] = useState<UnifiedAdminPayment | null>(null);
+  const [deleteCascadeApp, setDeleteCascadeApp] = useState(false);
+  const [deleteUserTarget, setDeleteUserTarget] = useState<UserProfileRecord | null>(null);
+  const [deletingUser, setDeletingUser] = useState(false);
 
   // Application filtering, deletion & detail inspection
   const [searchQuery, setSearchQuery] = useState('');
@@ -512,16 +515,22 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
     if (!deletePaymentTarget) return;
     setSubmittingPaymentAction(true);
     try {
+      const qs = deleteCascadeApp ? '?cascade=true' : '';
       const res = await authFetch(
-        `/api/admin/payments/${deletePaymentTarget.kind}/${deletePaymentTarget.id}`,
+        `/api/admin/payments/${deletePaymentTarget.kind}/${deletePaymentTarget.id}${qs}`,
         { method: 'DELETE' },
         'admin'
       );
       const json = await res.json();
       if (res.ok && json.success) {
-        showToast('success', json.message || 'Unverified payment record deleted.');
+        showToast('success', json.message || 'Payment record deleted.');
         setDeletePaymentTarget(null);
+        setDeleteCascadeApp(false);
         await loadPayments();
+        await loadApplications();
+      } else if (res.status === 409 && json.code === 'LINKED' && !deleteCascadeApp) {
+        setDeleteCascadeApp(true);
+        showToast('error', json.message || 'Linked to an application. Tick the option below to delete both.');
       } else {
         showToast('error', json.message || 'Unable to delete payment record.');
       }
@@ -529,6 +538,30 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
       showToast('error', 'Network error deleting payment record.');
     } finally {
       setSubmittingPaymentAction(false);
+    }
+  };
+
+  const handleDeleteUser = async () => {
+    if (!deleteUserTarget) return;
+    setDeletingUser(true);
+    try {
+      const res = await authFetch(
+        `/api/admin/attestation/users/${deleteUserTarget.id}`,
+        { method: 'DELETE' },
+        'admin'
+      );
+      const json = await res.json();
+      if (res.ok && json.success) {
+        showToast('success', json.message || 'User account deleted.');
+        setDeleteUserTarget(null);
+        await loadUsers();
+      } else {
+        showToast('error', json.message || 'Unable to delete user account.');
+      }
+    } catch {
+      showToast('error', 'Network error deleting user account.');
+    } finally {
+      setDeletingUser(false);
     }
   };
 
@@ -1547,22 +1580,36 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                                     <CheckCheck className="w-3.5 h-3.5" />
                                     <span>Confirm</span>
                                   </button>
-                                  {!p.applicationId && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setDeletePaymentTarget(p)}
-                                      className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl cursor-pointer"
-                                      title="Delete unverified payment record"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDeleteCascadeApp(false);
+                                      setDeletePaymentTarget(p);
+                                    }}
+                                    className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl cursor-pointer"
+                                    title="Delete transaction record"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
                                 </div>
                               ) : (
-                                <span className="text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-1">
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  <span>Form Unlocked</span>
-                                </span>
+                                <div className="inline-flex items-center justify-end gap-2">
+                                  <span className="text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-1">
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    <span>Form Unlocked</span>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDeleteCascadeApp(false);
+                                      setDeletePaymentTarget(p);
+                                    }}
+                                    className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl cursor-pointer"
+                                    title="Delete old transaction record"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
                               )}
                             </td>
                           </tr>
@@ -1606,6 +1653,7 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                     <th className="py-3 px-4 font-bold">Phone</th>
                     <th className="py-3 px-4 font-bold">Email Status</th>
                     <th className="py-3 px-4 font-bold">Joined</th>
+                    <th className="py-3 px-4 font-bold text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E7EB]">
@@ -1642,6 +1690,19 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                       </td>
                       <td className="py-3 px-4 text-slate-500 font-mono-nums">
                         {new Date(u.createdAt).toLocaleDateString()}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        {u.role !== 'admin' && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteUserTarget(u)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold cursor-pointer"
+                            title="Delete old user account"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete</span>
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -1813,18 +1874,21 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
         </div>
       )}
 
-      {/* ==================== MODAL: DELETE UNVERIFIED PAYMENT ==================== */}
+      {/* ==================== MODAL: DELETE PAYMENT / TRANSACTION ==================== */}
       {deletePaymentTarget && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl border border-[#E5E7EB] w-full max-w-md p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
               <h3 className="text-base font-extrabold text-[#111827] flex items-center gap-2">
                 <Trash2 className="w-5 h-5 text-rose-600" />
-                <span>Delete Unverified Payment?</span>
+                <span>Delete Transaction?</span>
               </h3>
               <button
                 type="button"
-                onClick={() => setDeletePaymentTarget(null)}
+                onClick={() => {
+                  setDeletePaymentTarget(null);
+                  setDeleteCascadeApp(false);
+                }}
                 className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -1832,14 +1896,31 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
             </div>
 
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Delete unverified payment reference <strong className="font-mono-nums text-[#111827]">{deletePaymentTarget.reference}</strong>{' '}
-              ({deletePaymentTarget.status}) for {deletePaymentTarget.userFullName}? Verified records cannot be deleted.
+              Permanently delete transaction reference <strong className="font-mono-nums text-[#111827]">{deletePaymentTarget.reference}</strong>{' '}
+              ({deletePaymentTarget.status}) for {deletePaymentTarget.userFullName || 'customer'}? This cannot be undone.
             </p>
+
+            {deletePaymentTarget.kind === 'attestation' && deletePaymentTarget.applicationId && (
+              <label className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={deleteCascadeApp}
+                  onChange={(e) => setDeleteCascadeApp(e.target.checked)}
+                  className="mt-0.5 rounded border-amber-400 text-rose-600"
+                />
+                <span>
+                  This attestation payment is linked to an application. Check here to also delete the linked attestation application.
+                </span>
+              </label>
+            )}
 
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setDeletePaymentTarget(null)}
+                onClick={() => {
+                  setDeletePaymentTarget(null);
+                  setDeleteCascadeApp(false);
+                }}
                 disabled={submittingPaymentAction}
                 className="px-4 py-2 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
@@ -1852,7 +1933,52 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                 className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {submittingPaymentAction && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Delete Payment</span>
+                <span>Delete Transaction</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: DELETE USER ACCOUNT ==================== */}
+      {deleteUserTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-[#E5E7EB] w-full max-w-md p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
+              <h3 className="text-base font-extrabold text-[#111827] flex items-center gap-2">
+                <Trash2 className="w-5 h-5 text-rose-600" />
+                <span>Delete User Account?</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDeleteUserTarget(null)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Permanently delete <strong className="text-[#111827]">{deleteUserTarget.fullName}</strong> ({deleteUserTarget.email}) and all their linked applications, documents, and payment records? This cannot be undone.
+            </p>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteUserTarget(null)}
+                disabled={deletingUser}
+                className="px-4 py-2 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteUser}
+                disabled={deletingUser}
+                className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {deletingUser && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Delete User</span>
               </button>
             </div>
           </div>

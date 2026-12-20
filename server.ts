@@ -1047,6 +1047,167 @@ app.put('/api/settings', async (req, res) => {
   res.json({ success: true, settings: db.settings });
 });
 
+// Admin Delete Enquiry
+app.delete('/api/enquiries/:id', requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  const db = readDatabase();
+  const before = db.enquiries.length;
+  db.enquiries = db.enquiries.filter(e => e.id !== id);
+  if (db.enquiries.length === before) {
+    return res.status(404).json({ success: false, message: 'Enquiry not found.' });
+  }
+  await saveDatabase(db);
+  res.json({ success: true, message: 'Enquiry deleted permanently.' });
+});
+
+// Admin Delete Contact Submission
+app.delete('/api/contacts/:id', requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  const db = readDatabase();
+  const before = db.contacts.length;
+  db.contacts = db.contacts.filter(c => c.id !== id);
+  if (db.contacts.length === before) {
+    return res.status(404).json({ success: false, message: 'Contact message not found.' });
+  }
+  await saveDatabase(db);
+  res.json({ success: true, message: 'Contact message deleted permanently.' });
+});
+
+// Admin Delete Customer User Account (with FK-safe cleanup across PG & local JSON)
+app.delete('/api/admin/attestation/users/:id', requireAdmin, async (req, res) => {
+  try {
+    const userId = req.params.id;
+    const result = await attestationRepo.deleteUser(userId);
+    if (!result.deleted) {
+      const status = result.code === 'NOT_FOUND' ? 404 : result.code === 'FORBIDDEN' ? 403 : 400;
+      return res.status(status).json({ success: false, message: result.message });
+    }
+    if (!pgPool) {
+      affidavitRepo.purgeUserLocalRecords(userId);
+    }
+    await attestationRepo.addAuditLog({
+      id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      applicationId: null,
+      userId: null,
+      actorRole: 'admin',
+      action: 'admin_user_deleted',
+      details: { deletedUserId: userId, email: result.email || '' },
+      createdAt: new Date().toISOString()
+    }).catch(() => {});
+    res.json({ success: true, message: result.message });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Failed to delete user account.' });
+  }
+});
+
+// Admin Unified Applications & Requests Inbox (Attestation + Universal Services + Enquiries + Contacts)
+app.get('/api/admin/unified-applications', requireAdmin, async (_req, res) => {
+  try {
+    const db = readDatabase();
+    const [attApps, affApps, attPayments, affPayments] = await Promise.all([
+      attestationRepo.listAllApplications().catch(() => []),
+      affidavitRepo.listAllApplicationsForAdmin().catch(() => []),
+      attestationRepo.listAllPayments().catch(() => []),
+      affidavitRepo.listAllPayments().catch(() => [])
+    ]);
+
+    const attPaymentMap = new Map(attPayments.map((p) => [p.id, p]));
+    const affPaymentMap = new Map(affPayments.map((p) => [p.id, p]));
+
+    const items: any[] = [];
+
+    for (const a of attApps) {
+      const pay = a.paymentId ? attPaymentMap.get(a.paymentId) : undefined;
+      const anyAtt = a as any;
+      items.push({
+        id: a.id,
+        kind: 'attestation',
+        sourceLabel: 'Attestation',
+        referenceNumber: a.referenceNumber,
+        serviceTitle: 'Parent/Guardian Attestation Letter',
+        applicantName: a.studentFullName || anyAtt.userFullName || a.parentFullName || 'Applicant',
+        applicantEmail: anyAtt.userEmail || pay?.userEmail || '',
+        applicantPhone: a.parentPhone || '',
+        paymentStatus: pay?.status || (a.paymentReference ? 'verified' : 'unknown'),
+        paymentReference: a.paymentReference || pay?.reference || '',
+        amountNgn: pay?.amountNgn || 0,
+        status: a.status,
+        createdAt: a.submittedAt || a.createdAt || new Date().toISOString(),
+        openTab: 'attestation'
+      });
+    }
+
+    for (const a of affApps) {
+      const pay = a.paymentId ? affPaymentMap.get(a.paymentId) : undefined;
+      const snap = (a.customerInfoSnapshot || {}) as any;
+      items.push({
+        id: a.id,
+        kind: 'affidavit',
+        sourceLabel: a.categoryNameSnapshot || 'Universal Service',
+        referenceNumber: a.referenceNumber,
+        serviceTitle: a.affidavitTitleSnapshot || 'Service Application',
+        applicantName: snap.fullName || a.userFullName || 'Applicant',
+        applicantEmail: snap.email || a.userEmail || pay?.userEmail || '',
+        applicantPhone: snap.phoneNumber || a.userPhone || '',
+        paymentStatus: pay?.status || (a.paymentReference ? 'verified' : 'free'),
+        paymentReference: a.paymentReference || pay?.reference || '',
+        amountNgn: pay?.amountNgn || 0,
+        status: a.status,
+        createdAt: a.submittedAt || a.createdAt || new Date().toISOString(),
+        openTab: 'affidavits'
+      });
+    }
+
+    for (const e of db.enquiries || []) {
+      items.push({
+        id: e.id,
+        kind: 'enquiry',
+        sourceLabel: 'Support / Enquiry',
+        referenceNumber: e.referenceNumber,
+        serviceTitle: e.subject || e.serviceCategory || 'Consultancy Enquiry',
+        applicantName: e.fullName || 'Client',
+        applicantEmail: e.email || '',
+        applicantPhone: e.whatsappNumber || '',
+        paymentStatus: 'none',
+        paymentReference: '',
+        amountNgn: 0,
+        status: e.status || 'New',
+        createdAt: e.submittedAt || new Date().toISOString(),
+        openTab: 'enquiries'
+      });
+    }
+
+    for (const c of db.contacts || []) {
+      items.push({
+        id: c.id,
+        kind: 'contact',
+        sourceLabel: 'Contact Message',
+        referenceNumber: c.id.toUpperCase(),
+        serviceTitle: c.subject || 'Website Contact Message',
+        applicantName: c.name || 'Visitor',
+        applicantEmail: c.email || '',
+        applicantPhone: c.phone || '',
+        paymentStatus: 'none',
+        paymentReference: '',
+        amountNgn: 0,
+        status: c.isRead ? 'Read' : 'New',
+        createdAt: c.createdAt || new Date().toISOString(),
+        openTab: 'contacts'
+      });
+    }
+
+    items.sort((a, b) => {
+      const ta = new Date(a.createdAt).getTime() || 0;
+      const tb = new Date(b.createdAt).getTime() || 0;
+      return tb - ta;
+    });
+
+    res.json({ success: true, items, total: items.length });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Failed to load unified applications.' });
+  }
+});
+
 // Reset to initial seed
 app.post('/api/reset-data', async (_req, res) => {
   await saveDatabase(initialData);

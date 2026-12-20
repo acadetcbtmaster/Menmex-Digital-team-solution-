@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
+import { openPaystackInline } from '../utils/paystackInline.ts';
 import { ServiceCardVisual } from '../components/ServiceCardVisual.tsx';
 import type {
   AffidavitApplicationRecord,
@@ -75,28 +76,6 @@ function getProfileValue(profile: Partial<CustomerAffidavitProfile>, key: Common
   if (key === 'passportPhoto') return profile.passportPhotoDocId || '';
   if (key === 'signature') return profile.signatureDocId || '';
   return String((profile as any)[key] || '');
-}
-
-function loadAffidavitPaystackScript(): Promise<boolean> {
-  return new Promise((resolve) => {
-    const win = window as any;
-    if (win.PaystackPop) {
-      resolve(true);
-      return;
-    }
-    const existing = document.querySelector('script[src="https://js.paystack.co/v1/inline.js"]');
-    if (existing) {
-      existing.addEventListener('load', () => resolve(Boolean((window as any).PaystackPop)));
-      existing.addEventListener('error', () => resolve(false));
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = 'https://js.paystack.co/v1/inline.js';
-    script.async = true;
-    script.onload = () => resolve(Boolean((window as any).PaystackPop));
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
 }
 
 export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFinishedPortal?: () => void }> = ({
@@ -317,10 +296,13 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
       if (res.ok && json.success && json.payment) {
         setVerifiedPayment(json.payment);
         setPaymentStatusNotice(null);
+        setErrorBanner(null);
+        setWizardStep(1);
         if (!selectedService && json.payment.affidavitServiceId) {
           const matched = services.find((s) => s.id === json.payment.affidavitServiceId);
           if (matched) setSelectedService(matched);
         }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       } else if (res.status === 202 || json.pending) {
         setErrorBanner(null);
         setPaymentStatusNotice(
@@ -377,36 +359,36 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
 
       setVerifyingRefInput(json.reference || '');
       const pubKey = json.publicKey || paystackPublicKey;
-      const scriptReady = pubKey ? await loadAffidavitPaystackScript() : false;
-      const paystackPop = (window as any).PaystackPop;
 
-      if (scriptReady && paystackPop && pubKey && studentUser) {
-        const handler = paystackPop.setup({
-          key: pubKey,
-          email: studentUser.email,
-          amount: json.amountKobo,
-          ref: json.reference,
-          currency: 'NGN',
-          callback: () => {
-            verifyAffidavitPaymentReference(json.reference);
-          },
-          onClose: () => {
-            setPaymentProcessing(false);
-            setPaymentStatusNotice(
-              `Payment window closed. Reference: ${json.reference}. If you completed payment, click "Verify Payment" below.`
-            );
-          }
-        });
-        handler.openIframe();
-      } else if (json.authorizationUrl) {
+      const opened = studentUser
+        ? await openPaystackInline({
+            accessCode: json.accessCode,
+            publicKey: pubKey,
+            email: studentUser.email,
+            amountKobo: json.amountKobo,
+            reference: json.reference,
+            onSuccess: (ref) => {
+              verifyAffidavitPaymentReference(ref);
+            },
+            onClose: () => {
+              setPaymentProcessing(false);
+              setPaymentStatusNotice(
+                `Payment window closed. Reference: ${json.reference}. If you completed payment, click "Verify Payment" below. You can also continue from My Applications.`
+              );
+            }
+          })
+        : false;
+
+      if (!opened) {
         setPaymentProcessing(false);
-        setPaymentStatusNotice(
-          `Payment initialized (Reference: ${json.reference}). Complete payment on Paystack, then click "Verify Payment".`
-        );
-        window.open(json.authorizationUrl, '_blank', 'noopener,noreferrer');
-      } else {
-        setPaymentProcessing(false);
-        setErrorBanner('Paystack checkout session did not return a payment link.');
+        if (json.authorizationUrl) {
+          setPaymentStatusNotice(
+            `Payment initialized (Ref: ${json.reference}). Inline checkout could not load — click "Verify Payment" after completing payment in your Paystack popup, or open it from My Applications.`
+          );
+          window.open(json.authorizationUrl, '_blank', 'noopener,noreferrer');
+        } else {
+          setErrorBanner('Paystack checkout session could not open. Please try again.');
+        }
       }
     } catch {
       setErrorBanner('Network error starting Paystack payment.');

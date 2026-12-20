@@ -2159,23 +2159,75 @@ export class AffidavitRepository {
     if (!existing) {
       return { deleted: false, code: 'NOT_FOUND', message: 'Affidavit payment record not found.' };
     }
-    if (existing.status === 'verified') {
-      return { deleted: false, code: 'VERIFIED', message: 'Verified payment records cannot be deleted.' };
-    }
-    if (existing.applicationId) {
-      return { deleted: false, code: 'LINKED', message: 'Payment is linked to a submitted affidavit application.' };
-    }
     if (this.pool) {
       try {
+        // Safely unlink any application reference so FK stays clean
+        await this.pool.query('UPDATE affidavit_applications SET payment_id = NULL WHERE payment_id = $1', [id]).catch(() => {});
         await this.pool.query('DELETE FROM affidavit_payments WHERE id = $1', [id]);
-        return { deleted: true, message: `Payment ${existing.reference} removed.` };
+        return { deleted: true, message: `Payment ${existing.reference} deleted.` };
       } catch (err) {
         this.handlePgFailure(err);
       }
     }
+    this.store.applications = this.store.applications.map((a) =>
+      a.paymentId === id ? { ...a, paymentId: null } : a
+    );
     this.store.payments = this.store.payments.filter((p) => p.id !== id);
     this.saveLocalStore();
-    return { deleted: true, message: `Payment ${existing.reference} removed.` };
+    return { deleted: true, message: `Payment ${existing.reference} deleted.` };
+  }
+
+  public async deleteApplication(id: string): Promise<{ deleted: boolean; referenceNumber?: string; message: string }> {
+    if (this.pool) {
+      try {
+        const res = await this.pool.query('SELECT id, reference_number FROM affidavit_applications WHERE id = $1', [id]);
+        if (res.rows.length === 0) {
+          return { deleted: false, message: 'Service application not found.' };
+        }
+        const ref = res.rows[0].reference_number;
+        await this.pool.query('UPDATE affidavit_payments SET application_id = NULL WHERE application_id = $1', [id]).catch(() => {});
+        await this.pool.query('DELETE FROM affidavit_manual_deliveries WHERE application_id = $1', [id]).catch(() => {});
+        await this.pool.query('DELETE FROM affidavit_documents WHERE application_id = $1', [id]).catch(() => {});
+        await this.pool.query('DELETE FROM affidavit_application_answers WHERE application_id = $1', [id]).catch(() => {});
+        await this.pool.query('DELETE FROM affidavit_applications WHERE id = $1', [id]);
+        return {
+          deleted: true,
+          referenceNumber: ref,
+          message: `Application ${ref} deleted permanently.`
+        };
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    const existing = this.store.applications.find((a) => a.id === id);
+    if (!existing) {
+      return { deleted: false, message: 'Service application not found.' };
+    }
+    this.store.payments = this.store.payments.map((p) =>
+      p.applicationId === id ? { ...p, applicationId: null } : p
+    );
+    this.store.manualDeliveries = (this.store.manualDeliveries || []).filter((d) => d.applicationId !== id);
+    this.store.documents = this.store.documents.filter((d) => d.applicationId !== id);
+    this.store.generatedDocuments = (this.store.generatedDocuments || []).filter((g) => g.applicationId !== id);
+    this.store.applications = this.store.applications.filter((a) => a.id !== id);
+    this.saveLocalStore();
+    return {
+      deleted: true,
+      referenceNumber: existing.referenceNumber,
+      message: `Application ${existing.referenceNumber} deleted permanently.`
+    };
+  }
+
+  public purgeUserLocalRecords(userId: string): void {
+    const appIds = new Set(this.store.applications.filter((a) => a.userId === userId).map((a) => a.id));
+    this.store.applications = this.store.applications.filter((a) => a.userId !== userId);
+    this.store.payments = this.store.payments.filter((p) => p.userId !== userId);
+    this.store.documents = this.store.documents.filter((d) => d.userId !== userId && !appIds.has(d.applicationId || ''));
+    this.store.manualDeliveries = (this.store.manualDeliveries || []).filter((d) => d.userId !== userId && !appIds.has(d.applicationId));
+    this.store.generatedDocuments = (this.store.generatedDocuments || []).filter((g) => !appIds.has(g.applicationId));
+    this.store.customerProfiles = this.store.customerProfiles.filter((p) => p.userId !== userId);
+    this.saveLocalStore();
   }
 
   public async createApplication(params: {

@@ -1070,45 +1070,118 @@ export class AttestationRepository {
       });
   }
 
-  public async deletePayment(id: string): Promise<{ deleted: boolean; code?: string; message: string }> {
+  public async deletePayment(
+    id: string,
+    options?: { cascade?: boolean }
+  ): Promise<{ deleted: boolean; code?: string; message: string; deletedAppRef?: string }> {
+    const cascade = Boolean(options?.cascade);
     if (this.pgPool) {
       const existing = await this.findPaymentById(id);
       if (!existing) {
         return { deleted: false, code: 'NOT_FOUND', message: 'Payment record not found.' };
       }
-      if (existing.status === 'verified') {
-        return { deleted: false, code: 'VERIFIED', message: 'Verified payment records cannot be deleted.' };
-      }
       const linkedApp = await this.findApplicationByPaymentId(id);
       if (linkedApp) {
-        return {
-          deleted: false,
-          code: 'LINKED',
-          message: `Payment is linked to application ${linkedApp.referenceNumber}. Delete the application first.`
-        };
+        if (!cascade) {
+          return {
+            deleted: false,
+            code: 'LINKED',
+            message: `Payment ${existing.reference} is linked to application ${linkedApp.referenceNumber}. Confirm cascade delete to remove both.`
+          };
+        }
+        await this.pgPool.query('UPDATE application_audit_logs SET application_id = NULL WHERE application_id = $1', [linkedApp.id]);
+        await this.pgPool.query('DELETE FROM application_reviews WHERE application_id = $1', [linkedApp.id]);
+        await this.pgPool.query('DELETE FROM generated_documents WHERE application_id = $1', [linkedApp.id]);
+        await this.pgPool.query('DELETE FROM attestation_applications WHERE id = $1', [linkedApp.id]);
       }
       await this.pgPool.query('DELETE FROM service_payments WHERE id = $1', [id]);
-      return { deleted: true, message: `Payment ${existing.reference} removed.` };
+      return {
+        deleted: true,
+        deletedAppRef: linkedApp?.referenceNumber,
+        message: linkedApp
+          ? `Payment ${existing.reference} and linked application ${linkedApp.referenceNumber} deleted.`
+          : `Payment ${existing.reference} deleted.`
+      };
     }
 
     const existing = this.localStore.servicePayments.find(p => p.id === id);
     if (!existing) {
       return { deleted: false, code: 'NOT_FOUND', message: 'Payment record not found.' };
     }
-    if (existing.status === 'verified') {
-      return { deleted: false, code: 'VERIFIED', message: 'Verified payment records cannot be deleted.' };
-    }
     const linkedApp = this.localStore.applications.find(a => a.paymentId === id);
     if (linkedApp) {
-      return {
-        deleted: false,
-        code: 'LINKED',
-        message: `Payment is linked to application ${linkedApp.referenceNumber}. Delete the application first.`
-      };
+      if (!cascade) {
+        return {
+          deleted: false,
+          code: 'LINKED',
+          message: `Payment ${existing.reference} is linked to application ${linkedApp.referenceNumber}. Confirm cascade delete to remove both.`
+        };
+      }
+      this.localStore.applications = this.localStore.applications.filter(a => a.id !== linkedApp.id);
+      this.localStore.generatedDocuments = this.localStore.generatedDocuments.filter(d => d.applicationId !== linkedApp.id);
+      this.localStore.reviews = this.localStore.reviews.filter(r => r.applicationId !== linkedApp.id);
     }
     this.localStore.servicePayments = this.localStore.servicePayments.filter(p => p.id !== id);
     writeLocalFile(this.localStore);
-    return { deleted: true, message: `Payment ${existing.reference} removed.` };
+    return {
+      deleted: true,
+      deletedAppRef: linkedApp?.referenceNumber,
+      message: linkedApp
+        ? `Payment ${existing.reference} and linked application ${linkedApp.referenceNumber} deleted.`
+        : `Payment ${existing.reference} deleted.`
+    };
+  }
+
+  public async deleteUser(id: string): Promise<{ deleted: boolean; code?: string; email?: string; message: string }> {
+    const existing = await this.findUserById(id);
+    if (!existing) {
+      return { deleted: false, code: 'NOT_FOUND', message: 'User account not found.' };
+    }
+    if (existing.role === 'admin') {
+      return { deleted: false, code: 'FORBIDDEN', message: 'Administrator accounts cannot be deleted.' };
+    }
+
+    if (this.pgPool) {
+      // Nullify audit log refs
+      await this.pgPool.query('UPDATE application_audit_logs SET user_id = NULL WHERE user_id = $1', [id]).catch(() => {});
+
+      // Delete attestation child records & apps owned by this user
+      const attApps = await this.pgPool.query('SELECT id FROM attestation_applications WHERE user_id = $1', [id]);
+      for (const row of attApps.rows) {
+        await this.pgPool.query('UPDATE application_audit_logs SET application_id = NULL WHERE application_id = $1', [row.id]).catch(() => {});
+        await this.pgPool.query('DELETE FROM application_reviews WHERE application_id = $1', [row.id]).catch(() => {});
+        await this.pgPool.query('DELETE FROM generated_documents WHERE application_id = $1', [row.id]).catch(() => {});
+      }
+      await this.pgPool.query('DELETE FROM attestation_applications WHERE user_id = $1', [id]);
+      await this.pgPool.query('DELETE FROM service_payments WHERE user_id = $1', [id]);
+
+      // Delete affidavit / universal service records owned by this user (if tables exist)
+      await this.pgPool.query('DELETE FROM affidavit_manual_deliveries WHERE user_id = $1', [id]).catch(() => {});
+      await this.pgPool.query('DELETE FROM affidavit_documents WHERE user_id = $1', [id]).catch(() => {});
+      await this.pgPool.query('DELETE FROM affidavit_applications WHERE user_id = $1', [id]).catch(() => {});
+      await this.pgPool.query('DELETE FROM affidavit_payments WHERE user_id = $1', [id]).catch(() => {});
+      await this.pgPool.query('DELETE FROM customer_affidavit_profiles WHERE user_id = $1', [id]).catch(() => {});
+
+      await this.pgPool.query('DELETE FROM user_profiles WHERE id = $1', [id]);
+      return {
+        deleted: true,
+        email: existing.email,
+        message: `User account ${existing.fullName || existing.email} deleted permanently.`
+      };
+    }
+
+    const removedAppIds = new Set(this.localStore.applications.filter(a => a.userId === id).map(a => a.id));
+    this.localStore.applications = this.localStore.applications.filter(a => a.userId !== id);
+    this.localStore.generatedDocuments = this.localStore.generatedDocuments.filter(d => !removedAppIds.has(d.applicationId));
+    this.localStore.reviews = this.localStore.reviews.filter(r => !removedAppIds.has(r.applicationId));
+    this.localStore.servicePayments = this.localStore.servicePayments.filter(p => p.userId !== id);
+    this.localStore.userProfiles = this.localStore.userProfiles.filter(u => u.id !== id);
+    writeLocalFile(this.localStore);
+    return {
+      deleted: true,
+      email: existing.email,
+      message: `User account ${existing.fullName || existing.email} deleted permanently.`
+    };
   }
 
   // ==================== APPLICATIONS ====================

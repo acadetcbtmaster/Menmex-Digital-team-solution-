@@ -54,16 +54,23 @@ export const Footer: React.FC = () => {
               Reliable online student documentation, admission support, educational guidance, and digital services.
             </p>
 
-            <div className="flex flex-wrap items-center gap-4 text-xs text-[#111827]">
-              <span className="inline-flex items-center gap-1.5 font-mono-nums">
-                <Phone className="w-3.5 h-3.5 text-[#2563EB]" />
-                <span>{data?.settings?.contactDetails?.phone || '07053157243'}</span>
-              </span>
-              {data?.settings?.contactDetails?.email && (
-                <span className="inline-flex items-center gap-1.5">
-                  <Mail className="w-3.5 h-3.5 text-[#2563EB]" />
-                  <span>{data.settings.contactDetails.email}</span>
+            <div className="space-y-1.5 text-xs text-[#111827]">
+              <div className="flex flex-wrap items-center gap-4">
+                <span className="inline-flex items-center gap-1.5 font-mono-nums">
+                  <Phone className="w-3.5 h-3.5 text-[#2563EB]" />
+                  <span>{data?.settings?.contactDetails?.phone || '07053157243'}</span>
                 </span>
+                {data?.settings?.contactDetails?.email && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 text-[#2563EB]" />
+                    <span>{data.settings.contactDetails.email}</span>
+                  </span>
+                )}
+              </div>
+              {data?.settings?.contactDetails?.address && (
+                <p className="text-[11px] text-slate-500">
+                  {data.settings.contactDetails.address}
+                </p>
               )}
             </div>
           </div>

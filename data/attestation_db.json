@@ -242,6 +242,29 @@
   "generatedDocuments": [],
   "auditLogs": [
     {
+      "id": "log-1797733627941-360",
+      "applicationId": null,
+      "userId": null,
+      "actorRole": "admin",
+      "action": "admin_user_deleted",
+      "details": {
+        "deletedUserId": "usr-1797733627871-f1bbdb10",
+        "email": "deltest_1797733627865@example.com"
+      },
+      "createdAt": "2026-12-20T02:27:07.941Z"
+    },
+    {
+      "id": "log-1797733627932-57b77c",
+      "applicationId": null,
+      "userId": "usr-1797733627871-f1bbdb10",
+      "actorRole": "student",
+      "action": "student_registered",
+      "details": {
+        "email": "deltest_1797733627865@example.com"
+      },
+      "createdAt": "2026-12-20T02:27:07.871Z"
+    },
+    {
       "id": "log-1797704147680-d90749",
       "applicationId": null,
       "userId": "admin",
