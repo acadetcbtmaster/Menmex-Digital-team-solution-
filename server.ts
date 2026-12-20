@@ -37,6 +37,12 @@ import {
 } from './server/adminNotificationService.ts';
 import { AdminAccountsStore } from './server/adminAccountsStore.ts';
 import { PasswordResetStore } from './server/passwordResetStore.ts';
+import {
+  buildPasswordResetEmailHtml,
+  getEmailSetupStatus,
+  sendPasswordResetEmail,
+  setEmailBrandingResolver
+} from './server/emailService.ts';
 import { ALL_ADMIN_PERMISSIONS, normalizePermissions } from './src/types/adminAuth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -245,6 +251,25 @@ setAdminSessionResolver(async (userId: string) => {
     email: acc.email,
     username: acc.username,
     roleLabel: acc.roleLabel
+  };
+});
+
+// Resolve live non-secret branding & sender settings for ALL outbound emails
+setEmailBrandingResolver(() => {
+  const db = readDatabase();
+  const s = db?.settings;
+  const auto = s?.automation;
+  return {
+    brandName: s?.brandName || 'MNX Digital Team Solutions',
+    brandSlogan: s?.brandSlogan || 'Verified Digital & Academic Document Solutions',
+    senderName: auto?.senderName || s?.brandName || 'MenMex Digital Solution Team',
+    senderEmail: auto?.senderEmail || '',
+    replyToEmail: auto?.replyToEmail || s?.contactDetails?.email || '',
+    supportEmail: s?.contactDetails?.email || auto?.notifyEmail || 'idrismohamed2521@gmail.com',
+    supportPhone: s?.contactDetails?.phone || '',
+    address: s?.contactDetails?.address || 'Nigeria',
+    publicAppUrl: auto?.publicAppUrl || '',
+    resetLinkExpiryMinutes: auto?.resetLinkExpiryMinutes || 30
   };
 });
 
@@ -979,6 +1004,106 @@ app.get('/api/notifications/logs', requirePermission('manage_automation'), (_req
   res.json({ success: true, logs: db.notificationLogs || [] });
 });
 
+// Public Brand Logo Endpoint for Email Clients (serves decoded custom logo or /public/logo.png)
+app.get('/api/brand/logo', (_req, res) => {
+  try {
+    const db = readDatabase();
+    const rawLogo = String(db?.settings?.logoUrl || '').trim();
+    const dataUriMatch = rawLogo.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/i);
+    if (dataUriMatch) {
+      const mime = dataUriMatch[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : dataUriMatch[1].toLowerCase();
+      const buf = Buffer.from(dataUriMatch[2], 'base64');
+      res.setHeader('Content-Type', mime);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('Content-Length', String(buf.length));
+      return res.send(buf);
+    }
+    const fallbackPaths = [
+      path.resolve(rootDir, 'public', 'logo.png'),
+      path.resolve(rootDir, 'dist', 'logo.png')
+    ];
+    for (const p of fallbackPaths) {
+      if (fs.existsSync(p)) {
+        res.setHeader('Content-Type', 'image/png');
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        return res.sendFile(p);
+      }
+    }
+    return res.status(404).end();
+  } catch {
+    return res.status(404).end();
+  }
+});
+
+// Non-secret Email & Forgotten-Password Setup Status (NEVER exposes API keys or SMTP passwords)
+function resolveRequestOrigin(req: express.Request): string {
+  const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'https';
+  const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.headers.host || `localhost:${PORT}`;
+  return `${proto}://${host}`;
+}
+
+app.get('/api/admin/email-setup/status', requirePermission('manage_automation'), (req, res) => {
+  const status = getEmailSetupStatus(resolveRequestOrigin(req));
+  res.json({ success: true, ...status });
+});
+
+app.post('/api/admin/email-setup/preview', requirePermission('manage_automation'), (req, res) => {
+  const origin = resolveRequestOrigin(req);
+  const expiresMinutes = Math.max(
+    10,
+    Math.min(120, Number(req.body?.resetLinkExpiryMinutes || readDatabase().settings?.automation?.resetLinkExpiryMinutes || 30) || 30)
+  );
+  const { html, branding } = buildPasswordResetEmailHtml({
+    fullName: 'Amina Ibrahim',
+    resetUrl: `${origin}/?reset_token=example-preview-token`,
+    expiresMinutes,
+    isTest: false,
+    overridePublicUrl: origin
+  });
+  // Always load the live logo from the current origin inside the admin preview iframe
+  const previewHtml = html.replace(/https?:\/\/[^"' ]+\/api\/brand\/logo/gi, `${origin}/api/brand/logo`);
+  res.json({
+    success: true,
+    html: previewHtml,
+    logoUrl: `${origin}/api/brand/logo`,
+    branding: {
+      senderName: branding.senderName,
+      senderEmail: branding.senderEmail,
+      publicAppUrl: branding.publicAppUrl,
+      resetLinkExpiryMinutes: branding.resetLinkExpiryMinutes
+    }
+  });
+});
+
+app.post('/api/admin/email-setup/test-reset', requirePermission('manage_automation'), async (req, res) => {
+  try {
+    const db = readDatabase();
+    const to = String(req.body?.to || db.settings?.automation?.notifyEmail || '').trim().toLowerCase();
+    if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid recipient email address.' });
+    }
+    const origin = resolveRequestOrigin(req);
+    const expiresMinutes = Math.max(
+      10,
+      Math.min(120, Number(db.settings?.automation?.resetLinkExpiryMinutes || 30) || 30)
+    );
+    const result = await sendPasswordResetEmail({
+      to,
+      fullName: 'Admin Tester',
+      resetUrl: `${origin}/?reset_token=test-preview-only`,
+      expiresMinutes,
+      isTest: true,
+      overridePublicUrl: origin
+    });
+    res.json({
+      success: result.status !== 'failed',
+      ...result
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Unable to send test email.' });
+  }
+});
+
 // Protected Admin Notification System Endpoints (NO secrets exposed)
 app.get('/api/admin/notifications/status', requirePermission('manage_automation'), async (_req, res) => {
   try {
@@ -1117,6 +1242,54 @@ app.put('/api/settings/automation', requirePermission('manage_automation'), asyn
     additionalNotifyEmails = normalizeRecipientEmailList(trimmed);
   }
 
+  let senderEmail: string | undefined;
+  if (incoming.senderEmail !== undefined) {
+    const clean = String(incoming.senderEmail || '').trim().toLowerCase();
+    if (clean && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Sender Email must be a valid email address (for example: noreply@menmexnetwork.site).'
+      });
+    }
+    senderEmail = clean;
+  }
+
+  let replyToEmail: string | undefined;
+  if (incoming.replyToEmail !== undefined) {
+    const clean = String(incoming.replyToEmail || '').trim().toLowerCase();
+    if (clean && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Reply-To Email must be a valid email address.'
+      });
+    }
+    replyToEmail = clean;
+  }
+
+  let publicAppUrl: string | undefined;
+  if (incoming.publicAppUrl !== undefined) {
+    const clean = String(incoming.publicAppUrl || '').trim().replace(/\/+$/, '');
+    if (clean && !/^https?:\/\/[^\s/]+/i.test(clean)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Public Website URL must start with https:// or http:// (for example: https://menmexnetwork.site).'
+      });
+    }
+    publicAppUrl = clean;
+  }
+
+  let resetLinkExpiryMinutes: number | undefined;
+  if (incoming.resetLinkExpiryMinutes !== undefined) {
+    const num = Number(incoming.resetLinkExpiryMinutes);
+    if (!Number.isFinite(num) || num < 10 || num > 120) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password reset link expiry must be between 10 and 120 minutes.'
+      });
+    }
+    resetLinkExpiryMinutes = Math.round(num);
+  }
+
   db.settings.automation = {
     ...(db.settings.automation || initialData.settings.automation!),
     ...incoming,
@@ -1126,7 +1299,14 @@ app.put('/api/settings/automation', requirePermission('manage_automation'), asyn
     ...(incoming.notifyEmail !== undefined
       ? { notifyEmail: String(incoming.notifyEmail || '').trim().toLowerCase() }
       : {}),
-    ...(additionalNotifyEmails !== undefined ? { additionalNotifyEmails } : {})
+    ...(additionalNotifyEmails !== undefined ? { additionalNotifyEmails } : {}),
+    ...(incoming.senderName !== undefined
+      ? { senderName: String(incoming.senderName || '').trim().slice(0, 100) }
+      : {}),
+    ...(senderEmail !== undefined ? { senderEmail } : {}),
+    ...(replyToEmail !== undefined ? { replyToEmail } : {}),
+    ...(publicAppUrl !== undefined ? { publicAppUrl } : {}),
+    ...(resetLinkExpiryMinutes !== undefined ? { resetLinkExpiryMinutes } : {})
   };
   await saveDatabase(db);
   res.json({ success: true, automation: db.settings.automation });

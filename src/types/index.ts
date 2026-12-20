@@ -122,6 +122,12 @@ export interface AutomationSettings {
   whatsAppGatewayProvider: 'callmebot' | 'webhook' | 'direct';
   whatsAppApiKey?: string;
   customWebhookUrl?: string;
+  // Non-secret email branding & forgotten-password delivery settings
+  senderName?: string;
+  senderEmail?: string;
+  replyToEmail?: string;
+  publicAppUrl?: string;
+  resetLinkExpiryMinutes?: number;
 }
 
 export interface NotificationLogItem {

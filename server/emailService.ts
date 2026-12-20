@@ -1,4 +1,10 @@
 import nodemailer from 'nodemailer';
+import {
+  DEFAULT_EMAIL_BRANDING,
+  escapeEmailHtml,
+  renderBrandedEmailHtml,
+  type EmailBrandingConfig
+} from './emailTemplate.ts';
 
 export interface ManualDeliveryEmailResult {
   status: 'sent' | 'logged' | 'failed';
@@ -7,61 +13,177 @@ export interface ManualDeliveryEmailResult {
   error?: string;
 }
 
-function escapeHtml(input: unknown): string {
-  return String(input ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+type EmailBrandingResolver = () => Partial<EmailBrandingConfig>;
+let brandingResolver: EmailBrandingResolver | null = null;
+
+export function setEmailBrandingResolver(fn: EmailBrandingResolver): void {
+  brandingResolver = fn;
 }
 
-function getEmailConfig(): {
+function normalizeHttpBaseUrl(raw: string | undefined | null): string {
+  const val = String(raw || '').trim().replace(/\/+$/, '');
+  if (/^https?:\/\/[^\s/]+/i.test(val)) return val;
+  return '';
+}
+
+function extractEmailFromHeader(raw: string): string {
+  const match = String(raw || '').match(/<([^>]+)>/);
+  return (match ? match[1] : String(raw || '')).trim();
+}
+
+export function getResolvedEmailBranding(overridePublicUrl?: string): EmailBrandingConfig {
+  const custom = brandingResolver ? brandingResolver() : {};
+  const envUrl =
+    normalizeHttpBaseUrl(process.env.APP_URL) ||
+    normalizeHttpBaseUrl(process.env.RENDER_EXTERNAL_URL) ||
+    normalizeHttpBaseUrl(process.env.PUBLIC_APP_URL);
+  const publicAppUrl =
+    normalizeHttpBaseUrl(custom.publicAppUrl) ||
+    envUrl ||
+    normalizeHttpBaseUrl(overridePublicUrl) ||
+    DEFAULT_EMAIL_BRANDING.publicAppUrl;
+
+  const envFrom = process.env.EMAIL_FROM?.trim() || process.env.SMTP_FROM?.trim() || '';
+  const senderEmail =
+    (custom.senderEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(custom.senderEmail.trim())
+      ? custom.senderEmail.trim()
+      : '') ||
+    (envFrom ? extractEmailFromHeader(envFrom) : '');
+
+  const senderName =
+    String(custom.senderName || '').trim() ||
+    DEFAULT_EMAIL_BRANDING.senderName;
+
+  const replyToEmail =
+    custom.replyToEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(custom.replyToEmail.trim())
+      ? custom.replyToEmail.trim()
+      : '';
+
+  const rawLogo = String(custom.logoUrl || '').trim();
+  const logoUrl =
+    rawLogo && /^https?:\/\//i.test(rawLogo)
+      ? rawLogo
+      : `${publicAppUrl}/api/brand/logo`;
+
+  const resetLinkExpiryMinutes = Math.max(
+    10,
+    Math.min(120, Number(custom.resetLinkExpiryMinutes || DEFAULT_EMAIL_BRANDING.resetLinkExpiryMinutes) || 30)
+  );
+
+  return {
+    brandName: String(custom.brandName || '').trim() || DEFAULT_EMAIL_BRANDING.brandName,
+    brandSlogan: String(custom.brandSlogan || '').trim() || DEFAULT_EMAIL_BRANDING.brandSlogan,
+    senderName,
+    senderEmail,
+    replyToEmail,
+    supportEmail: String(custom.supportEmail || '').trim() || DEFAULT_EMAIL_BRANDING.supportEmail,
+    supportPhone: String(custom.supportPhone || '').trim(),
+    address: String(custom.address || '').trim() || DEFAULT_EMAIL_BRANDING.address,
+    publicAppUrl,
+    logoUrl,
+    resetLinkExpiryMinutes
+  };
+}
+
+export function getEmailConfig(overridePublicUrl?: string): {
   provider: 'resend' | 'smtp' | 'none';
   fromAddress: string;
+  replyTo?: string;
   resendKey: string;
   smtpHost: string;
   smtpPort: number;
   smtpUser: string;
   smtpPass: string;
+  branding: EmailBrandingConfig;
 } {
+  const branding = getResolvedEmailBranding(overridePublicUrl);
   const resendKey = process.env.RESEND_API_KEY?.trim() || '';
   const smtpHost = process.env.SMTP_HOST?.trim() || '';
   const smtpPort = Number(process.env.SMTP_PORT || 587);
   const smtpUser = process.env.SMTP_USER?.trim() || '';
   const smtpPass = process.env.SMTP_PASS?.trim() || '';
-  const customFrom = process.env.EMAIL_FROM?.trim() || process.env.SMTP_FROM?.trim() || '';
+  const envFrom = process.env.EMAIL_FROM?.trim() || process.env.SMTP_FROM?.trim() || '';
+
+  const formattedAdminFrom = branding.senderEmail
+    ? `${branding.senderName.replace(/[<>]/g, '')} <${branding.senderEmail}>`
+    : '';
 
   if (resendKey) {
     return {
       provider: 'resend',
-      fromAddress: customFrom || 'MenMex Digital Solution Team <onboarding@resend.dev>',
+      fromAddress: formattedAdminFrom || envFrom || `${branding.senderName} <onboarding@resend.dev>`,
+      ...(branding.replyToEmail ? { replyTo: branding.replyToEmail } : {}),
       resendKey,
       smtpHost,
       smtpPort,
       smtpUser,
-      smtpPass
+      smtpPass,
+      branding
     };
   }
   if (smtpHost && smtpUser && smtpPass) {
     return {
       provider: 'smtp',
-      fromAddress: customFrom || `MenMex Digital Solution Team <${smtpUser}>`,
+      fromAddress: formattedAdminFrom || envFrom || `${branding.senderName} <${smtpUser}>`,
+      ...(branding.replyToEmail ? { replyTo: branding.replyToEmail } : {}),
       resendKey,
       smtpHost,
       smtpPort,
       smtpUser,
-      smtpPass
+      smtpPass,
+      branding
     };
   }
   return {
     provider: 'none',
-    fromAddress: customFrom || 'MenMex Digital Solution Team <noreply@menmexdigital.com>',
+    fromAddress: formattedAdminFrom || envFrom || `${branding.senderName} <noreply@menmexnetwork.site>`,
+    ...(branding.replyToEmail ? { replyTo: branding.replyToEmail } : {}),
     resendKey,
     smtpHost,
     smtpPort,
     smtpUser,
-    smtpPass
+    smtpPass,
+    branding
+  };
+}
+
+/**
+ * Returns non-secret setup readiness flags for the Admin Panel.
+ * Never returns API keys, passwords, or raw secrets.
+ */
+export function getEmailSetupStatus(overridePublicUrl?: string) {
+  const cfg = getEmailConfig(overridePublicUrl);
+  const envFromConfigured = Boolean(process.env.EMAIL_FROM?.trim() || process.env.SMTP_FROM?.trim());
+  const resendConfigured = Boolean(process.env.RESEND_API_KEY?.trim());
+  const smtpConfigured = Boolean(
+    process.env.SMTP_HOST?.trim() && process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim()
+  );
+  const appUrlConfigured = Boolean(
+    normalizeHttpBaseUrl(process.env.APP_URL) ||
+      normalizeHttpBaseUrl(process.env.RENDER_EXTERNAL_URL) ||
+      normalizeHttpBaseUrl(process.env.PUBLIC_APP_URL)
+  );
+  const adminAppUrlConfigured = Boolean(
+    brandingResolver && normalizeHttpBaseUrl(brandingResolver().publicAppUrl)
+  );
+
+  return {
+    provider: cfg.provider,
+    liveSendingReady: cfg.provider === 'resend' || cfg.provider === 'smtp',
+    activeFromAddress: cfg.fromAddress,
+    replyToEmail: cfg.branding.replyToEmail || null,
+    publicAppUrl: cfg.branding.publicAppUrl,
+    logoUrl: cfg.branding.logoUrl,
+    resetLinkExpiryMinutes: cfg.branding.resetLinkExpiryMinutes,
+    checklist: {
+      RESEND_API_KEY: resendConfigured,
+      EMAIL_FROM: envFromConfigured || Boolean(cfg.branding.senderEmail),
+      APP_URL: appUrlConfigured || adminAppUrlConfigured,
+      SMTP_HOST: Boolean(process.env.SMTP_HOST?.trim()),
+      SMTP_USER: Boolean(process.env.SMTP_USER?.trim()),
+      SMTP_PASS: Boolean(process.env.SMTP_PASS?.trim()),
+      smtpReady: smtpConfigured
+    }
   };
 }
 
@@ -78,7 +200,7 @@ async function sendEmailMessage(params: {
     return {
       status: 'failed',
       sentTo: recipient || null,
-      message: 'Customer does not have a valid external email address.',
+      message: 'Recipient does not have a valid external email address.',
       error: 'Missing valid email address'
     };
   }
@@ -94,6 +216,9 @@ async function sendEmailMessage(params: {
         html: params.html,
         text: params.text
       };
+      if (cfg.replyTo) {
+        payload.reply_to = cfg.replyTo;
+      }
       if (params.attachments && params.attachments.length > 0) {
         payload.attachments = params.attachments.map((att) => ({
           filename: att.filename,
@@ -142,6 +267,7 @@ async function sendEmailMessage(params: {
 
       await transporter.sendMail({
         from: cfg.fromAddress,
+        ...(cfg.replyTo ? { replyTo: cfg.replyTo } : {}),
         to: recipient,
         subject: params.subject,
         text: params.text,
@@ -166,12 +292,12 @@ async function sendEmailMessage(params: {
   }
 
   console.log(
-    `[${params.logTag}_LOG] To: ${recipient} | Subject: ${params.subject} (Configure RESEND_API_KEY + EMAIL_FROM or SMTP_HOST/SMTP_USER/SMTP_PASS to send live emails)`
+    `[${params.logTag}_LOG] To: ${recipient} | Subject: ${params.subject} (Configure RESEND_API_KEY + EMAIL_FROM or SMTP credentials on Render to send live emails)`
   );
   return {
     status: 'logged',
     sentTo: recipient,
-    message: `Email logged for ${recipient} (RESEND_API_KEY or SMTP credentials not configured yet).`
+    message: `Email logged for ${recipient} (add RESEND_API_KEY and EMAIL_FROM on Render to deliver live to inboxes).`
   };
 }
 
@@ -186,48 +312,55 @@ export async function sendManualDeliveryEmail(params: {
   pdfBuffer: Buffer;
   pdfFileName: string;
 }): Promise<ManualDeliveryEmailResult> {
-  const summaryRowsHtml = params.deliverySummaryFields
-    .map(
-      (item) => `
-        <tr>
-          <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; color: #475569; font-weight: 600; font-size: 13px;">${escapeHtml(item.label)}</td>
-          <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 700; font-size: 14px; font-family: ${item.isSensitive ? 'monospace' : 'inherit'};">${escapeHtml(item.value)}</td>
-        </tr>
-      `
-    )
-    .join('');
+  const branding = getResolvedEmailBranding();
 
-  const html = `
-    <div style="font-family: Arial, Helvetica, sans-serif; max-width: 640px; margin: 0 auto; background: #f0f9ff; padding: 24px;">
-      <div style="background: #ffffff; border: 1px solid #bae6fd; border-radius: 12px; overflow: hidden;">
-        <div style="background: #0f172a; color: #ffffff; padding: 20px 24px;">
-          <div style="font-size: 11px; letter-spacing: 1px; color: #38bdf8; font-weight: bold;">MENMEX DIGITAL SOLUTION TEAM</div>
-          <h2 style="margin: 6px 0 0 0; font-size: 18px; color: #ffffff;">Your ${escapeHtml(params.serviceTitle)} is Ready</h2>
-        </div>
-        <div style="padding: 24px; color: #1e293b; font-size: 14px; line-height: 1.6;">
-          <p style="margin-top: 0;">Hello <strong>${escapeHtml(params.customerName)}</strong>,</p>
-          <p>Your order (Reference: <strong>${escapeHtml(params.referenceNumber)}</strong>) has been processed, approved, and completed. Your official MenMex Digital Delivery Card PDF is attached to this email and also saved in your customer portal.</p>
-          ${
-            summaryRowsHtml
-              ? `<table style="width: 100%; border-collapse: collapse; margin: 16px 0; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px;">${summaryRowsHtml}</table>`
-              : ''
+  const html = renderBrandedEmailHtml({
+    branding,
+    preheader: `Your ${params.serviceTitle} (${params.referenceNumber}) is ready for download.`,
+    eyebrow: 'Verified Delivery',
+    title: `Your ${params.serviceTitle} is Ready`,
+    subtitle: `Reference: ${params.referenceNumber}`,
+    badgeText: 'Order Completed',
+    badgeTone: 'green',
+    greetingName: params.customerName || 'Valued Customer',
+    introParagraphs: [
+      `Great news! Your order has been carefully processed, approved, and completed by our team.`,
+      `Your official <strong>MenMex Digital Delivery Card PDF</strong> is attached directly to this email and permanently saved inside your Customer Portal.`
+    ],
+    detailRows: [
+      { label: 'Reference Number', value: params.referenceNumber, highlight: true, monospace: true },
+      { label: 'Service', value: params.serviceTitle },
+      ...params.deliverySummaryFields.map((item) => ({
+        label: item.label,
+        value: item.value,
+        monospace: Boolean(item.isSensitive)
+      }))
+    ],
+    ...(params.instructions
+      ? {
+          callout: {
+            title: 'Important Instructions',
+            body: params.instructions
+              .replace(/&/g, '&amp;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;')
+              .replace(/\n/g, '<br/>'),
+            tone: 'blue' as const
           }
-          ${
-            params.instructions
-              ? `<div style="background: #eff6ff; border-left: 4px solid #0284c7; padding: 12px 14px; margin: 16px 0; font-size: 13px;"><strong>Instructions:</strong><br/>${escapeHtml(params.instructions).replace(/\n/g, '<br/>')}</div>`
-              : ''
-          }
-          <p style="margin: 20px 0;">
-            <a href="${escapeHtml(params.portalUrl)}" style="display: inline-block; background: #0284c7; color: #ffffff; text-decoration: none; font-weight: bold; padding: 12px 20px; border-radius: 8px;">Open Customer Portal &amp; Downloads</a>
-          </p>
-          <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">MenMex Digital Solution Team · Verified Digital Delivery</p>
-        </div>
-      </div>
-    </div>
-  `;
+        }
+      : {}),
+    buttons: [
+      { label: 'Open Customer Portal & Downloads', url: params.portalUrl, variant: 'primary' }
+    ],
+    fallbackUrl: {
+      label: 'Direct Portal Link',
+      url: params.portalUrl
+    },
+    footerReason: 'You received this email because you placed a service order with MenMex Digital Solution Team.'
+  });
 
   const text = [
-    `MENMEX DIGITAL SOLUTION TEAM`,
+    branding.senderName.toUpperCase(),
     `Your ${params.serviceTitle} is ready (Ref: ${params.referenceNumber}).`,
     ``,
     ...params.deliverySummaryFields.map((f) => `${f.label}: ${f.value}`),
@@ -269,34 +402,46 @@ export async function sendOfficialCertificateReadyEmail(params: {
   secureDownloadUrl: string;
   expiresInDays?: number;
 }): Promise<ManualDeliveryEmailResult> {
+  const branding = getResolvedEmailBranding();
   const expiryText = `${params.expiresInDays ?? 7} days`;
 
-  const html = `
-    <div style="font-family: Arial, Helvetica, sans-serif; max-width: 640px; margin: 0 auto; background: #f0f9ff; padding: 24px;">
-      <div style="background: #ffffff; border: 1px solid #bae6fd; border-radius: 12px; overflow: hidden;">
-        <div style="background: #0f172a; color: #ffffff; padding: 20px 24px;">
-          <div style="font-size: 11px; letter-spacing: 1px; color: #38bdf8; font-weight: bold;">MENMEX DIGITAL SOLUTION TEAM</div>
-          <h2 style="margin: 6px 0 0 0; font-size: 18px; color: #ffffff;">Your ${escapeHtml(params.serviceTitle)} is Ready</h2>
-        </div>
-        <div style="padding: 24px; color: #1e293b; font-size: 14px; line-height: 1.6;">
-          <p style="margin-top: 0;">Hello <strong>${escapeHtml(params.customerName)}</strong>,</p>
-          <p>Your application (Reference: <strong>${escapeHtml(params.referenceNumber)}</strong>) has been completed, verified, approved, and released by our team.</p>
-          <p>Your authorised document (<strong>${escapeHtml(params.fileName)}</strong>) is now available inside your MenMex Customer Dashboard and via the secure download link below:</p>
-          <p style="margin: 22px 0;">
-            <a href="${escapeHtml(params.secureDownloadUrl)}" style="display: inline-block; background: #059669; color: #ffffff; text-decoration: none; font-weight: bold; padding: 12px 20px; border-radius: 8px; margin-right: 10px;">Download Certificate</a>
-            <a href="${escapeHtml(params.portalUrl)}" style="display: inline-block; background: #0284c7; color: #ffffff; text-decoration: none; font-weight: bold; padding: 12px 20px; border-radius: 8px;">Open Dashboard</a>
-          </p>
-          <p style="font-size: 12px; color: #475569; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px;">
-            For your privacy, this direct download link is tied exclusively to your application and expires in <strong>${escapeHtml(expiryText)}</strong>. You can always re-download your document after signing in to your MenMex account.
-          </p>
-          <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">MenMex Digital Solution Team · Verified Digital Delivery</p>
-        </div>
-      </div>
-    </div>
-  `;
+  const html = renderBrandedEmailHtml({
+    branding,
+    preheader: `Your authorised ${params.serviceTitle} (${params.referenceNumber}) has been released.`,
+    eyebrow: 'Official Release',
+    title: `Your Certificate is Ready`,
+    subtitle: `${params.serviceTitle} · Ref: ${params.referenceNumber}`,
+    badgeText: 'Approved & Released',
+    badgeTone: 'green',
+    greetingName: params.customerName || 'Valued Customer',
+    introParagraphs: [
+      `Your application has been verified, approved, and officially released by our team.`,
+      `Your authorised document is now ready for download from your Customer Dashboard or using the secure link below.`
+    ],
+    detailRows: [
+      { label: 'Reference Number', value: params.referenceNumber, highlight: true, monospace: true },
+      { label: 'Service', value: params.serviceTitle },
+      { label: 'Released Document', value: params.fileName },
+      { label: 'Link Validity', value: expiryText }
+    ],
+    callout: {
+      title: 'Privacy & Security Notice',
+      body: `This direct download link is tied exclusively to your application and expires in <strong>${expiryText}</strong>. You can always re-download your document anytime by signing in to your MenMex account.`,
+      tone: 'slate'
+    },
+    buttons: [
+      { label: 'Download Certificate', url: params.secureDownloadUrl, variant: 'success' },
+      { label: 'Open Dashboard', url: params.portalUrl, variant: 'primary' }
+    ],
+    fallbackUrl: {
+      label: 'Direct Download Link',
+      url: params.secureDownloadUrl
+    },
+    footerReason: 'You received this email because your certificate application was released on your MenMex account.'
+  });
 
   const text = [
-    `MENMEX DIGITAL SOLUTION TEAM`,
+    branding.senderName.toUpperCase(),
     `Your ${params.serviceTitle} is ready for download (Ref: ${params.referenceNumber}).`,
     `Document: ${params.fileName}`,
     ``,
@@ -318,36 +463,51 @@ export async function sendOfficialCertificateReadyEmail(params: {
   return res;
 }
 
-export async function sendPasswordResetEmail(params: {
-  to: string;
+export function buildPasswordResetEmailHtml(params: {
   fullName: string;
   resetUrl: string;
   expiresMinutes: number;
-}): Promise<ManualDeliveryEmailResult> {
-  const html = `
-    <div style="font-family: Arial, Helvetica, sans-serif; max-width: 600px; margin: 0 auto; background: #eff6ff; padding: 24px;">
-      <div style="background: #ffffff; border: 1px solid #bfdbfe; border-radius: 14px; overflow: hidden;">
-        <div style="background: #1e3a8a; color: #ffffff; padding: 20px 24px;">
-          <div style="font-size: 11px; letter-spacing: 1px; color: #93c5fd; font-weight: bold;">MENMEX DIGITAL SOLUTION TEAM</div>
-          <h2 style="margin: 6px 0 0 0; font-size: 19px; color: #ffffff;">Reset Your Password</h2>
-        </div>
-        <div style="padding: 24px; color: #0f172a; font-size: 14px; line-height: 1.6;">
-          <p style="margin-top: 0;">Hello <strong>${escapeHtml(params.fullName || 'Customer')}</strong>,</p>
-          <p>We received a request to reset the password for your MenMex Digital Solution Team account. Click the button below to choose a new password:</p>
-          <p style="margin: 22px 0;">
-            <a href="${escapeHtml(params.resetUrl)}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; font-weight: bold; padding: 12px 22px; border-radius: 10px;">Reset My Password</a>
-          </p>
-          <p style="font-size: 12px; color: #475569; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px;">
-            This single-use link expires in <strong>${escapeHtml(params.expiresMinutes)} minutes</strong>. If you did not request a password reset, you can safely ignore this email and your password will remain unchanged.
-          </p>
-          <p style="font-size: 11px; color: #64748b; word-break: break-all;">Or copy this link into your browser: ${escapeHtml(params.resetUrl)}</p>
-        </div>
-      </div>
-    </div>
-  `;
+  isTest?: boolean;
+  overridePublicUrl?: string;
+}): { html: string; text: string; branding: EmailBrandingConfig } {
+  const branding = getResolvedEmailBranding(params.overridePublicUrl);
+
+  const html = renderBrandedEmailHtml({
+    branding,
+    preheader: `Reset your ${branding.senderName} account password (link expires in ${params.expiresMinutes} minutes).`,
+    eyebrow: params.isTest ? 'Template Test' : 'Account Security',
+    title: params.isTest ? 'Test: Reset Your Password' : 'Reset Your Password',
+    subtitle: 'Secure single-use password recovery link',
+    badgeText: params.isTest ? 'Email Preview Test' : 'Action Required',
+    badgeTone: 'blue',
+    greetingName: params.fullName || 'Customer',
+    introParagraphs: [
+      params.isTest
+        ? `This is a live test email from your <strong>${escapeEmailHtml(branding.senderName)}</strong> admin panel confirming that your branded password-reset design, logo, and email delivery settings are properly connected.`
+        : `We received a request to reset the password for your <strong>${escapeEmailHtml(branding.senderName)}</strong> account.`,
+      `Click the button below to choose a new, secure password:`
+    ],
+    callout: {
+      title: 'Link Expires Soon',
+      body: `For your protection, this single-use link expires in <strong>${params.expiresMinutes} minutes</strong>. Never share this link with anyone.`,
+      tone: 'amber'
+    },
+    buttons: [
+      { label: 'Reset My Password', url: params.resetUrl, variant: 'primary' }
+    ],
+    fallbackUrl: {
+      label: 'If the button does not work, copy and paste this link into your browser:',
+      url: params.resetUrl
+    },
+    securityNote:
+      'If you did not request a password reset, no action is needed — you can safely ignore this email and your existing password will remain unchanged.',
+    footerReason: params.isTest
+      ? 'Sent as a test from your MenMex Digital Solution Team Admin Dashboard.'
+      : 'You received this security email because a password reset was requested for your registered email address.'
+  });
 
   const text = [
-    `MENMEX DIGITAL SOLUTION TEAM — Password Reset`,
+    `${branding.senderName.toUpperCase()} — Password Reset`,
     ``,
     `Hello ${params.fullName || 'Customer'},`,
     `Use the link below to reset your password (expires in ${params.expiresMinutes} minutes):`,
@@ -356,11 +516,25 @@ export async function sendPasswordResetEmail(params: {
     `If you did not request this, simply ignore this message.`
   ].join('\n');
 
+  return { html, text, branding };
+}
+
+export async function sendPasswordResetEmail(params: {
+  to: string;
+  fullName: string;
+  resetUrl: string;
+  expiresMinutes: number;
+  isTest?: boolean;
+  overridePublicUrl?: string;
+}): Promise<ManualDeliveryEmailResult> {
+  const { html, text, branding } = buildPasswordResetEmailHtml(params);
   return sendEmailMessage({
     to: params.to,
-    subject: 'Reset your MenMex account password',
+    subject: params.isTest
+      ? `[TEST] Reset your ${branding.senderName} account password`
+      : `Reset your ${branding.senderName} account password`,
     text,
     html,
-    logTag: 'RESET_EMAIL'
+    logTag: params.isTest ? 'RESET_TEST_EMAIL' : 'RESET_EMAIL'
   });
 }

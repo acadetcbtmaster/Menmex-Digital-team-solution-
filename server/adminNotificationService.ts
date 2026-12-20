@@ -4,6 +4,8 @@ import path from 'path';
 import nodemailer from 'nodemailer';
 import pg from 'pg';
 import * as webpushNamespace from 'web-push';
+import { renderBrandedEmailHtml } from './emailTemplate.ts';
+import { getEmailConfig } from './emailService.ts';
 const webpush = ((webpushNamespace as any).default || webpushNamespace) as typeof webpushNamespace;
 
 export type AdminNotificationEventType =
@@ -979,39 +981,50 @@ export class AdminNotificationService {
         : rec.eventType === 'enquiry'
         ? 'NEW CONSULTANCY ENQUIRY!'
         : 'NEW CONTACT MESSAGE!';
+    const emailCfg = getEmailConfig();
     const subject = `${subjectPrefix} ${rec.serviceTitle} (${rec.referenceNumber}) — ${rec.applicantName}`;
 
-    const html = `
-      <div style="font-family: Arial, Helvetica, sans-serif; max-width: 640px; margin: 0 auto; background: #eff6ff; padding: 20px;">
-        <div style="background: #ffffff; border: 2px solid #2563eb; border-radius: 14px; overflow: hidden;">
-          <div style="background: #1e3a8a; color: #ffffff; padding: 20px 24px;">
-            <div style="font-size: 11px; letter-spacing: 1px; color: #93c5fd; font-weight: bold;">MENMEX DIGITAL SOLUTION TEAM — INSTANT ADMIN ALERT</div>
-            <h2 style="margin: 6px 0 0 0; font-size: 20px; color: #ffffff;">${escapeHtml(subjectPrefix)}</h2>
-          </div>
-          <div style="padding: 24px; color: #0f172a; font-size: 14px; line-height: 1.6;">
-            <p style="margin-top: 0;">A new submission has been saved successfully in your website database and requires your attention.</p>
-            <table style="width: 100%; border-collapse: collapse; margin: 16px 0; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px;">
-              <tr><td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0; color: #475569; font-weight: 600; width: 38%;">Reference Number</td><td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-family: monospace; font-weight: 700; color: #1d4ed8;">${escapeHtml(rec.referenceNumber)}</td></tr>
-              <tr><td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0; color: #475569; font-weight: 600;">Application / Service</td><td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-weight: 700;">${escapeHtml(rec.serviceTitle)}</td></tr>
-              ${rec.categoryName ? `<tr><td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0; color: #475569; font-weight: 600;">Category</td><td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0;">${escapeHtml(rec.categoryName)}</td></tr>` : ''}
-              <tr><td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0; color: #475569; font-weight: 600;">Applicant Name</td><td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-weight: 700;">${escapeHtml(rec.applicantName)}</td></tr>
-              <tr><td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0; color: #475569; font-weight: 600;">Phone / WhatsApp</td><td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0;">${escapeHtml(rec.applicantPhone || 'Not provided')}</td></tr>
-              <tr><td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0; color: #475569; font-weight: 600;">Applicant Email</td><td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0;">${escapeHtml(rec.applicantEmail || 'Not provided')}</td></tr>
-              <tr><td style="padding: 10px 12px; color: #475569; font-weight: 600;">Submitted At</td><td style="padding: 10px 12px;">${escapeHtml(submittedLabel)}</td></tr>
-            </table>
-            ${
-              rec.summaryMessage
-                ? `<div style="background: #eff6ff; border-left: 4px solid #2563eb; padding: 12px 14px; margin: 16px 0; font-size: 13px;"><strong>Details:</strong><br/>${escapeHtml(rec.summaryMessage).replace(/\n/g, '<br/>')}</div>`
-                : ''
+    const html = renderBrandedEmailHtml({
+      branding: emailCfg.branding,
+      preheader: `${subjectPrefix} ${rec.serviceTitle} from ${rec.applicantName} (${rec.referenceNumber})`,
+      eyebrow: 'Admin Alert',
+      title: subjectPrefix,
+      subtitle: `${rec.serviceTitle} · Ref: ${rec.referenceNumber}`,
+      badgeText:
+        rec.eventType === 'test'
+          ? 'Test Dispatch'
+          : rec.eventType === 'new_application'
+          ? 'New Submission'
+          : rec.eventType === 'enquiry'
+          ? 'Consultancy Request'
+          : 'Contact Message',
+      badgeTone: rec.eventType === 'test' ? 'navy' : 'blue',
+      introParagraphs: [
+        'A new submission has been saved successfully in your website database and is ready for your attention.'
+      ],
+      detailRows: [
+        { label: 'Reference Number', value: rec.referenceNumber, highlight: true, monospace: true },
+        { label: 'Application / Service', value: rec.serviceTitle },
+        ...(rec.categoryName ? [{ label: 'Category', value: rec.categoryName }] : []),
+        { label: 'Applicant Name', value: rec.applicantName },
+        { label: 'Phone / WhatsApp', value: rec.applicantPhone || 'Not provided' },
+        { label: 'Applicant Email', value: rec.applicantEmail || 'Not provided' },
+        { label: 'Submitted At', value: submittedLabel }
+      ],
+      ...(rec.summaryMessage
+        ? {
+            callout: {
+              title: 'Submission Details',
+              body: escapeHtml(rec.summaryMessage).replace(/\n/g, '<br/>'),
+              tone: 'blue' as const
             }
-            <p style="margin: 22px 0;">
-              <a href="${escapeHtml(rec.adminUrl)}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; font-weight: bold; padding: 13px 22px; border-radius: 10px;">Open Application in Admin Dashboard</a>
-            </p>
-            <p style="font-size: 11px; color: #64748b; margin-bottom: 0;">Sent automatically by MenMex Digital Solution Team Notification Engine.</p>
-          </div>
-        </div>
-      </div>
-    `;
+          }
+        : {}),
+      buttons: [
+        { label: 'Open in Admin Dashboard', url: rec.adminUrl, variant: 'primary' }
+      ],
+      footerReason: 'Sent automatically by your MenMex Digital Solution Team notification engine.'
+    });
 
     const text = [
       `MENMEX DIGITAL SOLUTION TEAM — ${subjectPrefix}`,
@@ -1035,19 +1048,23 @@ export class AdminNotificationService {
       const errs: string[] = [];
       for (const recipient of recipients) {
         try {
+          const payload: Record<string, unknown> = {
+            from: emailCfg.fromAddress,
+            to: [recipient],
+            subject,
+            html,
+            text
+          };
+          if (emailCfg.replyTo) {
+            payload.reply_to = emailCfg.replyTo;
+          }
           const res = await fetch('https://api.resend.com/emails', {
             method: 'POST',
             headers: {
               Authorization: `Bearer ${process.env.RESEND_API_KEY!.trim()}`,
               'Content-Type': 'application/json'
             },
-            body: JSON.stringify({
-              from: info.fromAddress,
-              to: [recipient],
-              subject,
-              html,
-              text
-            })
+            body: JSON.stringify(payload)
           });
           if (!res.ok) {
             const errBody = await res.text().catch(() => '');
@@ -1084,7 +1101,8 @@ export class AdminNotificationService {
       for (const recipient of recipients) {
         try {
           await transporter.sendMail({
-            from: info.fromAddress,
+            from: emailCfg.fromAddress,
+            ...(emailCfg.replyTo ? { replyTo: emailCfg.replyTo } : {}),
             to: recipient,
             subject,
             text,

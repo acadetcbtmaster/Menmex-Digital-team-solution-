@@ -15,7 +15,7 @@ import {
 } from './attestationAuth.ts';
 import { generateAttestationPdfBuffer } from './pdfGenerator.ts';
 import type { PasswordResetStore } from './passwordResetStore.ts';
-import { sendPasswordResetEmail } from './emailService.ts';
+import { getResolvedEmailBranding, sendPasswordResetEmail } from './emailService.ts';
 import {
   AttestationApplicationRecord,
   DocumentAvailabilityStatus,
@@ -368,18 +368,21 @@ export function registerAttestationRoutes(
 
       const user = await repo.findUserByEmail(email);
       if (user) {
+        const reqOrigin = getBaseUrl(req);
+        const branding = getResolvedEmailBranding(reqOrigin);
         const { rawToken, expiresMinutes } = await passwordResetStore.createToken({
           userId: user.id,
           email: user.email,
-          ttlMinutes: 30
+          ttlMinutes: branding.resetLinkExpiryMinutes
         });
-        const baseUrl = getBaseUrl(req);
+        const baseUrl = branding.publicAppUrl || reqOrigin;
         const resetUrl = `${baseUrl}/?reset_token=${encodeURIComponent(rawToken)}`;
         await sendPasswordResetEmail({
           to: user.email,
           fullName: user.fullName,
           resetUrl,
-          expiresMinutes
+          expiresMinutes,
+          overridePublicUrl: reqOrigin
         }).catch((err) => {
           console.error('[FORGOT_PASSWORD_EMAIL_ERR]', err?.message || err);
         });

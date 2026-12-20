@@ -11,6 +11,7 @@ import { AdminAlarmPanel } from '../components/AdminAlarmPanel.tsx';
 import { AdminLiveAlarmWatcher } from '../components/AdminLiveAlarmWatcher.tsx';
 import { AdminUnifiedApplicationsPanel } from '../components/AdminUnifiedApplicationsPanel.tsx';
 import { AdminAccountsPanel } from '../components/AdminAccountsPanel.tsx';
+import { EmailSetupPanel } from '../components/EmailSetupPanel.tsx';
 import { 
   ShieldCheck, 
   Lock, 
@@ -2972,6 +2973,12 @@ export const AdminDashboardView: React.FC = () => {
                 </div>
               )}
             </div>
+
+            {/* Forgotten Password & Branded Email Setup (non-secret branding, Render checklist, logo preview & test email) */}
+            <EmailSetupPanel
+              automationForm={automationForm}
+              onChangeAutomation={setAutomationForm}
+            />
 
             {/* Automation Preferences Form */}
             <div className="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 space-y-6 shadow-xs">
