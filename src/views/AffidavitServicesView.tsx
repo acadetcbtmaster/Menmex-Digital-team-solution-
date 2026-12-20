@@ -1028,9 +1028,17 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
           {/* Service Summary Banner */}
           <div className="rounded-3xl bg-gradient-to-br from-[#EFF6FF] to-white border border-[#E5E7EB] p-5 sm:p-7 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 className="text-xl sm:text-2xl font-extrabold text-[#111827]">
-                {selectedService.title}
-              </h1>
+              <div className="flex items-center gap-3.5 min-w-0">
+                <ServiceCardVisual
+                  imageUrl={selectedService.imageUrl}
+                  numberOrder={selectedService.numberOrder}
+                  title={selectedService.title}
+                  sizeClass="w-12 h-12 sm:w-14 sm:h-14"
+                />
+                <h1 className="text-xl sm:text-2xl font-extrabold text-[#111827] min-w-0">
+                  {selectedService.title}
+                </h1>
+              </div>
               {selectedService.paymentRequired && selectedService.feeNgn > 0 ? (
                 <span className="px-3 py-1 rounded-xl bg-white border border-sky-200 text-xs font-bold text-[#2563EB] font-mono-nums">
                   Processing Fee: ₦{selectedService.feeNgn.toLocaleString()}

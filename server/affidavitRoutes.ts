@@ -1448,23 +1448,93 @@ export function registerAffidavitRoutes(
     }
   });
 
-  // Public endpoint to serve a service's uploaded card picture (disk cache with PostgreSQL fallback)
+  const SERVICE_IMAGE_CACHE_MAX = 200;
+  type CachedServiceImage = {
+    buffer: Buffer;
+    mimeType: string;
+    etag: string;
+    aliases: string[];
+  };
+  const serviceImageCache = new Map<string, CachedServiceImage>();
+
+  const computeImageEtag = (buffer: Buffer): string =>
+    `"${crypto.createHash('sha1').update(buffer).digest('hex').slice(0, 16)}"`;
+
+  const setServiceImageCache = (
+    keys: Array<string | undefined | null>,
+    entry: { buffer: Buffer; mimeType: string; etag: string }
+  ) => {
+    const uniqueKeys = Array.from(new Set(keys.filter((k): k is string => Boolean(k))));
+    if (uniqueKeys.length === 0) return;
+    if (serviceImageCache.size >= SERVICE_IMAGE_CACHE_MAX) {
+      const oldestKey = serviceImageCache.keys().next().value;
+      if (oldestKey) serviceImageCache.delete(oldestKey);
+    }
+    const payload: CachedServiceImage = { ...entry, aliases: uniqueKeys };
+    for (const key of uniqueKeys) {
+      serviceImageCache.set(key, payload);
+    }
+  };
+
+  const invalidateServiceImageCache = (...keys: Array<string | undefined | null>) => {
+    const queue = keys.filter((k): k is string => Boolean(k));
+    const seen = new Set<string>();
+    while (queue.length > 0) {
+      const key = queue.pop()!;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const cached = serviceImageCache.get(key);
+      if (cached) {
+        serviceImageCache.delete(key);
+        for (const alias of cached.aliases) {
+          if (!seen.has(alias)) queue.push(alias);
+        }
+      }
+    }
+  };
+
+  const sendCachedServiceImage = (
+    req: { query: Record<string, any>; headers: Record<string, any> },
+    res: any,
+    entry: { buffer: Buffer; mimeType: string; etag: string }
+  ) => {
+    const hasVersion = typeof req.query.v === 'string' && req.query.v.trim().length > 0;
+    res.setHeader('Content-Type', entry.mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('ETag', entry.etag);
+    res.setHeader(
+      'Cache-Control',
+      hasVersion ? 'public, max-age=31536000, immutable' : 'public, max-age=86400'
+    );
+    if (req.headers['if-none-match'] === entry.etag) {
+      return res.status(304).end();
+    }
+    return res.send(entry.buffer);
+  };
+
+  // Public endpoint to serve a service's uploaded card picture (memory cache -> disk -> PostgreSQL fallback)
   app.get('/api/affidavits/services/:id/image', async (req, res) => {
     try {
-      const img = await affidavitRepo.getServiceImage(req.params.id);
+      const reqKey = req.params.id;
+      const cached = serviceImageCache.get(reqKey);
+      if (cached) {
+        return sendCachedServiceImage(req, res, cached);
+      }
+
+      const img = await affidavitRepo.getServiceImage(reqKey);
       if (!img || (!img.imagePath && !img.imageData)) {
         return res.status(404).json({ success: false, message: 'Service image not found.' });
       }
       const mimeType = img.imageMime || 'image/jpeg';
-      res.setHeader('Content-Type', mimeType);
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'public, max-age=86400');
 
       if (img.imagePath) {
         try {
           const fullPath = resolveConfinedPath(img.imagePath);
           if (fs.existsSync(fullPath)) {
-            return res.sendFile(fullPath);
+            const buffer = fs.readFileSync(fullPath);
+            const entry = { buffer, mimeType, etag: computeImageEtag(buffer) };
+            setServiceImageCache([reqKey], entry);
+            return sendCachedServiceImage(req, res, entry);
           }
         } catch {
           // fall through to DB fallback if available
@@ -1483,7 +1553,9 @@ export function registerAffidavitRoutes(
             // non-fatal disk re-cache miss
           }
         }
-        return res.send(buffer);
+        const entry = { buffer, mimeType, etag: computeImageEtag(buffer) };
+        setServiceImageCache([reqKey], entry);
+        return sendCachedServiceImage(req, res, entry);
       }
 
       return res.status(404).json({ success: false, message: 'Service image missing on disk.' });
@@ -1522,6 +1594,13 @@ export function registerAffidavitRoutes(
         imageData: verified.base64
       });
 
+      invalidateServiceImageCache(req.params.id, existing.id, existing.slug);
+      setServiceImageCache([req.params.id, existing.id, existing.slug], {
+        buffer: verified.buffer,
+        mimeType: verified.mimeType,
+        etag: computeImageEtag(verified.buffer)
+      });
+
       if (previousPath && previousPath !== relPath) {
         try {
           const prevFull = resolveConfinedPath(previousPath);
@@ -1558,6 +1637,7 @@ export function registerAffidavitRoutes(
       if (!updated) {
         return res.status(404).json({ success: false, message: 'Service not found.' });
       }
+      invalidateServiceImageCache(req.params.id, updated.id, updated.slug);
       if (previousPath) {
         try {
           const prevFull = resolveConfinedPath(previousPath);
@@ -1589,6 +1669,7 @@ export function registerAffidavitRoutes(
         const status = result.code === 'NOT_FOUND' ? 404 : 400;
         return res.status(status).json({ success: false, message: result.message });
       }
+      serviceImageCache.clear();
       if (prevImage?.imagePath) {
         try {
           const prevFull = resolveConfinedPath(prevImage.imagePath);

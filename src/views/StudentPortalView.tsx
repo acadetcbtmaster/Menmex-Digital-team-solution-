@@ -10,6 +10,7 @@ import {
 import type { AffidavitApplicationRecord, AffidavitPaymentRecord, AffidavitServiceRecord } from '../types/affidavit.ts';
 import { AttestationDocumentPreview } from '../components/AttestationDocumentPreview.tsx';
 import { DocumentServiceIcon } from '../components/DocumentServiceIcon.tsx';
+import { ServiceCardVisual } from '../components/ServiceCardVisual.tsx';
 import { AffidavitServicesView } from './AffidavitServicesView.tsx';
 import { openPaystackInline } from '../utils/paystackInline.ts';
 import {
@@ -892,6 +893,13 @@ export const StudentPortalView: React.FC = () => {
       }))
   ];
 
+  const openAllServiceCategories = () => {
+    setPortalAffidavitSearch('');
+    setPortalAffidavitGroup('All');
+    switchSection('services');
+    setServicesDrillMode('document-categories');
+  };
+
   const startOrContinueAttestation = () => {
     if (unlockedDraft) {
       populateFormFromApp(unlockedDraft);
@@ -1063,11 +1071,11 @@ export const StudentPortalView: React.FC = () => {
           <div className="pt-4 border-t border-[#E5E7EB] space-y-2">
             <button
               type="button"
-              onClick={startOrContinueAttestation}
+              onClick={openAllServiceCategories}
               className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
             >
               <FilePlus2 className="w-4 h-4" />
-              <span>{unlockedDraft ? 'Continue Form' : 'New Attestation'}</span>
+              <span>New Application</span>
             </button>
             <button
               type="button"
@@ -1150,7 +1158,7 @@ export const StudentPortalView: React.FC = () => {
                 <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
                   <button
                     type="button"
-                    onClick={startOrContinueAttestation}
+                    onClick={openAllServiceCategories}
                     className="bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] rounded-2xl p-3.5 sm:p-4 text-center flex flex-col items-center justify-center gap-2 shadow-sm transition-all cursor-pointer min-h-[92px]"
                   >
                     <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shadow-xs">
@@ -1734,9 +1742,13 @@ export const StudentPortalView: React.FC = () => {
                               className="w-full text-left rounded-2xl bg-gradient-to-br from-[#BAE6FD]/85 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 flex flex-col justify-between gap-3 shadow-sm transition-all cursor-pointer group"
                             >
                               <div className="flex items-start gap-3">
-                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white font-mono-nums text-xs font-extrabold flex items-center justify-center shrink-0 shadow-xs">
-                                  {String(svc.numberOrder).padStart(2, '0')}
-                                </div>
+                                <ServiceCardVisual
+                                  imageUrl={svc.imageUrl}
+                                  numberOrder={svc.numberOrder}
+                                  title={svc.title}
+                                  sizeClass="w-11 h-11 sm:w-12 sm:h-12"
+                                  textClass="text-xs sm:text-sm"
+                                />
                                 <div className="min-w-0 space-y-1 flex-1">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#1D4ED8] block">
@@ -1798,11 +1810,11 @@ export const StudentPortalView: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={startOrContinueAttestation}
+                    onClick={openAllServiceCategories}
                     className="min-h-[42px] px-4 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <FilePlus2 className="w-3.5 h-3.5" />
-                    <span>{unlockedDraft ? 'Continue Form' : 'New Application'}</span>
+                    <span>New Application</span>
                   </button>
                 </div>
               </div>
@@ -2130,11 +2142,11 @@ export const StudentPortalView: React.FC = () => {
                   </div>
                   <div className="text-base font-bold text-[#111827]">No applications yet</div>
                   <p className="text-xs text-slate-600 max-w-sm mx-auto">
-                    Start a Parent/Guardian Attestation Letter application by paying the processing fee.
+                    Browse all available document and service categories to begin your application.
                   </p>
                   <button
                     type="button"
-                    onClick={startOrContinueAttestation}
+                    onClick={openAllServiceCategories}
                     className="min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
                   >
                     <span>Start New Application</span>
