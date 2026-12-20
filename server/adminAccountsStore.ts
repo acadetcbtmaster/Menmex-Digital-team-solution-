@@ -104,12 +104,31 @@ export class AdminAccountsStore {
   public async initialize(): Promise<void> {
     if (!this.pool) return;
     try {
-      const migPath = path.resolve(process.cwd(), 'migrations', '008_multi_admin_rbac_and_reset.sql');
-      if (fs.existsSync(migPath)) {
-        await this.pool.query(fs.readFileSync(migPath, 'utf-8'));
-      }
+      await this.pool.query(`
+        CREATE TABLE IF NOT EXISTS admin_accounts (
+          id TEXT PRIMARY KEY,
+          full_name TEXT NOT NULL,
+          username TEXT NOT NULL UNIQUE,
+          email TEXT NOT NULL UNIQUE,
+          password_hash TEXT NOT NULL,
+          role_label TEXT NOT NULL DEFAULT 'Administrator',
+          is_super_admin BOOLEAN NOT NULL DEFAULT FALSE,
+          permissions JSONB NOT NULL DEFAULT '["view_overview"]'::jsonb,
+          is_active BOOLEAN NOT NULL DEFAULT TRUE,
+          last_login_at TIMESTAMPTZ,
+          created_by TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+      await this.pool.query(
+        'CREATE INDEX IF NOT EXISTS idx_admin_accounts_email_lower ON admin_accounts (LOWER(email))'
+      ).catch(() => {});
+      await this.pool.query(
+        'CREATE INDEX IF NOT EXISTS idx_admin_accounts_username_lower ON admin_accounts (LOWER(username))'
+      ).catch(() => {});
     } catch (err: any) {
-      console.warn('[ADMIN_ACCOUNTS] Migration warning, falling back to local store:', err?.message || err);
+      console.warn('[ADMIN_ACCOUNTS] Init warning, falling back to local store:', err?.code || err?.message || err);
       this.pool = null;
     }
   }

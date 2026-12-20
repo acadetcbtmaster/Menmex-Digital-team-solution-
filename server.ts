@@ -279,6 +279,7 @@ const dbInitPromise = initDatabase()
   .then(() => affidavitRepo.initialize())
   .then(() => adminNotificationService.initialize())
   .then(() => adminAccountsStore.initialize())
+  .then(() => passwordResetStore.initialize())
   .catch(err => console.warn('[DATABASE] Init fallback engaged:', err?.message || err));
 
 app.use(

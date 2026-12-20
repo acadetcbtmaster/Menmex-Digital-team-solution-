@@ -392,6 +392,7 @@ export function registerAttestationRoutes(
   });
 
   app.post('/api/student/forgot-password', async (req: Request, res: Response) => {
+    let stage = 'validate';
     try {
       const clientIp =
         (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
@@ -422,6 +423,7 @@ export function registerAttestationRoutes(
       }
 
       // Immediately verify that this email is registered in the database BEFORE creating a token or sending mail
+      stage = 'lookup_user';
       const user = await repo.findUserByEmail(email);
       if (!user) {
         return res.status(404).json({
@@ -431,6 +433,7 @@ export function registerAttestationRoutes(
         });
       }
 
+      stage = 'create_token';
       const reqOrigin = getBaseUrl(req);
       const branding = getResolvedEmailBranding(reqOrigin);
       const { rawToken, expiresMinutes } = await passwordResetStore.createToken({
@@ -441,6 +444,7 @@ export function registerAttestationRoutes(
       const baseUrl = branding.publicAppUrl || reqOrigin;
       const resetUrl = `${baseUrl}/?reset_token=${encodeURIComponent(rawToken)}`;
 
+      stage = 'send_email';
       const emailRes = await sendPasswordResetEmail({
         to: user.email,
         fullName: user.fullName,
@@ -485,10 +489,15 @@ export function registerAttestationRoutes(
           'We found your account, but the email server could not send the reset link right now. Please try again shortly or contact support.'
       });
     } catch (err: any) {
-      console.error('[FORGOT_PASSWORD_ERR]', err?.message || err);
+      const errCode = err?.code ? ` (${err.code})` : '';
+      console.error(`[FORGOT_PASSWORD_ERR][stage=${stage}]${errCode}`, err?.message || err);
       return res.status(500).json({
         success: false,
-        message: 'Unable to process password reset request right now. Please try again.'
+        stage,
+        message:
+          stage === 'create_token'
+            ? 'Could not create a password reset link right now. Please try again in a moment.'
+            : 'Unable to process password reset request right now. Please try again.'
       });
     }
   });

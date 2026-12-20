@@ -40,8 +40,44 @@ export class PasswordResetStore {
     this.localCache = this.readLocal();
   }
 
+  private tableReady = false;
+
   public setPool(pool: pg.Pool | null): void {
     this.pool = pool;
+    this.tableReady = false;
+  }
+
+  public async initialize(): Promise<void> {
+    if (!this.pool) return;
+    try {
+      await this.pool.query(`
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          email TEXT NOT NULL,
+          token_hash TEXT NOT NULL UNIQUE,
+          expires_at TIMESTAMPTZ NOT NULL,
+          used_at TIMESTAMPTZ,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+      await this.pool.query(
+        'CREATE INDEX IF NOT EXISTS idx_password_reset_token_hash ON password_reset_tokens (token_hash)'
+      ).catch(() => {});
+      await this.pool.query(
+        'CREATE INDEX IF NOT EXISTS idx_password_reset_user_id ON password_reset_tokens (user_id)'
+      ).catch(() => {});
+      this.tableReady = true;
+    } catch (err: any) {
+      console.warn('[PASSWORD_RESET] Init warning, falling back to local store:', err?.code || err?.message || err);
+      this.pool = null;
+      this.tableReady = false;
+    }
+  }
+
+  private async ensurePgTable(): Promise<void> {
+    if (!this.pool || this.tableReady) return;
+    await this.initialize();
   }
 
   private readLocal(): PasswordResetTokenRecord[] {
@@ -81,10 +117,15 @@ export class PasswordResetStore {
       code === 'ECONNREFUSED' ||
       code === 'ETIMEDOUT' ||
       code === '42P01' ||
-      msg.includes('Cannot use a pool after calling end')
+      code === '57P01' ||
+      code === '08006' ||
+      code === '08003' ||
+      msg.includes('Cannot use a pool after calling end') ||
+      msg.includes('Connection terminated unexpectedly')
     ) {
-      console.warn(`[PASSWORD_RESET] PostgreSQL unavailable (${code || 'pool ended'}); using local fallback.`);
+      console.warn(`[PASSWORD_RESET] PostgreSQL unavailable (${code || 'pool error'}); using local fallback.`);
       this.pool = null;
+      this.tableReady = false;
       return;
     }
     throw err;
@@ -109,6 +150,8 @@ export class PasswordResetStore {
       usedAt: null,
       createdAt: now.toISOString()
     };
+
+    await this.ensurePgTable();
 
     // Invalidate any previously issued unused tokens for this user
     await this.invalidateOpenTokensForUser(params.userId);
@@ -159,6 +202,8 @@ export class PasswordResetStore {
     if (!clean || clean.length < 32) return null;
     const tokenHash = hashResetToken(clean);
     const nowIso = new Date().toISOString();
+
+    await this.ensurePgTable();
 
     if (this.pool) {
       try {
