@@ -7,12 +7,15 @@ import {
   hashPassword,
   requireAdmin,
   requireAuth,
+  requirePermission,
   requireStudent,
   setSessionCookie,
   signSessionToken,
   verifyPassword
 } from './attestationAuth.ts';
 import { generateAttestationPdfBuffer } from './pdfGenerator.ts';
+import type { PasswordResetStore } from './passwordResetStore.ts';
+import { sendPasswordResetEmail } from './emailService.ts';
 import {
   AttestationApplicationRecord,
   DocumentAvailabilityStatus,
@@ -183,7 +186,8 @@ export function registerAttestationRoutes(
       submittedAt?: string;
     }
   ) => Promise<void>,
-  onExtraPaystackSuccess?: (reference: string, eventData: any) => Promise<void>
+  onExtraPaystackSuccess?: (reference: string, eventData: any) => Promise<void>,
+  passwordResetStore?: PasswordResetStore
 ) {
   // ==================== PUBLIC SERVICE CONFIG ====================
 
@@ -348,6 +352,97 @@ export function registerAttestationRoutes(
   app.post('/api/student/logout', (_req: Request, res: Response) => {
     clearSessionCookie(res);
     res.json({ success: true, message: 'Signed out.' });
+  });
+
+  app.post('/api/student/forgot-password', async (req: Request, res: Response) => {
+    const genericMsg =
+      'If an account exists for that email address, we have sent a password reset link. Please check your inbox and spam folder.';
+    try {
+      const email = sanitizeText(req.body?.email, 160).toLowerCase();
+      if (!email || !isValidEmail(email)) {
+        return res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
+      }
+      if (!passwordResetStore) {
+        return res.status(503).json({ success: false, message: 'Password reset service is temporarily unavailable.' });
+      }
+
+      const user = await repo.findUserByEmail(email);
+      if (user) {
+        const { rawToken, expiresMinutes } = await passwordResetStore.createToken({
+          userId: user.id,
+          email: user.email,
+          ttlMinutes: 30
+        });
+        const baseUrl = getBaseUrl(req);
+        const resetUrl = `${baseUrl}/?reset_token=${encodeURIComponent(rawToken)}`;
+        await sendPasswordResetEmail({
+          to: user.email,
+          fullName: user.fullName,
+          resetUrl,
+          expiresMinutes
+        }).catch((err) => {
+          console.error('[FORGOT_PASSWORD_EMAIL_ERR]', err?.message || err);
+        });
+      }
+
+      return res.json({ success: true, message: genericMsg });
+    } catch (err: any) {
+      console.error('[FORGOT_PASSWORD_ERR]', err?.message || err);
+      return res.json({ success: true, message: genericMsg });
+    }
+  });
+
+  app.post('/api/student/reset-password', async (req: Request, res: Response) => {
+    try {
+      const token = sanitizeText(req.body?.token, 200);
+      const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+      const confirmPassword =
+        typeof req.body?.confirmPassword === 'string' ? req.body.confirmPassword : newPassword;
+
+      if (!token) {
+        return res.status(400).json({ success: false, message: 'Reset token is missing or invalid.' });
+      }
+      if (newPassword.length < 6) {
+        return res.status(400).json({ success: false, message: 'New password must be at least 6 characters.' });
+      }
+      if (newPassword !== confirmPassword) {
+        return res.status(400).json({ success: false, message: 'Passwords do not match.' });
+      }
+      if (!passwordResetStore) {
+        return res.status(503).json({ success: false, message: 'Password reset service is temporarily unavailable.' });
+      }
+
+      const consumed = await passwordResetStore.consumeValidToken(token);
+      if (!consumed) {
+        return res.status(400).json({
+          success: false,
+          message: 'This password reset link is invalid or has expired. Please request a new one.'
+        });
+      }
+
+      const updated = await repo.updateUserPassword(consumed.userId, hashPassword(newPassword));
+      if (!updated) {
+        return res.status(404).json({ success: false, message: 'Account not found.' });
+      }
+
+      await passwordResetStore.invalidateOpenTokensForUser(consumed.userId);
+      await repo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: null,
+        userId: consumed.userId,
+        actorRole: 'student',
+        action: 'password_reset_completed',
+        details: { email: consumed.email },
+        createdAt: new Date().toISOString()
+      });
+
+      return res.json({
+        success: true,
+        message: 'Your password has been updated successfully. You can now sign in with your new password.'
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, message: err?.message || 'Unable to reset password.' });
+    }
   });
 
   app.post('/api/student/verify-email', async (req: Request, res: Response) => {
@@ -929,7 +1024,7 @@ export function registerAttestationRoutes(
 
   // ==================== ADMINISTRATOR ATTESTATION ENDPOINTS ====================
 
-  app.get('/api/admin/attestation/applications', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  app.get('/api/admin/attestation/applications', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const search = sanitizeText(req.query.search, 100);
       const status = sanitizeText(req.query.status, 40);
@@ -940,7 +1035,7 @@ export function registerAttestationRoutes(
     }
   });
 
-  app.get('/api/admin/attestation/applications/:id', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  app.get('/api/admin/attestation/applications/:id', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const application = await repo.findApplicationById(req.params.id);
       if (!application) {
@@ -955,7 +1050,7 @@ export function registerAttestationRoutes(
     }
   });
 
-  app.get('/api/admin/attestation/applications/:id/preview-pdf', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  app.get('/api/admin/attestation/applications/:id/preview-pdf', requirePermission(['manage_applications', 'manage_documents']), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const appRecord = await repo.findApplicationById(req.params.id);
       if (!appRecord) {
@@ -973,7 +1068,7 @@ export function registerAttestationRoutes(
     }
   });
 
-  app.post('/api/admin/attestation/applications/:id/approve', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  app.post('/api/admin/attestation/applications/:id/approve', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const appRecord = await repo.findApplicationById(req.params.id);
       if (!appRecord) {
@@ -1046,7 +1141,7 @@ export function registerAttestationRoutes(
     }
   });
 
-  app.post('/api/admin/attestation/applications/:id/request-correction', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  app.post('/api/admin/attestation/applications/:id/request-correction', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const appRecord = await repo.findApplicationById(req.params.id);
       if (!appRecord) {
@@ -1095,7 +1190,7 @@ export function registerAttestationRoutes(
     }
   });
 
-  app.post('/api/admin/attestation/applications/:id/reject', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  app.post('/api/admin/attestation/applications/:id/reject', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const appRecord = await repo.findApplicationById(req.params.id);
       if (!appRecord) {
@@ -1144,7 +1239,7 @@ export function registerAttestationRoutes(
     }
   });
 
-  app.delete('/api/admin/attestation/applications/:id', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  app.delete('/api/admin/attestation/applications/:id', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const result = await repo.deleteApplication(req.params.id);
       if (!result.deleted) {
@@ -1165,7 +1260,7 @@ export function registerAttestationRoutes(
     }
   });
 
-  app.put('/api/admin/attestation/service', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  app.put('/api/admin/attestation/service', requirePermission('manage_services'), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const feeRaw = Number(req.body?.feeNgn);
       const estimatedRaw = req.body?.estimatedMinutes !== undefined ? Number(req.body.estimatedMinutes) : undefined;
@@ -1199,7 +1294,7 @@ export function registerAttestationRoutes(
     }
   });
 
-  app.get('/api/admin/attestation/payments', requireAdmin, async (_req, res) => {
+  app.get('/api/admin/attestation/payments', requirePermission('manage_payments'), async (_req, res) => {
     try {
       const payments = await repo.listAllPayments();
       res.json({ success: true, payments });
@@ -1208,7 +1303,7 @@ export function registerAttestationRoutes(
     }
   });
 
-  app.get('/api/admin/attestation/users', requireAdmin, async (_req, res) => {
+  app.get('/api/admin/attestation/users', requirePermission('manage_users'), async (_req, res) => {
     try {
       const users = await repo.listUsers();
       res.json({ success: true, users: users.map(stripSensitiveUser) });
@@ -1219,7 +1314,7 @@ export function registerAttestationRoutes(
 
   // ==================== ADMIN DOCUMENT CATEGORIES & SERVICES CATALOG ====================
 
-  app.get('/api/admin/document-services/catalog', requireAdmin, async (_req, res) => {
+  app.get('/api/admin/document-services/catalog', requirePermission(['manage_services', 'manage_documents']), async (_req, res) => {
     try {
       const [categories, services] = await Promise.all([
         repo.listDocumentCategories(true),
@@ -1231,7 +1326,7 @@ export function registerAttestationRoutes(
     }
   });
 
-  app.post('/api/admin/document-categories', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  app.post('/api/admin/document-categories', requirePermission('manage_services'), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const title = sanitizeText(req.body?.title, 120);
       const description = sanitizeText(req.body?.description, 500);
@@ -1270,7 +1365,7 @@ export function registerAttestationRoutes(
     }
   });
 
-  app.put('/api/admin/document-categories/:id', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  app.put('/api/admin/document-categories/:id', requirePermission('manage_services'), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const updates: Record<string, unknown> = {};
       if (typeof req.body?.title === 'string' && sanitizeText(req.body.title, 120)) {
@@ -1299,7 +1394,7 @@ export function registerAttestationRoutes(
     }
   });
 
-  app.post('/api/admin/document-services', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  app.post('/api/admin/document-services', requirePermission('manage_services'), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const title = sanitizeText(req.body?.title, 140);
       const description = sanitizeText(req.body?.description, 800);
@@ -1352,7 +1447,7 @@ export function registerAttestationRoutes(
     }
   });
 
-  app.put('/api/admin/document-services/:id', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  app.put('/api/admin/document-services/:id', requirePermission('manage_services'), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const updates: Record<string, unknown> = {};
       if (typeof req.body?.title === 'string' && sanitizeText(req.body.title, 140)) {
@@ -1399,7 +1494,7 @@ export function registerAttestationRoutes(
     }
   });
 
-  app.delete('/api/admin/document-categories/:id', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  app.delete('/api/admin/document-categories/:id', requirePermission('manage_services'), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const result = await repo.deleteDocumentCategory(req.params.id);
       if (!result.deleted) {
@@ -1421,7 +1516,7 @@ export function registerAttestationRoutes(
     }
   });
 
-  app.delete('/api/admin/document-services/:id', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
+  app.delete('/api/admin/document-services/:id', requirePermission('manage_services'), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const result = await repo.deleteDocumentService(req.params.id);
       if (!result.deleted) {

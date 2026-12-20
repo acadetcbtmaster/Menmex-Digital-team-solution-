@@ -118,6 +118,9 @@ export const StudentPortalView: React.FC = () => {
     studentRegister,
     studentLogout,
     refreshStudentProfile,
+    adminLogin,
+    pendingResetToken,
+    setPendingResetToken,
     authFetch,
     pendingPaymentRef,
     setPendingPaymentRef,
@@ -133,9 +136,16 @@ export const StudentPortalView: React.FC = () => {
   } = useApp();
 
   // Auth View State
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'register' | 'admin' | 'forgot' | 'reset'>('login');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [adminIdentifier, setAdminIdentifier] = useState('');
+  const [adminPassInput, setAdminPassInput] = useState('');
+  const [showAdminPass, setShowAdminPass] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetConfirmPassword, setResetConfirmPassword] = useState('');
+  const [authSuccessMsg, setAuthSuccessMsg] = useState('');
   const [regFullName, setRegFullName] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPhone, setRegPhone] = useState('');
@@ -273,6 +283,15 @@ export const StudentPortalView: React.FC = () => {
     }
   }, [studentUser?.id, pendingPaymentRef]);
 
+  // Open Reset Password screen automatically when arriving via email reset link
+  useEffect(() => {
+    if (pendingResetToken) {
+      setAuthMode('reset');
+      setAuthError('');
+      setAuthSuccessMsg('');
+    }
+  }, [pendingResetToken]);
+
   const populateFormFromApp = (app: AttestationApplicationRecord) => {
     setActiveApp(app);
     setInstitutionName(app.institutionName || '');
@@ -324,6 +343,88 @@ export const StudentPortalView: React.FC = () => {
       setAuthError(res.message || 'Account creation failed.');
     } else if (res.verificationToken) {
       setVerificationNoticeToken(res.verificationToken);
+    }
+  };
+
+  const handleAdminLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSuccessMsg('');
+    setAuthLoading(true);
+    const res = await adminLogin(adminPassInput, adminIdentifier);
+    setAuthLoading(false);
+    if (res.success) {
+      setAdminPassInput('');
+      setActiveTab('admin');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      setAuthError(res.message || 'Incorrect administrator credentials.');
+    }
+  };
+
+  const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSuccessMsg('');
+    setAuthLoading(true);
+    try {
+      const res = await fetch('/api/student/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: forgotEmail.trim() })
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        setAuthError(json?.message || 'Unable to process password reset request.');
+      } else {
+        setAuthSuccessMsg(
+          json.message || 'If an account exists for that email address, we have sent a password reset link.'
+        );
+      }
+    } catch {
+      setAuthError('Network error sending password reset request. Please try again.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSuccessMsg('');
+    if (resetNewPassword.length < 6) {
+      setAuthError('New password must be at least 6 characters.');
+      return;
+    }
+    if (resetNewPassword !== resetConfirmPassword) {
+      setAuthError('New password and confirmation do not match.');
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      const res = await fetch('/api/student/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: pendingResetToken || '',
+          newPassword: resetNewPassword,
+          confirmPassword: resetConfirmPassword
+        })
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        setAuthError(json?.message || 'Reset link is invalid or expired.');
+      } else {
+        setAuthSuccessMsg(json.message || 'Password reset successfully. Please sign in now.');
+        setResetNewPassword('');
+        setResetConfirmPassword('');
+        setPendingResetToken(null);
+        setAuthMode('login');
+      }
+    } catch {
+      setAuthError('Network error resetting password. Please try again.');
+    } finally {
+      setAuthLoading(false);
     }
   };
 
@@ -673,46 +774,84 @@ export const StudentPortalView: React.FC = () => {
               )}
             </div>
             <h1 className="text-2xl font-extrabold text-[#111827] tracking-tight">
-              {authMode === 'login' ? 'Welcome Back' : 'Create Student Account'}
+              {authMode === 'login'
+                ? 'Welcome Back'
+                : authMode === 'register'
+                ? 'Create Account'
+                : authMode === 'admin'
+                ? 'Administrator Login'
+                : authMode === 'forgot'
+                ? 'Forgot Password'
+                : 'Set New Password'}
             </h1>
             <p className="text-xs sm:text-sm text-slate-600">
               {authMode === 'login'
-                ? 'Sign in to access your MenMex student services and documents.'
-                : 'Register once to access Parent/Guardian Attestation and all digital services.'}
+                ? 'Sign in to access your MenMex services and documents.'
+                : authMode === 'register'
+                ? 'Register once to access all MenMex digital services and applications.'
+                : authMode === 'admin'
+                ? 'Sign in with your administrator credentials to open the Admin Console.'
+                : authMode === 'forgot'
+                ? 'Enter your account email and we will send you a password reset link.'
+                : 'Choose a new password for your MenMex account.'}
             </p>
           </div>
 
-          <div className="grid grid-cols-2 p-1 bg-[#EFF6FF] rounded-xl text-xs font-semibold border border-[#E5E7EB]">
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('login');
-                setAuthError('');
-              }}
-              className={`min-h-[40px] rounded-lg transition-all cursor-pointer ${
-                authMode === 'login' ? 'bg-white text-[#2563EB] shadow-xs' : 'text-slate-600'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('register');
-                setAuthError('');
-              }}
-              className={`min-h-[40px] rounded-lg transition-all cursor-pointer ${
-                authMode === 'register' ? 'bg-white text-[#2563EB] shadow-xs' : 'text-slate-600'
-              }`}
-            >
-              Create Account
-            </button>
-          </div>
+          {(authMode === 'login' || authMode === 'register' || authMode === 'admin') && (
+            <div className="grid grid-cols-3 p-1 bg-[#EFF6FF] rounded-xl text-[11px] sm:text-xs font-semibold border border-[#E5E7EB]">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('login');
+                  setAuthError('');
+                  setAuthSuccessMsg('');
+                }}
+                className={`min-h-[40px] rounded-lg transition-all cursor-pointer ${
+                  authMode === 'login' ? 'bg-white text-[#2563EB] shadow-xs' : 'text-slate-600'
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('register');
+                  setAuthError('');
+                  setAuthSuccessMsg('');
+                }}
+                className={`min-h-[40px] rounded-lg transition-all cursor-pointer ${
+                  authMode === 'register' ? 'bg-white text-[#2563EB] shadow-xs' : 'text-slate-600'
+                }`}
+              >
+                Sign Up
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('admin');
+                  setAuthError('');
+                  setAuthSuccessMsg('');
+                }}
+                className={`min-h-[40px] rounded-lg transition-all cursor-pointer ${
+                  authMode === 'admin' ? 'bg-white text-[#2563EB] shadow-xs' : 'text-slate-600'
+                }`}
+              >
+                Administrator
+              </button>
+            </div>
+          )}
 
           {authError && (
             <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{authError}</span>
+            </div>
+          )}
+
+          {authSuccessMsg && (
+            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+              <span>{authSuccessMsg}</span>
             </div>
           )}
 
@@ -732,9 +871,23 @@ export const StudentPortalView: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#111827] mb-1.5">
-                  Password
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-[#111827]">
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotEmail(loginEmail);
+                      setAuthError('');
+                      setAuthSuccessMsg('');
+                      setAuthMode('forgot');
+                    }}
+                    className="text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
                 <input
                   type="password"
                   required
@@ -751,6 +904,139 @@ export const StudentPortalView: React.FC = () => {
               >
                 {authLoading && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>Sign In</span>
+              </button>
+            </form>
+          ) : authMode === 'admin' ? (
+            <form onSubmit={handleAdminLoginSubmit} className="space-y-4 text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-[#111827] mb-1.5">
+                  Email or Username <span className="text-slate-400 font-normal">(optional for Super Admin)</span>
+                </label>
+                <input
+                  type="text"
+                  value={adminIdentifier}
+                  onChange={(e) => setAdminIdentifier(e.target.value)}
+                  placeholder="e.g. staff@menmexnetwork.site"
+                  className="w-full min-h-[46px] px-4 py-2.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl text-sm focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#111827] mb-1.5">
+                  Administrator Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showAdminPass ? 'text' : 'password'}
+                    required
+                    value={adminPassInput}
+                    onChange={(e) => setAdminPassInput(e.target.value)}
+                    placeholder="Enter administrator password"
+                    className="w-full min-h-[46px] px-4 py-2.5 pr-11 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl text-sm focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminPass(!showAdminPass)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer p-1"
+                    aria-label={showAdminPass ? 'Hide password' : 'Show password'}
+                  >
+                    <Eye className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="w-full min-h-[48px] py-3 bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition-colors"
+              >
+                {authLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
+                <span>Open Admin Console</span>
+              </button>
+              <p className="text-[11px] text-slate-500 text-center">
+                Sub-administrators sign in with the email/username and password created by the Super Admin.
+              </p>
+            </form>
+          ) : authMode === 'forgot' ? (
+            <form onSubmit={handleForgotPasswordSubmit} className="space-y-4 text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-[#111827] mb-1.5">
+                  Registered Email Address
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  placeholder="your-email@example.com"
+                  className="w-full min-h-[46px] px-4 py-2.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl text-sm focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="w-full min-h-[48px] py-3 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 hover:opacity-95 transition-opacity"
+              >
+                {authLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
+                <span>Send Reset Link</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('login');
+                  setAuthError('');
+                }}
+                className="w-full text-xs font-semibold text-slate-600 hover:text-[#2563EB] cursor-pointer py-1"
+              >
+                ← Back to Sign In
+              </button>
+            </form>
+          ) : authMode === 'reset' ? (
+            <form onSubmit={handleResetPasswordSubmit} className="space-y-4 text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-[#111827] mb-1.5">
+                  New Password (min 6 characters)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={resetNewPassword}
+                  onChange={(e) => setResetNewPassword(e.target.value)}
+                  placeholder="Enter new password"
+                  className="w-full min-h-[46px] px-4 py-2.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl text-sm focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#111827] mb-1.5">
+                  Confirm New Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={resetConfirmPassword}
+                  onChange={(e) => setResetConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  className="w-full min-h-[46px] px-4 py-2.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl text-sm focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="w-full min-h-[48px] py-3 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 hover:opacity-95 transition-opacity"
+              >
+                {authLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
+                <span>Save New Password</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingResetToken(null);
+                  setAuthMode('login');
+                  setAuthError('');
+                }}
+                className="w-full text-xs font-semibold text-slate-600 hover:text-[#2563EB] cursor-pointer py-1"
+              >
+                ← Cancel and return to Sign In
               </button>
             </form>
           ) : (

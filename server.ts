@@ -18,16 +18,26 @@ import { AffidavitRepository } from './server/affidavitDb.ts';
 import {
   clearAdminSessionCookie,
   extractAuthFromRequest,
+  hashPassword,
   requireAdmin,
+  requirePermission,
+  requireSuperAdmin,
+  resolveActiveAdminSession,
   setAdminSessionCookie,
-  signSessionToken
+  setAdminSessionResolver,
+  signSessionToken,
+  verifyPassword
 } from './server/attestationAuth.ts';
 import { registerAttestationRoutes } from './server/attestationRoutes.ts';
 import { registerAffidavitRoutes } from './server/affidavitRoutes.ts';
 import {
   AdminNotificationService,
+  normalizeRecipientEmailList,
   type AdminNotificationEventType
 } from './server/adminNotificationService.ts';
+import { AdminAccountsStore } from './server/adminAccountsStore.ts';
+import { PasswordResetStore } from './server/passwordResetStore.ts';
+import { ALL_ADMIN_PERMISSIONS, normalizePermissions } from './src/types/adminAuth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -176,6 +186,8 @@ async function initDatabase(): Promise<void> {
       pgPool = null;
       attestationRepo.setPool(null);
       affidavitRepo.setPool(null);
+      adminAccountsStore.setPool(null);
+      passwordResetStore.setPool(null);
       unreachablePool.end().catch(() => {});
     }
   }
@@ -204,6 +216,8 @@ async function saveDatabase(data: AppDatabase): Promise<void> {
         pgPool = null;
         attestationRepo.setPool(null);
         affidavitRepo.setPool(null);
+        adminAccountsStore.setPool(null);
+        passwordResetStore.setPool(null);
         unreachablePool.end().catch(() => {});
       } else {
         console.error('[DATABASE] Error writing to Cloud PostgreSQL:', err);
@@ -212,16 +226,34 @@ async function saveDatabase(data: AppDatabase): Promise<void> {
   }
 }
 
-// Initialize Attestation, Affidavit & Instant Admin Notification Services (PostgreSQL + local JSON fallback)
+// Initialize Attestation, Affidavit, Multi-Admin RBAC, Password Reset & Instant Admin Notification Services (PostgreSQL + local JSON fallback)
 const attestationRepo = new AttestationRepository(pgPool);
 const affidavitRepo = new AffidavitRepository(pgPool);
 const adminNotificationService = new AdminNotificationService(pgPool);
+const adminAccountsStore = new AdminAccountsStore(pgPool);
+const passwordResetStore = new PasswordResetStore(pgPool);
+
+// Resolve live sub-admin active state & permissions on every protected request
+setAdminSessionResolver(async (userId: string) => {
+  const acc = await adminAccountsStore.findById(userId);
+  if (!acc || !acc.isActive) return null;
+  return {
+    active: true,
+    isSuperAdmin: acc.isSuperAdmin,
+    permissions: acc.isSuperAdmin ? [...ALL_ADMIN_PERMISSIONS] : acc.permissions,
+    fullName: acc.fullName,
+    email: acc.email,
+    username: acc.username,
+    roleLabel: acc.roleLabel
+  };
+});
 
 // Start async initialization once and share readiness promise with API requests
 const dbInitPromise = initDatabase()
   .then(() => attestationRepo.initialize())
   .then(() => affidavitRepo.initialize())
   .then(() => adminNotificationService.initialize())
+  .then(() => adminAccountsStore.initialize())
   .catch(err => console.warn('[DATABASE] Init fallback engaged:', err?.message || err));
 
 app.use(
@@ -320,6 +352,10 @@ async function dispatchAutomatedNotifications(
     (automation.notifyEmail || '').trim() ||
     process.env.ADMIN_NOTIFICATION_EMAIL?.trim() ||
     'idrismohamed2521@gmail.com';
+  const adminRecipients = normalizeRecipientEmailList([
+    adminEmail,
+    ...(Array.isArray(automation.additionalNotifyEmails) ? automation.additionalNotifyEmails : [])
+  ]);
 
   // 1. WhatsApp Text Payload
   const waText = 
@@ -414,6 +450,7 @@ ${payload.message.substring(0, 250)}${payload.message.length > 250 ? '...' : ''}
       adminTab: payload.adminTab,
       submittedAt: payload.submittedAt,
       recipientEmailOverride: adminEmail,
+      recipientEmailsOverride: adminRecipients,
       enableEmail: shouldEnableEmail,
       ntfyTopicOverride: shouldEnablePush ? automation.ntfyTopic : '',
       forceResend: payload.forceResend
@@ -475,42 +512,112 @@ ${payload.message.substring(0, 250)}${payload.message.length > 250 ? '...' : ''}
   return logItem;
 }
 
-// Authentication endpoint (Password only -> issues signed HMAC session token + HttpOnly cookie)
-app.post('/api/auth/login', (req, res) => {
-  const { password, passcode } = req.body;
-  const pass = (password || passcode || '').trim();
+// Authentication endpoint (Super Admin passcode OR Sub-Admin email/username + password)
+app.post('/api/auth/login', async (req, res) => {
+  const { password, passcode, identifier, email, username } = req.body || {};
+  const pass = String(password || passcode || '').trim();
+  const ident = String(identifier || email || username || '').trim().toLowerCase();
+
+  if (!pass) {
+    return res.status(400).json({ success: false, message: 'Password is required.' });
+  }
+
+  // 1. Check created Sub-Admin accounts when an email/username identifier is supplied
+  if (ident) {
+    const subAdmin = await adminAccountsStore.findByIdentifier(ident);
+    if (subAdmin) {
+      if (!subAdmin.isActive) {
+        return res.status(403).json({
+          success: false,
+          message: 'This administrator account has been deactivated by the Super Administrator.'
+        });
+      }
+      if (!verifyPassword(pass, subAdmin.passwordHash)) {
+        return res.status(401).json({ success: false, message: 'Incorrect email/username or password.' });
+      }
+      await adminAccountsStore.touchLastLogin(subAdmin.id);
+      const perms = subAdmin.isSuperAdmin ? [...ALL_ADMIN_PERMISSIONS] : normalizePermissions(subAdmin.permissions);
+      const token = signSessionToken({
+        userId: subAdmin.id,
+        role: 'admin',
+        name: subAdmin.fullName,
+        email: subAdmin.email,
+        adminRole: subAdmin.isSuperAdmin ? 'super_admin' : 'sub_admin',
+        permissions: perms
+      });
+      setAdminSessionCookie(res, token);
+
+      return res.json({
+        success: true,
+        token,
+        user: {
+          id: subAdmin.id,
+          username: subAdmin.username,
+          email: subAdmin.email,
+          name: subAdmin.fullName,
+          role: subAdmin.roleLabel || 'Administrator',
+          roleLabel: subAdmin.roleLabel || 'Administrator',
+          isSuperAdmin: subAdmin.isSuperAdmin,
+          adminRole: subAdmin.isSuperAdmin ? 'super_admin' : 'sub_admin',
+          permissions: perms
+        }
+      });
+    }
+  }
+
+  // 2. Super Admin check (password-only OR matching Super Admin username/email)
   const db = readDatabase();
+  const superEmail = (db.settings?.contactDetails?.email || 'idrismohamed2521@gmail.com').trim().toLowerCase();
+  const notifyEmail = (db.settings?.automation?.notifyEmail || '').trim().toLowerCase();
   const currentAdminPass = (db.settings as any)?.adminPassword || 'mnx2026';
   const envPass = process.env.ADMIN_PASSCODE?.trim();
 
+  const identAllowedForSuper =
+    !ident ||
+    ident === 'admin' ||
+    ident === 'superadmin' ||
+    ident === superEmail ||
+    (notifyEmail && ident === notifyEmail);
+
   const matches =
-    (envPass && pass === envPass) ||
-    pass === currentAdminPass ||
-    pass === 'mnx2026' ||
-    pass === 'menmex2026';
+    identAllowedForSuper &&
+    ((envPass && pass === envPass) ||
+      pass === currentAdminPass ||
+      pass === 'mnx2026' ||
+      pass === 'menmex2026');
 
   if (matches) {
     const token = signSessionToken({
       userId: 'admin',
       role: 'admin',
       name: 'Isaiah (MNX)',
-      email: db.settings?.contactDetails?.email || 'idrismohamed2521@gmail.com'
+      email: db.settings?.contactDetails?.email || 'idrismohamed2521@gmail.com',
+      adminRole: 'super_admin',
+      permissions: [...ALL_ADMIN_PERMISSIONS]
     });
     setAdminSessionCookie(res, token);
 
-    res.json({
+    return res.json({
       success: true,
       token,
       user: {
+        id: 'admin',
         username: 'admin',
+        email: db.settings?.contactDetails?.email || 'idrismohamed2521@gmail.com',
         name: 'Isaiah (MNX)',
         role: 'Super Administrator',
-        permissions: ['manage_content', 'manage_enquiries', 'manage_projects', 'site_settings', 'manage_automation', 'manage_attestations']
+        roleLabel: 'Super Administrator',
+        isSuperAdmin: true,
+        adminRole: 'super_admin',
+        permissions: [...ALL_ADMIN_PERMISSIONS]
       }
     });
-  } else {
-    res.status(401).json({ success: false, message: 'Incorrect administrative password.' });
   }
+
+  return res.status(401).json({
+    success: false,
+    message: ident ? 'Incorrect administrator email/username or password.' : 'Incorrect administrative password.'
+  });
 });
 
 app.post('/api/auth/logout', (_req, res) => {
@@ -518,24 +625,159 @@ app.post('/api/auth/logout', (_req, res) => {
   res.json({ success: true });
 });
 
-app.get('/api/auth/me', (req, res) => {
+app.get('/api/auth/me', async (req, res) => {
   const { session } = extractAuthFromRequest(req, 'admin');
   if (!session || session.role !== 'admin') {
     return res.status(401).json({ success: false, message: 'Admin session not active.' });
   }
+  const resolved = await resolveActiveAdminSession(session);
+  if (!resolved) {
+    clearAdminSessionCookie(res);
+    return res.status(401).json({ success: false, message: 'Administrator account is no longer active.' });
+  }
   res.json({
     success: true,
     user: {
-      username: 'admin',
-      name: session.name || 'Isaiah (MNX)',
-      role: 'Super Administrator',
-      permissions: ['manage_content', 'manage_enquiries', 'manage_projects', 'site_settings', 'manage_automation', 'manage_attestations']
+      id: session.userId,
+      username: resolved.username || session.email,
+      email: resolved.email || session.email,
+      name: resolved.fullName || session.name || 'Administrator',
+      role: resolved.isSuperAdmin ? 'Super Administrator' : (resolved.roleLabel || 'Administrator'),
+      roleLabel: resolved.isSuperAdmin ? 'Super Administrator' : (resolved.roleLabel || 'Administrator'),
+      isSuperAdmin: resolved.isSuperAdmin,
+      adminRole: resolved.isSuperAdmin ? 'super_admin' : 'sub_admin',
+      permissions: resolved.permissions
     }
   });
 });
 
-// Admin Password Update endpoint
-app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
+// ==================== SUPER ADMIN: MULTI-ADMIN ACCOUNTS (RBAC) ====================
+
+app.get('/api/admin/accounts', requireSuperAdmin, async (_req, res) => {
+  try {
+    const accounts = await adminAccountsStore.listAll();
+    res.json({ success: true, accounts });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Unable to load admin accounts.' });
+  }
+});
+
+app.post('/api/admin/accounts', requireSuperAdmin, async (req: any, res) => {
+  try {
+    const fullName = String(req.body?.fullName || '').trim();
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const rawUsername = String(req.body?.username || '').trim().toLowerCase();
+    const username = rawUsername || email.split('@')[0]?.replace(/[^a-z0-9._-]/g, '') || '';
+    const password = String(req.body?.password || '');
+    const roleLabel = String(req.body?.roleLabel || 'Administrator').trim().slice(0, 80);
+    const permissions = normalizePermissions(req.body?.permissions);
+    const isActive = req.body?.isActive !== false;
+
+    if (fullName.length < 2) {
+      return res.status(400).json({ success: false, message: 'Please enter the administrator full name.' });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
+    }
+    if (!username || username.length < 3 || username === 'admin' || username === 'superadmin') {
+      return res.status(400).json({
+        success: false,
+        message: 'Username must be at least 3 characters and cannot be reserved ("admin" or "superadmin").'
+      });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ success: false, message: 'Password must be at least 6 characters long.' });
+    }
+
+    const existingEmail = await adminAccountsStore.findByIdentifier(email);
+    if (existingEmail) {
+      return res.status(409).json({ success: false, message: 'An admin account with this email already exists.' });
+    }
+    const existingUsername = await adminAccountsStore.findByIdentifier(username);
+    if (existingUsername) {
+      return res.status(409).json({ success: false, message: 'An admin account with this username already exists.' });
+    }
+
+    const created = await adminAccountsStore.create({
+      fullName,
+      username,
+      email,
+      passwordHash: hashPassword(password),
+      roleLabel,
+      permissions,
+      isActive,
+      createdBy: req.auth?.userId || 'admin'
+    });
+
+    res.status(201).json({ success: true, account: created, message: `Admin account created for ${created.fullName}.` });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Unable to create admin account.' });
+  }
+});
+
+app.put('/api/admin/accounts/:id', requireSuperAdmin, async (req, res) => {
+  try {
+    const id = req.params.id;
+    const existing = await adminAccountsStore.findById(id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Admin account not found.' });
+    }
+
+    const updates: Record<string, any> = {};
+    if (req.body?.fullName !== undefined) {
+      const fn = String(req.body.fullName || '').trim();
+      if (fn.length < 2) return res.status(400).json({ success: false, message: 'Full name is too short.' });
+      updates.fullName = fn;
+    }
+    if (req.body?.email !== undefined) {
+      const em = String(req.body.email || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
+        return res.status(400).json({ success: false, message: 'Invalid email address.' });
+      }
+      const other = await adminAccountsStore.findByIdentifier(em);
+      if (other && other.id !== id) {
+        return res.status(409).json({ success: false, message: 'Email is already used by another admin.' });
+      }
+      updates.email = em;
+    }
+    if (req.body?.roleLabel !== undefined) {
+      updates.roleLabel = String(req.body.roleLabel || 'Administrator').trim().slice(0, 80);
+    }
+    if (req.body?.permissions !== undefined) {
+      updates.permissions = normalizePermissions(req.body.permissions);
+    }
+    if (req.body?.isActive !== undefined) {
+      updates.isActive = Boolean(req.body.isActive);
+    }
+    if (req.body?.password !== undefined && String(req.body.password).length > 0) {
+      const pw = String(req.body.password);
+      if (pw.length < 6) {
+        return res.status(400).json({ success: false, message: 'New password must be at least 6 characters.' });
+      }
+      updates.passwordHash = hashPassword(pw);
+    }
+
+    const updated = await adminAccountsStore.update(id, updates);
+    res.json({ success: true, account: updated, message: 'Administrator account updated.' });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Unable to update admin account.' });
+  }
+});
+
+app.delete('/api/admin/accounts/:id', requireSuperAdmin, async (req, res) => {
+  try {
+    const removed = await adminAccountsStore.remove(req.params.id);
+    if (!removed) {
+      return res.status(404).json({ success: false, message: 'Admin account not found or cannot be deleted.' });
+    }
+    res.json({ success: true, message: 'Administrator account removed.' });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Unable to delete admin account.' });
+  }
+});
+
+// Admin Password Update endpoint (Super Admin only)
+app.post('/api/admin/change-password', requireSuperAdmin, async (req, res) => {
   const { currentPassword, newPassword } = req.body;
   const curr = (currentPassword || '').trim();
   const next = (newPassword || '').trim();
@@ -620,7 +862,7 @@ app.post('/api/enquiries', async (req, res) => {
 });
 
 // Update Enquiry Status & Notes
-app.patch('/api/enquiries/:id', async (req, res) => {
+app.patch('/api/enquiries/:id', requirePermission('manage_applications'), async (req, res) => {
   const { id } = req.params;
   const { status, adminNotes } = req.body;
   const db = readDatabase();
@@ -709,7 +951,7 @@ app.post('/api/contacts', async (req, res) => {
 });
 
 // Test Notification Dispatch
-app.post('/api/notifications/test', requireAdmin, async (req, res) => {
+app.post('/api/notifications/test', requirePermission('manage_automation'), async (req, res) => {
   const db = readDatabase();
   const { testMessage } = req.body || {};
 
@@ -732,24 +974,28 @@ app.post('/api/notifications/test', requireAdmin, async (req, res) => {
 });
 
 // Get Notification Logs
-app.get('/api/notifications/logs', (_req, res) => {
+app.get('/api/notifications/logs', requirePermission('manage_automation'), (_req, res) => {
   const db = readDatabase();
   res.json({ success: true, logs: db.notificationLogs || [] });
 });
 
 // Protected Admin Notification System Endpoints (NO secrets exposed)
-app.get('/api/admin/notifications/status', requireAdmin, async (_req, res) => {
+app.get('/api/admin/notifications/status', requirePermission('manage_automation'), async (_req, res) => {
   try {
     const db = readDatabase();
     const automation = db.settings?.automation;
-    const status = await adminNotificationService.getStatus(automation?.notifyEmail, automation?.ntfyTopic);
+    const status = await adminNotificationService.getStatus(
+      automation?.notifyEmail,
+      automation?.ntfyTopic,
+      automation?.additionalNotifyEmails
+    );
     res.json({ success: true, ...status });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err?.message || 'Failed to read notification status.' });
   }
 });
 
-app.get('/api/admin/notifications/dispatches', requireAdmin, async (req, res) => {
+app.get('/api/admin/notifications/dispatches', requirePermission('manage_automation'), async (req, res) => {
   try {
     const limit = Number(req.query.limit || 30);
     const dispatches = await adminNotificationService.listRecentDispatches(limit);
@@ -769,7 +1015,7 @@ app.get('/api/admin/notifications/poll', requireAdmin, async (req, res) => {
   }
 });
 
-app.post('/api/admin/notifications/push-subscribe', requireAdmin, async (req, res) => {
+app.post('/api/admin/notifications/push-subscribe', requirePermission('manage_automation'), async (req, res) => {
   try {
     const sub = req.body?.subscription || req.body;
     const endpoint = String(sub?.endpoint || '').trim();
@@ -794,7 +1040,7 @@ app.post('/api/admin/notifications/push-subscribe', requireAdmin, async (req, re
   }
 });
 
-app.post('/api/admin/notifications/register-fcm', requireAdmin, async (req, res) => {
+app.post('/api/admin/notifications/register-fcm', requirePermission('manage_automation'), async (req, res) => {
   try {
     const token = String(req.body?.token || '').trim();
     if (!token || token.length < 20) {
@@ -811,7 +1057,7 @@ app.post('/api/admin/notifications/register-fcm', requireAdmin, async (req, res)
   }
 });
 
-app.delete('/api/admin/notifications/subscriptions/:id', requireAdmin, async (req, res) => {
+app.delete('/api/admin/notifications/subscriptions/:id', requirePermission('manage_automation'), async (req, res) => {
   try {
     const removed = await adminNotificationService.removeSubscription(req.params.id);
     if (!removed) {
@@ -823,7 +1069,7 @@ app.delete('/api/admin/notifications/subscriptions/:id', requireAdmin, async (re
   }
 });
 
-app.post('/api/admin/notifications/test', requireAdmin, async (req, res) => {
+app.post('/api/admin/notifications/test', requirePermission('manage_automation'), async (req, res) => {
   try {
     const db = readDatabase();
     const log = await dispatchAutomatedNotifications(
@@ -851,9 +1097,26 @@ app.post('/api/admin/notifications/test', requireAdmin, async (req, res) => {
 });
 
 // Update Automation Settings
-app.put('/api/settings/automation', requireAdmin, async (req, res) => {
+app.put('/api/settings/automation', requirePermission('manage_automation'), async (req, res) => {
   const db = readDatabase();
   const incoming = req.body || {};
+
+  let additionalNotifyEmails: string[] | undefined;
+  if (incoming.additionalNotifyEmails !== undefined) {
+    const rawList = Array.isArray(incoming.additionalNotifyEmails)
+      ? incoming.additionalNotifyEmails
+      : String(incoming.additionalNotifyEmails || '').split(/[,;\n]+/);
+    const trimmed = rawList.map((e: unknown) => String(e ?? '').trim()).filter(Boolean);
+    const invalid = trimmed.filter((e: string) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+    if (invalid.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid email address(es): ${invalid.join(', ')}`
+      });
+    }
+    additionalNotifyEmails = normalizeRecipientEmailList(trimmed);
+  }
+
   db.settings.automation = {
     ...(db.settings.automation || initialData.settings.automation!),
     ...incoming,
@@ -861,15 +1124,16 @@ app.put('/api/settings/automation', requireAdmin, async (req, res) => {
       ? { ntfyTopic: String(incoming.ntfyTopic || '').trim() }
       : {}),
     ...(incoming.notifyEmail !== undefined
-      ? { notifyEmail: String(incoming.notifyEmail || '').trim() }
-      : {})
+      ? { notifyEmail: String(incoming.notifyEmail || '').trim().toLowerCase() }
+      : {}),
+    ...(additionalNotifyEmails !== undefined ? { additionalNotifyEmails } : {})
   };
   await saveDatabase(db);
   res.json({ success: true, automation: db.settings.automation });
 });
 
 // Update Contact status
-app.patch('/api/contacts/:id', async (req, res) => {
+app.patch('/api/contacts/:id', requirePermission('manage_applications'), async (req, res) => {
   const { id } = req.params;
   const { isRead } = req.body;
   const db = readDatabase();
@@ -885,7 +1149,7 @@ app.patch('/api/contacts/:id', async (req, res) => {
 });
 
 // Articles CRUD
-app.post('/api/articles', async (req, res) => {
+app.post('/api/articles', requirePermission('manage_content'), async (req, res) => {
   const db = readDatabase();
   const articleData = req.body as Partial<EducationalArticle>;
   
@@ -912,7 +1176,7 @@ app.post('/api/articles', async (req, res) => {
   res.status(201).json({ success: true, article: newArticle });
 });
 
-app.put('/api/articles/:id', async (req, res) => {
+app.put('/api/articles/:id', requirePermission('manage_content'), async (req, res) => {
   const { id } = req.params;
   const db = readDatabase();
   const index = db.articles.findIndex(a => a.id === id);
@@ -930,7 +1194,7 @@ app.put('/api/articles/:id', async (req, res) => {
   res.json({ success: true, article: db.articles[index] });
 });
 
-app.delete('/api/articles/:id', async (req, res) => {
+app.delete('/api/articles/:id', requirePermission('manage_content'), async (req, res) => {
   const { id } = req.params;
   const db = readDatabase();
   db.articles = db.articles.filter(a => a.id !== id);
@@ -939,7 +1203,7 @@ app.delete('/api/articles/:id', async (req, res) => {
 });
 
 // Projects CRUD
-app.post('/api/projects', async (req, res) => {
+app.post('/api/projects', requirePermission('manage_content'), async (req, res) => {
   const db = readDatabase();
   const projectData = req.body as Partial<ProjectItem>;
   
@@ -960,7 +1224,7 @@ app.post('/api/projects', async (req, res) => {
   res.status(201).json({ success: true, project: newProject });
 });
 
-app.put('/api/projects/:id', async (req, res) => {
+app.put('/api/projects/:id', requirePermission('manage_content'), async (req, res) => {
   const { id } = req.params;
   const db = readDatabase();
   const index = db.projects.findIndex(p => p.id === id);
@@ -978,7 +1242,7 @@ app.put('/api/projects/:id', async (req, res) => {
   res.json({ success: true, project: db.projects[index] });
 });
 
-app.delete('/api/projects/:id', async (req, res) => {
+app.delete('/api/projects/:id', requirePermission('manage_content'), async (req, res) => {
   const { id } = req.params;
   const db = readDatabase();
   db.projects = db.projects.filter(p => p.id !== id);
@@ -987,7 +1251,7 @@ app.delete('/api/projects/:id', async (req, res) => {
 });
 
 // Services Update
-app.put('/api/services/:id', async (req, res) => {
+app.put('/api/services/:id', requirePermission('manage_services'), async (req, res) => {
   const { id } = req.params;
   const db = readDatabase();
   const index = db.services.findIndex(s => s.id === id);
@@ -1006,7 +1270,7 @@ app.put('/api/services/:id', async (req, res) => {
 });
 
 // Founder Profile Update
-app.put('/api/founder', async (req, res) => {
+app.put('/api/founder', requirePermission('manage_content'), async (req, res) => {
   const db = readDatabase();
   db.founder = {
     ...db.founder,
@@ -1017,7 +1281,7 @@ app.put('/api/founder', async (req, res) => {
 });
 
 // Site Settings Update
-app.put('/api/settings', async (req, res) => {
+app.put('/api/settings', requirePermission('site_settings'), async (req, res) => {
   const db = readDatabase();
   const incoming = req.body || {};
   db.settings = {
@@ -1048,7 +1312,7 @@ app.put('/api/settings', async (req, res) => {
 });
 
 // Admin Delete Enquiry
-app.delete('/api/enquiries/:id', requireAdmin, async (req, res) => {
+app.delete('/api/enquiries/:id', requirePermission('manage_applications'), async (req, res) => {
   const { id } = req.params;
   const db = readDatabase();
   const before = db.enquiries.length;
@@ -1061,7 +1325,7 @@ app.delete('/api/enquiries/:id', requireAdmin, async (req, res) => {
 });
 
 // Admin Delete Contact Submission
-app.delete('/api/contacts/:id', requireAdmin, async (req, res) => {
+app.delete('/api/contacts/:id', requirePermission('manage_applications'), async (req, res) => {
   const { id } = req.params;
   const db = readDatabase();
   const before = db.contacts.length;
@@ -1074,7 +1338,7 @@ app.delete('/api/contacts/:id', requireAdmin, async (req, res) => {
 });
 
 // Admin Delete Customer User Account (with FK-safe cleanup across PG & local JSON)
-app.delete('/api/admin/attestation/users/:id', requireAdmin, async (req, res) => {
+app.delete('/api/admin/attestation/users/:id', requirePermission('manage_users'), async (req, res) => {
   try {
     const userId = req.params.id;
     const result = await attestationRepo.deleteUser(userId);
@@ -1101,7 +1365,7 @@ app.delete('/api/admin/attestation/users/:id', requireAdmin, async (req, res) =>
 });
 
 // Admin Unified Applications & Requests Inbox (Attestation + Universal Services + Enquiries + Contacts)
-app.get('/api/admin/unified-applications', requireAdmin, async (_req, res) => {
+app.get('/api/admin/unified-applications', requirePermission('manage_applications'), async (_req, res) => {
   try {
     const db = readDatabase();
     const [attApps, affApps, attPayments, affPayments] = await Promise.all([
@@ -1208,8 +1472,8 @@ app.get('/api/admin/unified-applications', requireAdmin, async (_req, res) => {
   }
 });
 
-// Reset to initial seed
-app.post('/api/reset-data', async (_req, res) => {
+// Reset to initial seed (Super Admin only)
+app.post('/api/reset-data', requireSuperAdmin, async (_req, res) => {
   await saveDatabase(initialData);
   res.json({ success: true, data: initialData });
 });
@@ -1244,7 +1508,8 @@ registerAttestationRoutes(
     if (affPay && affPay.status !== 'verified' && Number(eventData?.amount || 0) >= affPay.amountKobo) {
       await affidavitRepo.updatePaymentStatus(affPay.id, 'verified', eventData);
     }
-  }
+  },
+  passwordResetStore
 );
 
 // Mount Affidavit Services Module Routes

@@ -29,6 +29,7 @@ interface NotificationStatusResponse {
     provider: 'resend' | 'smtp' | 'none';
     configured: boolean;
     recipient: string;
+    recipients?: string[];
     fromAddress: string;
   };
   webPush: {
@@ -284,7 +285,7 @@ export const AdminAlarmPanel: React.FC = () => {
           </div>
           {status?.email.configured ? (
             <span className="text-[11px] font-bold text-emerald-700 block">
-              Live ({status.email.provider.toUpperCase()})
+              Live ({status.email.provider.toUpperCase()}) · {status.email.recipients?.length || 1} inbox{(status.email.recipients?.length || 1) === 1 ? '' : 'es'}
             </span>
           ) : (
             <span className="text-[11px] font-bold text-amber-700 block">

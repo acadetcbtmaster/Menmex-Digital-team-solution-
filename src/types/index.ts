@@ -113,6 +113,7 @@ export interface HeroSettings {
 export interface AutomationSettings {
   autoNotifyAdmin: boolean;
   notifyEmail: string;
+  additionalNotifyEmails?: string[];
   enableEmailAlerts: boolean;
   enablePushAlerts?: boolean;
   ntfyTopic?: string;

@@ -17,9 +17,14 @@ import { AttestationServiceConfig, DocumentCategoryRecord } from '../types/attes
 import { initialData } from '../data/initialData.ts';
 
 interface AdminUser {
+  id?: string;
   username: string;
+  email?: string;
   name: string;
   role: string;
+  roleLabel?: string;
+  isSuperAdmin?: boolean;
+  adminRole?: 'super_admin' | 'sub_admin';
   permissions: string[];
 }
 
@@ -46,7 +51,7 @@ interface AppContextType {
   setSelectedServiceForEnquiry: (service: string | null) => void;
   adminUser: AdminUser | null;
   adminToken: string | null;
-  adminLogin: (pass: string) => Promise<{ success: boolean; message?: string }>;
+  adminLogin: (pass: string, identifier?: string) => Promise<{ success: boolean; message?: string }>;
   changeAdminPassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; message?: string }>;
   adminLogout: () => void;
   studentUser: UserProfileRecord | null;
@@ -55,6 +60,8 @@ interface AppContextType {
   setPendingPaymentRef: (ref: string | null) => void;
   pendingAffidavitPaymentRef: string | null;
   setPendingAffidavitPaymentRef: (ref: string | null) => void;
+  pendingResetToken: string | null;
+  setPendingResetToken: (tok: string | null) => void;
   studentLogin: (email: string, password: string) => Promise<{ success: boolean; message?: string }>;
   studentRegister: (payload: {
     fullName: string;
@@ -179,6 +186,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [studentToken, setStudentToken] = useState<string | null>(null);
   const [pendingPaymentRef, setPendingPaymentRef] = useState<string | null>(null);
   const [pendingAffidavitPaymentRef, setPendingAffidavitPaymentRef] = useState<string | null>(null);
+  const [pendingResetToken, setPendingResetToken] = useState<string | null>(null);
 
   const setActiveTab = (nextTab: string) => {
     setActiveTabState((prev) => {
@@ -335,10 +343,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const affPayRef = params.get('affidavit_payment_ref');
     const affServiceSlug = params.get('affidavit_service');
     const rawRef = params.get('reference');
+    const resetTok = params.get('reset_token');
     const payRef = params.get('attestation_payment_ref') || (rawRef && !rawRef.startsWith('PAY-AFF-') ? rawRef : null);
     const resolvedAffRef = affPayRef || (rawRef && rawRef.startsWith('PAY-AFF-') ? rawRef : null);
 
-    if (resolvedAffRef) {
+    if (resetTok) {
+      setPendingResetToken(resetTok);
+      setActiveTab('student-portal');
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (resolvedAffRef) {
       setPendingAffidavitPaymentRef(resolvedAffRef);
       if (affServiceSlug) {
         setSelectedAffidavitIdOrSlug(affServiceSlug);
@@ -360,14 +373,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     refreshStudentProfile();
   }, []);
 
-  // Admin login (Server-verified password only)
-  const adminLogin = async (pass: string): Promise<{ success: boolean; message?: string }> => {
+  // Admin login (Super Admin passcode OR Sub-Admin email/username + password)
+  const adminLogin = async (
+    pass: string,
+    identifier?: string
+  ): Promise<{ success: boolean; message?: string }> => {
     try {
+      const payload: Record<string, string> = { password: pass.trim() };
+      if (identifier && identifier.trim()) {
+        payload.identifier = identifier.trim();
+      }
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'include',
-        body: JSON.stringify({ password: pass.trim() })
+        body: JSON.stringify(payload)
       });
       const resJson = await res.json();
       if (resJson.success && resJson.user) {
@@ -375,7 +395,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setAdminToken(resJson.token || null);
         return { success: true };
       }
-      return { success: false, message: resJson.message || 'Incorrect administrative password.' };
+      return { success: false, message: resJson.message || 'Incorrect administrator credentials.' };
     } catch {
       return { success: false, message: 'Unable to reach authentication server. Please try again.' };
     }
@@ -878,6 +898,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setPendingPaymentRef,
         pendingAffidavitPaymentRef,
         setPendingAffidavitPaymentRef,
+        pendingResetToken,
+        setPendingResetToken,
         studentLogin,
         studentRegister,
         studentLogout,

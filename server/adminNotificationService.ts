@@ -26,6 +26,7 @@ export interface AdminNotificationPayload {
   adminTab?: 'affidavits' | 'attestation' | 'enquiries' | 'contacts' | 'automation';
   submittedAt?: string;
   recipientEmailOverride?: string;
+  recipientEmailsOverride?: string[];
   enableEmail?: boolean;
   ntfyTopicOverride?: string;
   forceResend?: boolean;
@@ -87,6 +88,24 @@ function escapeHtml(input: unknown): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+export function normalizeRecipientEmailList(emails: Array<string | null | undefined>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of emails) {
+    const parts = String(raw ?? '')
+      .split(/[,;\n]+/)
+      .map((p) => p.trim().toLowerCase())
+      .filter(Boolean);
+    for (const email of parts) {
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !seen.has(email)) {
+        seen.add(email);
+        out.push(email);
+      }
+    }
+  }
+  return out;
 }
 
 function formatNigeriaTime(iso?: string): string {
@@ -337,19 +356,23 @@ export class AdminNotificationService {
     return this.vapidPublicKey;
   }
 
-  public async getStatus(defaultAdminEmail?: string, ntfyTopicOverride?: string) {
+  public async getStatus(defaultAdminEmail?: string, ntfyTopicOverride?: string, additionalEmails?: string[]) {
     const emailInfo = getEmailProviderInfo();
     const subs = await this.listSubscriptions(true);
     const webPushCount = subs.filter((s) => s.channel === 'web_push').length;
     const fcmDeviceCount = subs.filter((s) => s.channel === 'fcm').length;
     const fcmConfigured = Boolean(getFcmServiceAccount());
     const ntfyTopic = this.getConfiguredNtfyTopic(ntfyTopicOverride);
+    const primaryRecipient =
+      defaultAdminEmail || process.env.ADMIN_NOTIFICATION_EMAIL?.trim() || 'idrismohamed2521@gmail.com';
+    const recipients = normalizeRecipientEmailList([primaryRecipient, ...(additionalEmails || [])]);
 
     return {
       email: {
         provider: emailInfo.provider,
         configured: emailInfo.configured,
-        recipient: defaultAdminEmail || process.env.ADMIN_NOTIFICATION_EMAIL?.trim() || 'idrismohamed2521@gmail.com',
+        recipient: recipients[0] || primaryRecipient,
+        recipients,
         fromAddress: emailInfo.fromAddress
       },
       webPush: {
@@ -726,10 +749,14 @@ export class AdminNotificationService {
       payload.referenceNumber ? `&ref=${encodeURIComponent(payload.referenceNumber)}` : ''
     }`;
 
-    const recipient =
-      (payload.recipientEmailOverride || '').trim() ||
-      process.env.ADMIN_NOTIFICATION_EMAIL?.trim() ||
-      'idrismohamed2521@gmail.com';
+    const recipientList = normalizeRecipientEmailList([
+      ...(payload.recipientEmailsOverride || []),
+      payload.recipientEmailOverride || '',
+      !payload.recipientEmailOverride && (!payload.recipientEmailsOverride || payload.recipientEmailsOverride.length === 0)
+        ? process.env.ADMIN_NOTIFICATION_EMAIL?.trim() || 'idrismohamed2521@gmail.com'
+        : ''
+    ]);
+    const recipient = recipientList.join(', ') || 'idrismohamed2521@gmail.com';
 
     const shouldSendEmail = payload.enableEmail !== false && payload.eventType !== 'status_update';
     const shouldSendAlarm = payload.eventType !== 'status_update';
@@ -938,8 +965,8 @@ export class AdminNotificationService {
     error?: string;
   }> {
     const info = getEmailProviderInfo();
-    const recipient = (rec.emailRecipient || '').trim();
-    if (!recipient || !recipient.includes('@')) {
+    const recipients = normalizeRecipientEmailList([rec.emailRecipient || '']);
+    if (recipients.length === 0) {
       return { status: 'failed', provider: info.provider, error: 'Invalid admin notification email address.' };
     }
 
@@ -1004,60 +1031,82 @@ export class AdminNotificationService {
       .join('\n');
 
     if (info.provider === 'resend') {
-      try {
-        const res = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${process.env.RESEND_API_KEY!.trim()}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            from: info.fromAddress,
-            to: [recipient],
-            subject,
-            html,
-            text
-          })
-        });
-        if (!res.ok) {
-          const errBody = await res.text().catch(() => '');
-          throw new Error(`Resend HTTP ${res.status}: ${errBody.slice(0, 200)}`);
+      let sentCount = 0;
+      const errs: string[] = [];
+      for (const recipient of recipients) {
+        try {
+          const res = await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${process.env.RESEND_API_KEY!.trim()}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              from: info.fromAddress,
+              to: [recipient],
+              subject,
+              html,
+              text
+            })
+          });
+          if (!res.ok) {
+            const errBody = await res.text().catch(() => '');
+            throw new Error(`Resend HTTP ${res.status}: ${errBody.slice(0, 160)}`);
+          }
+          sentCount += 1;
+        } catch (err: any) {
+          console.error('[ADMIN_NOTIFY_RESEND_ERROR]', recipient, err?.message || err);
+          errs.push(`${recipient}: ${String(err?.message || 'Resend error').slice(0, 120)}`);
         }
-        return { status: 'sent', provider: 'resend' };
-      } catch (err: any) {
-        console.error('[ADMIN_NOTIFY_RESEND_ERROR]', err?.message || err);
-        return { status: 'failed', provider: 'resend', error: String(err?.message || 'Resend delivery error').slice(0, 300) };
       }
+      if (sentCount > 0 && errs.length === 0) {
+        return { status: 'sent', provider: 'resend' };
+      }
+      if (sentCount > 0 && errs.length > 0) {
+        return { status: 'sent', provider: 'resend', error: `Partial failure: ${errs.join(' | ')}`.slice(0, 300) };
+      }
+      return { status: 'failed', provider: 'resend', error: errs.join(' | ').slice(0, 300) || 'Resend delivery error' };
     }
 
     if (info.provider === 'smtp') {
-      try {
-        const smtpPort = Number(process.env.SMTP_PORT || 587);
-        const transporter = nodemailer.createTransport({
-          host: process.env.SMTP_HOST!.trim(),
-          port: smtpPort,
-          secure: smtpPort === 465,
-          auth: {
-            user: process.env.SMTP_USER!.trim(),
-            pass: process.env.SMTP_PASS!.trim()
-          }
-        });
-        await transporter.sendMail({
-          from: info.fromAddress,
-          to: recipient,
-          subject,
-          text,
-          html
-        });
-        return { status: 'sent', provider: 'smtp' };
-      } catch (err: any) {
-        console.error('[ADMIN_NOTIFY_SMTP_ERROR]', err?.message || err);
-        return { status: 'failed', provider: 'smtp', error: String(err?.message || 'SMTP delivery error').slice(0, 300) };
+      const smtpPort = Number(process.env.SMTP_PORT || 587);
+      const transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST!.trim(),
+        port: smtpPort,
+        secure: smtpPort === 465,
+        auth: {
+          user: process.env.SMTP_USER!.trim(),
+          pass: process.env.SMTP_PASS!.trim()
+        }
+      });
+      let sentCount = 0;
+      const errs: string[] = [];
+      for (const recipient of recipients) {
+        try {
+          await transporter.sendMail({
+            from: info.fromAddress,
+            to: recipient,
+            subject,
+            text,
+            html
+          });
+          sentCount += 1;
+        } catch (err: any) {
+          console.error('[ADMIN_NOTIFY_SMTP_ERROR]', recipient, err?.message || err);
+          errs.push(`${recipient}: ${String(err?.message || 'SMTP error').slice(0, 120)}`);
+        }
       }
+      if (sentCount > 0 && errs.length === 0) {
+        return { status: 'sent', provider: 'smtp' };
+      }
+      if (sentCount > 0 && errs.length > 0) {
+        return { status: 'sent', provider: 'smtp', error: `Partial failure: ${errs.join(' | ')}`.slice(0, 300) };
+      }
+      return { status: 'failed', provider: 'smtp', error: errs.join(' | ').slice(0, 300) || 'SMTP delivery error' };
     }
 
     console.log(
-      `[ADMIN_NOTIFY_EMAIL_LOG] To: ${recipient} | Subject: ${subject} (Configure RESEND_API_KEY or SMTP_HOST/SMTP_USER/SMTP_PASS to send live email)`
+      `[ADMIN_NOTIFY_EMAIL_LOG] To: ${recipients.join(', ')} | Subject: ${subject} (Configure RESEND_API_KEY or SMTP_HOST/SMTP_USER/SMTP_PASS to send live email)`
     );
     return {
       status: 'logged',

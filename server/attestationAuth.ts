@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import type { Request, Response, NextFunction } from 'express';
+import type { AdminPermission } from '../src/types/adminAuth.ts';
 
 const SESSION_SECRET =
   process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16
@@ -14,7 +15,63 @@ export interface AuthSessionPayload {
   role: 'student' | 'admin';
   name: string;
   email: string;
+  adminRole?: 'super_admin' | 'sub_admin';
+  permissions?: AdminPermission[];
   exp: number;
+}
+
+export interface ResolvedAdminSession {
+  active: boolean;
+  isSuperAdmin: boolean;
+  permissions: AdminPermission[];
+  fullName?: string;
+  email?: string;
+  username?: string;
+  roleLabel?: string;
+}
+
+type AdminSessionResolver = (userId: string) => Promise<ResolvedAdminSession | null>;
+let adminSessionResolver: AdminSessionResolver | null = null;
+
+export function setAdminSessionResolver(resolver: AdminSessionResolver): void {
+  adminSessionResolver = resolver;
+}
+
+export async function resolveActiveAdminSession(session: AuthSessionPayload): Promise<ResolvedAdminSession | null> {
+  if (session.role !== 'admin') return null;
+  if (session.userId === 'admin' || session.adminRole === 'super_admin' || !session.adminRole) {
+    return {
+      active: true,
+      isSuperAdmin: true,
+      permissions: [
+        'view_overview',
+        'manage_applications',
+        'manage_users',
+        'manage_services',
+        'manage_payments',
+        'manage_documents',
+        'manage_content',
+        'manage_automation',
+        'site_settings'
+      ],
+      fullName: session.name,
+      email: session.email,
+      username: 'admin',
+      roleLabel: 'Super Administrator'
+    };
+  }
+  if (adminSessionResolver) {
+    const resolved = await adminSessionResolver(session.userId);
+    if (!resolved || !resolved.active) return null;
+    return resolved;
+  }
+  return {
+    active: true,
+    isSuperAdmin: false,
+    permissions: Array.isArray(session.permissions) ? session.permissions : ['view_overview'],
+    fullName: session.name,
+    email: session.email
+  };
 }
 
 export function hashPassword(password: string): string {
@@ -227,7 +284,7 @@ export function requireStudent(req: AuthenticatedRequest, res: Response, next: N
   next();
 }
 
-export function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+export async function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   const { session, viaCookieOnly } = extractAuthFromRequest(req, 'admin');
   if (!session) {
     return res.status(401).json({ success: false, message: 'Authentication required. Please sign in.' });
@@ -238,6 +295,46 @@ export function requireAdmin(req: AuthenticatedRequest, res: Response, next: Nex
   if (session.role !== 'admin') {
     return res.status(403).json({ success: false, message: 'Authorized administrator privileges required.' });
   }
-  req.auth = session;
+  const resolved = await resolveActiveAdminSession(session);
+  if (!resolved) {
+    return res.status(401).json({ success: false, message: 'This administrator account has been disabled or removed.' });
+  }
+  req.auth = {
+    ...session,
+    adminRole: resolved.isSuperAdmin ? 'super_admin' : 'sub_admin',
+    permissions: resolved.permissions
+  };
   next();
+}
+
+export async function requireSuperAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  await requireAdmin(req, res, () => {
+    if (req.auth?.adminRole !== 'super_admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Super Administrator privileges are required for this action.'
+      });
+    }
+    next();
+  });
+}
+
+export function requirePermission(required: AdminPermission | AdminPermission[]) {
+  const list = Array.isArray(required) ? required : [required];
+  return async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await requireAdmin(req, res, () => {
+      if (req.auth?.adminRole === 'super_admin') {
+        return next();
+      }
+      const userPerms = new Set<string>(req.auth?.permissions || []);
+      const allowed = list.some((perm) => userPerms.has(perm));
+      if (!allowed) {
+        return res.status(403).json({
+          success: false,
+          message: 'Your administrator account does not have permission for this section.'
+        });
+      }
+      next();
+    });
+  };
 }

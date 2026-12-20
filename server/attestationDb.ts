@@ -472,6 +472,26 @@ export class AttestationRepository {
     return this.localStore.userProfiles[idx];
   }
 
+  public async updateUserPassword(id: string, passwordHash: string): Promise<boolean> {
+    const now = new Date().toISOString();
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        'UPDATE user_profiles SET password_hash = $2, updated_at = $3 WHERE id = $1',
+        [id, passwordHash, now]
+      );
+      return (res.rowCount || 0) > 0;
+    }
+    const idx = this.localStore.userProfiles.findIndex(u => u.id === id);
+    if (idx === -1) return false;
+    this.localStore.userProfiles[idx] = {
+      ...this.localStore.userProfiles[idx],
+      passwordHash,
+      updatedAt: now
+    };
+    writeLocalFile(this.localStore);
+    return true;
+  }
+
   public async ensureCustomerUser(auth: {
     userId: string;
     role: 'student' | 'admin';

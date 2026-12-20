@@ -6,6 +6,7 @@ import {
   AuthenticatedRequest,
   requireAdmin,
   requireAuth,
+  requirePermission,
   requireStudent,
   signDocumentDownloadToken,
   verifyDocumentDownloadToken
@@ -1224,7 +1225,7 @@ export function registerAffidavitRoutes(
   });
 
   // 5. Document Templates CRUD & Live PDF Preview (Strictly Protected by requireAdmin)
-  app.get('/api/admin/document-templates', requireAdmin, async (_req, res) => {
+  app.get('/api/admin/document-templates', requirePermission(['manage_documents', 'manage_services', 'manage_applications']), async (_req, res) => {
     try {
       const templates = await affidavitRepo.listTemplates(true);
       res.json({ success: true, templates });
@@ -1233,7 +1234,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.post('/api/admin/document-templates/preview-pdf', requireAdmin, async (req, res) => {
+  app.post('/api/admin/document-templates/preview-pdf', requirePermission(['manage_documents', 'manage_services']), async (req, res) => {
     try {
       const body = req.body || {};
       const templatePayload = body.templateId
@@ -1301,7 +1302,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.post('/api/admin/document-templates', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/document-templates', requirePermission(['manage_documents', 'manage_services']), async (req: AuthenticatedRequest, res) => {
     try {
       const name = String(req.body?.name || '').trim();
       if (name.length < 2) {
@@ -1323,7 +1324,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.put('/api/admin/document-templates/:id', requireAdmin, async (req, res) => {
+  app.put('/api/admin/document-templates/:id', requirePermission(['manage_documents', 'manage_services']), async (req, res) => {
     try {
       const updated = await affidavitRepo.updateTemplate(req.params.id, req.body || {});
       if (!updated) {
@@ -1335,7 +1336,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.post('/api/admin/document-templates/:id/duplicate', requireAdmin, async (req, res) => {
+  app.post('/api/admin/document-templates/:id/duplicate', requirePermission(['manage_documents', 'manage_services']), async (req, res) => {
     try {
       const existing = await affidavitRepo.getTemplateById(req.params.id);
       if (!existing) {
@@ -1355,7 +1356,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.post('/api/admin/document-templates/:id/sample-upload', requireAdmin, async (req, res) => {
+  app.post('/api/admin/document-templates/:id/sample-upload', requirePermission(['manage_documents', 'manage_services']), async (req, res) => {
     try {
       const existing = await affidavitRepo.getTemplateById(req.params.id);
       if (!existing) {
@@ -1394,7 +1395,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.get('/api/admin/document-templates/:id/sample-download', requireAdmin, async (req, res) => {
+  app.get('/api/admin/document-templates/:id/sample-download', requirePermission(['manage_documents', 'manage_services']), async (req, res) => {
     try {
       const existing = await affidavitRepo.getTemplateById(req.params.id);
       if (!existing || !existing.sampleFilePath) {
@@ -1414,7 +1415,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.delete('/api/admin/document-templates/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.delete('/api/admin/document-templates/:id', requirePermission(['manage_documents', 'manage_services']), async (req: AuthenticatedRequest, res) => {
     try {
       const existing = await affidavitRepo.getTemplateById(req.params.id);
       const result = await affidavitRepo.deleteTemplate(req.params.id);
@@ -1446,7 +1447,7 @@ export function registerAffidavitRoutes(
   });
 
   // 6. Admin Service & Dynamic Field Routes (Strictly protected by requireAdmin)
-  app.get('/api/admin/affidavits/services', requireAdmin, async (_req, res) => {
+  app.get('/api/admin/affidavits/services', requirePermission(['manage_services', 'manage_applications']), async (_req, res) => {
     try {
       const services = await affidavitRepo.listServices(true);
       res.json({ success: true, services });
@@ -1455,7 +1456,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.put('/api/admin/affidavits/services/bulk-pricing', requireAdmin, async (req, res) => {
+  app.put('/api/admin/affidavits/services/bulk-pricing', requirePermission('manage_services'), async (req, res) => {
     try {
       const feeNgn = Math.max(0, Number(req.body?.feeNgn ?? 5000));
       const paymentRequired = Boolean(req.body?.paymentRequired ?? true);
@@ -1466,7 +1467,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.post('/api/admin/affidavits/services', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/affidavits/services', requirePermission('manage_services'), async (req: AuthenticatedRequest, res) => {
     try {
       const title = String(req.body?.title || '').trim();
       if (title.length < 3) {
@@ -1500,7 +1501,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.put('/api/admin/affidavits/services/:id', requireAdmin, async (req, res) => {
+  app.put('/api/admin/affidavits/services/:id', requirePermission('manage_services'), async (req, res) => {
     try {
       if (req.body?.categoryId) {
         const categories = await attestationRepo.listDocumentCategories(true);
@@ -1643,7 +1644,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.post('/api/admin/affidavits/services/:id/image', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/affidavits/services/:id/image', requirePermission('manage_services'), async (req: AuthenticatedRequest, res) => {
     try {
       const existing = await affidavitRepo.getServiceByIdOrSlug(req.params.id);
       if (!existing) {
@@ -1705,7 +1706,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.delete('/api/admin/affidavits/services/:id/image', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.delete('/api/admin/affidavits/services/:id/image', requirePermission('manage_services'), async (req: AuthenticatedRequest, res) => {
     try {
       const { previousPath, service: updated } = await affidavitRepo.updateServiceImage(req.params.id, {
         imageUrl: null,
@@ -1740,7 +1741,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.delete('/api/admin/affidavits/services/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.delete('/api/admin/affidavits/services/:id', requirePermission('manage_services'), async (req: AuthenticatedRequest, res) => {
     try {
       const prevImage = await affidavitRepo.getServiceImage(req.params.id);
       const result = await affidavitRepo.deleteService(req.params.id);
@@ -1772,7 +1773,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.put('/api/admin/affidavits/services/:id/fields', requireAdmin, async (req, res) => {
+  app.put('/api/admin/affidavits/services/:id/fields', requirePermission('manage_services'), async (req, res) => {
     try {
       const service = await affidavitRepo.getServiceByIdOrSlug(req.params.id);
       if (!service) {
@@ -1787,7 +1788,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.get('/api/admin/affidavits/applications', requireAdmin, async (req, res) => {
+  app.get('/api/admin/affidavits/applications', requirePermission('manage_applications'), async (req, res) => {
     try {
       const search = String(req.query.search || '').trim();
       const serviceId = String(req.query.serviceId || '').trim();
@@ -1805,7 +1806,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.get('/api/admin/affidavits/applications/:id', requireAdmin, async (req, res) => {
+  app.get('/api/admin/affidavits/applications/:id', requirePermission('manage_applications'), async (req, res) => {
     try {
       const application = await affidavitRepo.getApplicationById(req.params.id);
       if (!application) {
@@ -1817,7 +1818,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.patch('/api/admin/affidavits/applications/:id/status', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.patch('/api/admin/affidavits/applications/:id/status', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res) => {
     try {
       const { status, adminNotes, correctionNote, rejectionReason, historyNote, notifyCustomer } = req.body || {};
       if (status && !AFFIDAVIT_STATUSES.includes(status as AffidavitStatus)) {
@@ -1863,7 +1864,7 @@ export function registerAffidavitRoutes(
   });
 
   // Generate Automated Official A4 PDF from Assigned Document Template (Uses Customer Submission Date!)
-  app.post('/api/admin/affidavits/applications/:id/generate-pdf', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/affidavits/applications/:id/generate-pdf', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res) => {
     try {
       const appRecord = await affidavitRepo.getApplicationById(req.params.id);
       if (!appRecord) {
@@ -2009,7 +2010,7 @@ export function registerAffidavitRoutes(
   });
 
   // Deliver Digital Product Credentials (PIN, Serial Number, Token, Access Link, Instructions — no fake PDF)
-  app.post('/api/admin/affidavits/applications/:id/deliver-digital', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/affidavits/applications/:id/deliver-digital', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res) => {
     try {
       const appRecord = await affidavitRepo.getApplicationById(req.params.id);
       if (!appRecord) {
@@ -2100,7 +2101,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.post('/api/admin/affidavits/applications/:id/final-document', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/affidavits/applications/:id/final-document', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res) => {
     try {
       const appRecord = await affidavitRepo.getApplicationById(req.params.id);
       if (!appRecord) {
@@ -2176,7 +2177,7 @@ export function registerAffidavitRoutes(
   });
 
   // Explicit Admin Approval & Release for manually processed certificates (strict duplicate-release guard + signed email link)
-  app.post('/api/admin/affidavits/applications/:id/approve-release', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/affidavits/applications/:id/approve-release', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res) => {
     try {
       const appRecord = await affidavitRepo.getApplicationById(req.params.id);
       if (!appRecord) {
@@ -2323,7 +2324,7 @@ export function registerAffidavitRoutes(
     return { ok: true, values: cleanValues };
   };
 
-  app.post('/api/admin/affidavits/applications/:id/manual-draft', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/affidavits/applications/:id/manual-draft', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res) => {
     try {
       const appRecord = await affidavitRepo.getApplicationById(req.params.id);
       if (!appRecord) {
@@ -2400,7 +2401,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.post('/api/admin/affidavits/applications/:id/manual-preview-pdf', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/affidavits/applications/:id/manual-preview-pdf', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res) => {
     try {
       const appRecord = await affidavitRepo.getApplicationById(req.params.id);
       if (!appRecord) {
@@ -2444,7 +2445,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.post('/api/admin/affidavits/applications/:id/manual-approve', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/affidavits/applications/:id/manual-approve', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res) => {
     try {
       const appRecord = await affidavitRepo.getApplicationById(req.params.id);
       if (!appRecord) {
@@ -2626,7 +2627,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.post('/api/admin/affidavits/applications/:id/manual-resend-email', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/affidavits/applications/:id/manual-resend-email', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res) => {
     try {
       const appRecord = await affidavitRepo.getApplicationById(req.params.id);
       if (!appRecord) {
@@ -2730,7 +2731,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.get('/api/admin/affidavits/applications/:id/export', requireAdmin, async (req, res) => {
+  app.get('/api/admin/affidavits/applications/:id/export', requirePermission('manage_applications'), async (req, res) => {
     try {
       const application = await affidavitRepo.getApplicationById(req.params.id);
       if (!application) {
@@ -2790,7 +2791,7 @@ export function registerAffidavitRoutes(
 
   // ==================== UNIFIED ADMIN PAYMENT VERIFICATION & MANAGEMENT ====================
 
-  app.get('/api/admin/payments', requireAdmin, async (_req, res) => {
+  app.get('/api/admin/payments', requirePermission('manage_payments'), async (_req, res) => {
     try {
       const [attPayments, affPayments, attServices, users, attApps] = await Promise.all([
         attestationRepo.listAllPayments(),
@@ -2872,7 +2873,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.post('/api/admin/payments/:kind/:id/verify-gateway', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/payments/:kind/:id/verify-gateway', requirePermission('manage_payments'), async (req: AuthenticatedRequest, res) => {
     try {
       const kind = req.params.kind === 'affidavit' ? 'affidavit' : req.params.kind === 'attestation' ? 'attestation' : null;
       if (!kind) {
@@ -3017,7 +3018,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.post('/api/admin/payments/:kind/:id/manual-verify', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/admin/payments/:kind/:id/manual-verify', requirePermission('manage_payments'), async (req: AuthenticatedRequest, res) => {
     try {
       const kind = req.params.kind === 'affidavit' ? 'affidavit' : req.params.kind === 'attestation' ? 'attestation' : null;
       if (!kind) {
@@ -3090,7 +3091,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.delete('/api/admin/affidavits/applications/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.delete('/api/admin/affidavits/applications/:id', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res) => {
     try {
       const result = await affidavitRepo.deleteApplication(req.params.id);
       if (!result.deleted) {
@@ -3111,7 +3112,7 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.delete('/api/admin/payments/:kind/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.delete('/api/admin/payments/:kind/:id', requirePermission('manage_payments'), async (req: AuthenticatedRequest, res) => {
     try {
       const kind = req.params.kind === 'affidavit' ? 'affidavit' : req.params.kind === 'attestation' ? 'attestation' : null;
       if (!kind) {

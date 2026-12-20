@@ -10,6 +10,7 @@ import { AdminDocumentTemplatesPanel } from '../components/AdminDocumentTemplate
 import { AdminAlarmPanel } from '../components/AdminAlarmPanel.tsx';
 import { AdminLiveAlarmWatcher } from '../components/AdminLiveAlarmWatcher.tsx';
 import { AdminUnifiedApplicationsPanel } from '../components/AdminUnifiedApplicationsPanel.tsx';
+import { AdminAccountsPanel } from '../components/AdminAccountsPanel.tsx';
 import { 
   ShieldCheck, 
   Lock, 
@@ -77,7 +78,8 @@ export const AdminDashboardView: React.FC = () => {
     setActiveTab
   } = useApp();
 
-  // Authentication State (Password Only)
+  // Authentication State (Super Admin passcode OR Sub-Admin email/username + password)
+  const [adminIdentifier, setAdminIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -90,24 +92,48 @@ export const AdminDashboardView: React.FC = () => {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [passwordChangeStatus, setPasswordChangeStatus] = useState<{ type: 'idle' | 'loading' | 'success' | 'error'; message?: string }>({ type: 'idle' });
 
-  // Organized 7-Section Admin Navigation
-  type AdminSection = 'overview' | 'applications' | 'users' | 'services' | 'payments' | 'documents' | 'settings';
+  // Organized Admin Navigation (RBAC-filtered per admin account)
+  type AdminSection = 'overview' | 'applications' | 'users' | 'services' | 'payments' | 'documents' | 'settings' | 'admins';
   const [adminSection, setAdminSection] = useState<AdminSection>('overview');
 
   // Active Admin Sub-Section
   const [activeAdminTab, setActiveAdminTab] = useState<
-    'overview' | 'all-applications' | 'enquiries' | 'attestation' | 'affidavits' | 'articles' | 'projects' | 'services' | 'founder' | 'announcements' | 'contacts' | 'settings' | 'automation' | 'security' | 'attestation-users' | 'attestation-service' | 'attestation-payments' | 'attestation-documents' | 'document-catalog' | 'affidavit-catalog' | 'document-templates'
+    'overview' | 'all-applications' | 'enquiries' | 'attestation' | 'affidavits' | 'articles' | 'projects' | 'services' | 'founder' | 'announcements' | 'contacts' | 'settings' | 'automation' | 'security' | 'attestation-users' | 'attestation-service' | 'attestation-payments' | 'attestation-documents' | 'document-catalog' | 'affidavit-catalog' | 'document-templates' | 'admin-accounts'
   >('overview');
+
+  const isSuperAdmin = Boolean(
+    adminUser && (adminUser.isSuperAdmin === true || adminUser.adminRole === 'super_admin' || !adminUser.adminRole)
+  );
+  const hasPerm = (perm: string): boolean => {
+    if (isSuperAdmin) return true;
+    return Boolean(adminUser?.permissions?.includes(perm));
+  };
 
   const selectAdminSection = (section: AdminSection) => {
     setAdminSection(section);
     if (section === 'overview') setActiveAdminTab('overview');
     else if (section === 'applications') setActiveAdminTab('all-applications');
-    else if (section === 'users') setActiveAdminTab('attestation-users');
-    else if (section === 'services') setActiveAdminTab('attestation-service');
-    else if (section === 'payments') setActiveAdminTab('attestation-payments');
-    else if (section === 'documents') setActiveAdminTab('attestation-documents');
-    else if (section === 'settings') setActiveAdminTab('settings');
+    else if (section === 'users') {
+      if (hasPerm('manage_users')) setActiveAdminTab('attestation-users');
+      else if (hasPerm('manage_applications')) setActiveAdminTab('contacts');
+      else setActiveAdminTab('overview');
+    } else if (section === 'services') {
+      if (hasPerm('manage_services')) setActiveAdminTab('affidavit-catalog');
+      else if (hasPerm('manage_documents')) setActiveAdminTab('document-templates');
+      else if (hasPerm('manage_content')) setActiveAdminTab('articles');
+      else setActiveAdminTab('overview');
+    } else if (section === 'payments') setActiveAdminTab('attestation-payments');
+    else if (section === 'documents') {
+      if (hasPerm('manage_documents')) setActiveAdminTab('attestation-documents');
+      else setActiveAdminTab('announcements');
+    } else if (section === 'settings') {
+      if (hasPerm('site_settings')) setActiveAdminTab('settings');
+      else if (hasPerm('manage_content')) setActiveAdminTab('founder');
+      else if (hasPerm('manage_automation')) setActiveAdminTab('automation');
+      else setActiveAdminTab('overview');
+    } else if (section === 'admins') {
+      setActiveAdminTab('admin-accounts');
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -175,6 +201,7 @@ export const AdminDashboardView: React.FC = () => {
     data.settings?.automation || {
       autoNotifyAdmin: true,
       notifyEmail: 'idrismohamed2521@gmail.com',
+      additionalNotifyEmails: [],
       enableEmailAlerts: true,
       notifyWhatsAppNumber: '+234 812 345 6789',
       enableWhatsAppAlerts: true,
@@ -183,6 +210,8 @@ export const AdminDashboardView: React.FC = () => {
       customWebhookUrl: ''
     }
   );
+  const [extraEmailInput, setExtraEmailInput] = useState('');
+  const [extraEmailError, setExtraEmailError] = useState('');
   const [automationSaved, setAutomationSaved] = useState(false);
   const [testingDispatch, setTestingDispatch] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
@@ -232,19 +261,19 @@ export const AdminDashboardView: React.FC = () => {
     }
   }, [adminUser]);
 
-  // Handle Login (Password Only)
+  // Handle Login (Super Admin passcode OR Sub-Admin email/username + password)
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
     setAuthenticating(true);
-    const res = await adminLogin(password.trim());
+    const res = await adminLogin(password.trim(), adminIdentifier.trim());
     if (!res.success) {
-      setAuthError(res.message || 'Incorrect password.');
+      setAuthError(res.message || 'Incorrect administrator credentials.');
     }
     setAuthenticating(false);
   };
 
-  // 1. If not authenticated, render Clean Password-Only Gate
+  // 1. If not authenticated, render Clean Administrator Gate
   if (!adminUser) {
     return (
       <div className="min-h-[75vh] bg-gradient-to-b from-[#EFF6FF] to-white flex items-center justify-center px-4 py-14">
@@ -255,7 +284,7 @@ export const AdminDashboardView: React.FC = () => {
             </div>
             <h1 className="text-xl font-extrabold text-[#111827] tracking-tight">Administrator Access</h1>
             <p className="text-xs text-slate-600">
-              Enter your password to unlock the MenMex management workspace.
+              Sign in with your administrator credentials to unlock the MenMex workspace.
             </p>
           </div>
 
@@ -266,6 +295,19 @@ export const AdminDashboardView: React.FC = () => {
                 <span>{authError}</span>
               </div>
             )}
+
+            <div>
+              <label className="block text-xs font-semibold text-[#111827] mb-1.5">
+                Email or Username <span className="text-slate-400 font-normal">(optional for Super Admin)</span>
+              </label>
+              <input
+                type="text"
+                placeholder="staff@menmexnetwork.site"
+                value={adminIdentifier}
+                onChange={(e) => setAdminIdentifier(e.target.value)}
+                className="w-full min-h-[46px] px-3.5 py-2.5 text-sm bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:outline-hidden focus:border-[#2563EB]"
+              />
+            </div>
 
             <div>
               <label className="block text-xs font-semibold text-[#111827] mb-1.5">
@@ -532,15 +574,22 @@ export const AdminDashboardView: React.FC = () => {
     }
   };
 
-  const adminSections: { id: AdminSection; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'applications', label: 'Applications', icon: FileText },
-    { id: 'users', label: 'Users', icon: Users },
-    { id: 'services', label: 'Services', icon: Briefcase },
-    { id: 'payments', label: 'Payments', icon: CreditCard },
-    { id: 'documents', label: 'Documents', icon: FileCheck2 },
-    { id: 'settings', label: 'Settings', icon: Settings }
+  const allAdminSections: {
+    id: AdminSection;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    visible: boolean;
+  }[] = [
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard, visible: true },
+    { id: 'applications', label: 'Applications', icon: FileText, visible: hasPerm('manage_applications') },
+    { id: 'users', label: 'Users', icon: Users, visible: hasPerm('manage_users') || isSuperAdmin },
+    { id: 'services', label: 'Services', icon: Briefcase, visible: hasPerm('manage_services') || hasPerm('manage_documents') || hasPerm('manage_content') },
+    { id: 'payments', label: 'Payments', icon: CreditCard, visible: hasPerm('manage_payments') },
+    { id: 'documents', label: 'Documents', icon: FileCheck2, visible: hasPerm('manage_documents') },
+    { id: 'settings', label: 'Settings', icon: Settings, visible: hasPerm('site_settings') || hasPerm('manage_content') || hasPerm('manage_automation') },
+    { id: 'admins', label: 'Admins', icon: ShieldCheck, visible: isSuperAdmin }
   ];
+  const adminSections = allAdminSections.filter((s) => s.visible);
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#111827] flex flex-col">
@@ -619,19 +668,21 @@ export const AdminDashboardView: React.FC = () => {
             <span className="hidden sm:inline">Public Site</span>
           </button>
 
-          <button
-            type="button"
-            onClick={async () => {
-              await resetToInitialData();
-              setGlobalSuccessMessage('Initial MenMex database seed restored.');
-              setTimeout(() => setGlobalSuccessMessage(''), 4000);
-            }}
-            className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] text-xs font-semibold text-slate-600 hidden md:flex items-center gap-1.5 cursor-pointer"
-            title="Restore Initial Seed"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-[#2563EB]" />
-            <span>Reset Seed</span>
-          </button>
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={async () => {
+                await resetToInitialData();
+                setGlobalSuccessMessage('Initial MenMex database seed restored.');
+                setTimeout(() => setGlobalSuccessMessage(''), 4000);
+              }}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] text-xs font-semibold text-slate-600 hidden md:flex items-center gap-1.5 cursor-pointer"
+              title="Restore Initial Seed"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-[#2563EB]" />
+              <span>Reset Seed</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -765,121 +816,137 @@ export const AdminDashboardView: React.FC = () => {
 
           {adminSection === 'users' && (
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setActiveAdminTab('attestation-users')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                  activeAdminTab === 'attestation-users'
-                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
-                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
-                }`}
-              >
-                Registered Student Accounts
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveAdminTab('contacts')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                  activeAdminTab === 'contacts'
-                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
-                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
-                }`}
-              >
-                Contact Messages ({data.contacts.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveAdminTab('security')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                  activeAdminTab === 'security'
-                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
-                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
-                }`}
-              >
-                Admin Password
-              </button>
+              {hasPerm('manage_users') && (
+                <button
+                  type="button"
+                  onClick={() => setActiveAdminTab('attestation-users')}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                    activeAdminTab === 'attestation-users'
+                      ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                      : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                  }`}
+                >
+                  Registered Student Accounts
+                </button>
+              )}
+              {hasPerm('manage_applications') && (
+                <button
+                  type="button"
+                  onClick={() => setActiveAdminTab('contacts')}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                    activeAdminTab === 'contacts'
+                      ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                      : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                  }`}
+                >
+                  Contact Messages ({data.contacts.length})
+                </button>
+              )}
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setActiveAdminTab('security')}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                    activeAdminTab === 'security'
+                      ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                      : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                  }`}
+                >
+                  Admin Password
+                </button>
+              )}
             </div>
           )}
 
           {adminSection === 'services' && (
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setActiveAdminTab('affidavit-catalog')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                  activeAdminTab === 'affidavit-catalog'
-                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
-                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
-                }`}
-              >
-                Universal Service Builder
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveAdminTab('document-templates')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                  activeAdminTab === 'document-templates'
-                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
-                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
-                }`}
-              >
-                Document Templates (PDF)
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveAdminTab('document-catalog')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                  activeAdminTab === 'document-catalog'
-                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
-                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
-                }`}
-              >
-                Document Categories & Services
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveAdminTab('attestation-service')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                  activeAdminTab === 'attestation-service'
-                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
-                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
-                }`}
-              >
-                Attestation Fee & Settings
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveAdminTab('services')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                  activeAdminTab === 'services'
-                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
-                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
-                }`}
-              >
-                8 Service Departments ({data.services.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveAdminTab('articles')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                  activeAdminTab === 'articles'
-                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
-                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
-                }`}
-              >
-                Educational Bulletins ({data.articles.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveAdminTab('projects')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                  activeAdminTab === 'projects'
-                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
-                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
-                }`}
-              >
-                Projects ({data.projects.length})
-              </button>
+              {hasPerm('manage_services') && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setActiveAdminTab('affidavit-catalog')}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                      activeAdminTab === 'affidavit-catalog'
+                        ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                        : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                    }`}
+                  >
+                    Universal Service Builder
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveAdminTab('document-catalog')}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                      activeAdminTab === 'document-catalog'
+                        ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                        : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                    }`}
+                  >
+                    Document Categories &amp; Services
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveAdminTab('attestation-service')}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                      activeAdminTab === 'attestation-service'
+                        ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                        : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                    }`}
+                  >
+                    Attestation Fee &amp; Settings
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveAdminTab('services')}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                      activeAdminTab === 'services'
+                        ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                        : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                    }`}
+                  >
+                    8 Service Departments ({data.services.length})
+                  </button>
+                </>
+              )}
+              {(hasPerm('manage_documents') || hasPerm('manage_services')) && (
+                <button
+                  type="button"
+                  onClick={() => setActiveAdminTab('document-templates')}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                    activeAdminTab === 'document-templates'
+                      ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                      : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                  }`}
+                >
+                  Document Templates (PDF)
+                </button>
+              )}
+              {hasPerm('manage_content') && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setActiveAdminTab('articles')}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                      activeAdminTab === 'articles'
+                        ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                        : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                    }`}
+                  >
+                    Educational Bulletins ({data.articles.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveAdminTab('projects')}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                      activeAdminTab === 'projects'
+                        ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                        : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                    }`}
+                  >
+                    Projects ({data.projects.length})
+                  </button>
+                </>
+              )}
             </div>
           )}
 
@@ -912,41 +979,49 @@ export const AdminDashboardView: React.FC = () => {
 
           {adminSection === 'settings' && (
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setActiveAdminTab('settings')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                  activeAdminTab === 'settings'
-                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
-                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
-                }`}
-              >
-                Site & SEO Settings
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveAdminTab('founder')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                  activeAdminTab === 'founder'
-                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
-                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
-                }`}
-              >
-                Founder Profile
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveAdminTab('automation')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                  activeAdminTab === 'automation'
-                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
-                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
-                }`}
-              >
-                Automated Alerts
-              </button>
+              {hasPerm('site_settings') && (
+                <button
+                  type="button"
+                  onClick={() => setActiveAdminTab('settings')}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                    activeAdminTab === 'settings'
+                      ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                      : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                  }`}
+                >
+                  Site &amp; SEO Settings
+                </button>
+              )}
+              {hasPerm('manage_content') && (
+                <button
+                  type="button"
+                  onClick={() => setActiveAdminTab('founder')}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                    activeAdminTab === 'founder'
+                      ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                      : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                  }`}
+                >
+                  Founder Profile
+                </button>
+              )}
+              {hasPerm('manage_automation') && (
+                <button
+                  type="button"
+                  onClick={() => setActiveAdminTab('automation')}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                    activeAdminTab === 'automation'
+                      ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                      : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                  }`}
+                >
+                  Email Automation &amp; Alerts
+                </button>
+              )}
             </div>
           )}
+
+          {adminSection === 'admins' && isSuperAdmin && <AdminAccountsPanel />}
 
           {/* ================= OVERVIEW SECTION ================= */}
           {adminSection === 'overview' && (
@@ -1006,21 +1081,31 @@ export const AdminDashboardView: React.FC = () => {
                     title: 'Parent Attestation Queue',
                     desc: 'Inspect submitted letters, request corrections, or approve and generate A4 PDFs.',
                     section: 'applications' as AdminSection,
-                    cta: 'Open Applications'
+                    cta: 'Open Applications',
+                    visible: hasPerm('manage_applications')
                   },
                   {
                     title: 'Fee & Service Configuration',
                     desc: 'Update the attestation processing fee, SLA minutes, or edit 8 departments.',
                     section: 'services' as AdminSection,
-                    cta: 'Manage Services'
+                    cta: 'Manage Services',
+                    visible: hasPerm('manage_services') || hasPerm('manage_content')
                   },
                   {
                     title: 'Payments & Student Users',
                     desc: 'Audit verified Paystack transactions and view registered student profiles.',
                     section: 'payments' as AdminSection,
-                    cta: 'View Payments'
+                    cta: 'View Payments',
+                    visible: hasPerm('manage_payments')
+                  },
+                  {
+                    title: 'Admins & Permissions',
+                    desc: 'Create sub-admin logins and control exactly what each team member can manage.',
+                    section: 'admins' as AdminSection,
+                    cta: 'Manage Admins',
+                    visible: isSuperAdmin
                   }
-                ].map((card) => (
+                ].filter((card) => card.visible).map((card) => (
                   <div key={card.title} className="bg-white rounded-2xl border border-[#E5E7EB] p-5 flex flex-col justify-between gap-4">
                     <div>
                       <h3 className="text-sm font-bold text-[#111827]">{card.title}</h3>
@@ -2851,6 +2936,9 @@ export const AdminDashboardView: React.FC = () => {
                   </p>
                   <span className="inline-block mt-1 text-[10px] text-slate-500 font-mono truncate block">
                     Target: {automationForm.notifyEmail || 'idrismohamed2521@gmail.com'}
+                    {(automationForm.additionalNotifyEmails?.length || 0) > 0
+                      ? ` (+${automationForm.additionalNotifyEmails!.length} more)`
+                      : ''}
                   </span>
                 </div>
 
@@ -2929,7 +3017,7 @@ export const AdminDashboardView: React.FC = () => {
 
                   <div>
                     <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
-                      Recipient Email Address
+                      Primary Recipient Email Address
                     </label>
                     <input
                       type="email"
@@ -2942,7 +3030,120 @@ export const AdminDashboardView: React.FC = () => {
                       className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono focus:border-sky-500 focus:outline-hidden"
                     />
                     <p className="text-[11px] text-slate-500 mt-1">
-                      Every enquiry and contact submission sends an executive alert to this email address.
+                      Primary email that receives every new application, enquiry, and contact alert.
+                    </p>
+                  </div>
+
+                  {/* Additional Admin Notification Emails */}
+                  <div className="pt-3 border-t border-slate-200 space-y-2.5">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-700 uppercase">
+                        Additional Admin Notification Emails ({automationForm.additionalNotifyEmails?.length || 0})
+                      </label>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Add as many other admin or staff emails as you want. Every email listed here will also receive instant alerts when a new application arrives.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="email"
+                        value={extraEmailInput}
+                        onChange={(e) => {
+                          setExtraEmailInput(e.target.value);
+                          setExtraEmailError('');
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            const clean = extraEmailInput.trim().toLowerCase();
+                            if (!clean) return;
+                            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+                              setExtraEmailError('Please enter a valid email address.');
+                              return;
+                            }
+                            const current = Array.isArray(automationForm.additionalNotifyEmails)
+                              ? automationForm.additionalNotifyEmails
+                              : [];
+                            if (current.includes(clean) || automationForm.notifyEmail?.trim().toLowerCase() === clean) {
+                              setExtraEmailError('This email is already in the notification list.');
+                              return;
+                            }
+                            setAutomationForm({
+                              ...automationForm,
+                              additionalNotifyEmails: [...current, clean]
+                            });
+                            setExtraEmailInput('');
+                            setExtraEmailError('');
+                          }
+                        }}
+                        placeholder="other-admin@gmail.com"
+                        className="flex-1 min-h-[40px] px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono focus:border-sky-500 focus:outline-hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const clean = extraEmailInput.trim().toLowerCase();
+                          if (!clean) return;
+                          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+                            setExtraEmailError('Please enter a valid email address.');
+                            return;
+                          }
+                          const current = Array.isArray(automationForm.additionalNotifyEmails)
+                            ? automationForm.additionalNotifyEmails
+                            : [];
+                          if (current.includes(clean) || automationForm.notifyEmail?.trim().toLowerCase() === clean) {
+                            setExtraEmailError('This email is already in the notification list.');
+                            return;
+                          }
+                          setAutomationForm({
+                            ...automationForm,
+                            additionalNotifyEmails: [...current, clean]
+                          });
+                          setExtraEmailInput('');
+                          setExtraEmailError('');
+                        }}
+                        className="min-h-[40px] px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Email</span>
+                      </button>
+                    </div>
+
+                    {extraEmailError && (
+                      <p className="text-[11px] text-rose-600 font-semibold">{extraEmailError}</p>
+                    )}
+
+                    {(automationForm.additionalNotifyEmails?.length || 0) > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {automationForm.additionalNotifyEmails!.map((em) => (
+                          <span
+                            key={em}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-sky-200 text-[11px] font-mono text-slate-800"
+                          >
+                            <Mail className="w-3 h-3 text-sky-600 shrink-0" />
+                            <span>{em}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAutomationForm({
+                                  ...automationForm,
+                                  additionalNotifyEmails: (automationForm.additionalNotifyEmails || []).filter(
+                                    (x) => x !== em
+                                  )
+                                })
+                              }
+                              className="text-slate-400 hover:text-rose-600 cursor-pointer ml-0.5"
+                              title={`Remove ${em}`}
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <p className="text-[10px] text-slate-500">
+                      Remember to click <strong>Save Automation Settings</strong> below after adding or removing emails.
                     </p>
                   </div>
                 </div>
