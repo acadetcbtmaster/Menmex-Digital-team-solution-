@@ -488,6 +488,122 @@
   ],
   "notificationLogs": [
     {
+      "id": "notif-1797755915807-458",
+      "type": "new_application",
+      "referenceOrSubject": "DOC-2026-886234",
+      "senderName": "Ada Okafor",
+      "senderPhone": "08030001111",
+      "timestamp": "2026-12-20 08:38:35",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "logged",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Email logged only. Set RESEND_API_KEY or SMTP_HOST/SMTP_USER/SMTP_PASS on Render for live inbox delivery."
+        },
+        "phonePush": {
+          "status": "sent",
+          "deliveredCount": 1,
+          "message": "Alert sent to 1 device(s)"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
+      "id": "notif-1797755915706-443",
+      "type": "enquiry",
+      "referenceOrSubject": "DOC-2026-865413",
+      "senderName": "Ada Okafor",
+      "senderPhone": "08030001111",
+      "timestamp": "2026-12-20 08:38:35",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "pending",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Status update (no admin alarm email)"
+        },
+        "phonePush": {
+          "status": "pending",
+          "deliveredCount": 0,
+          "message": "Status update (no admin alarm push)"
+        },
+        "whatsApp": {
+          "status": "pending",
+          "recipient": "07053157243",
+          "message": "Customer status update logged (admin alarm skipped)"
+        }
+      }
+    },
+    {
+      "id": "notif-1797755915685-288",
+      "type": "enquiry",
+      "referenceOrSubject": "DOC-2026-865413",
+      "senderName": "Ada Okafor",
+      "senderPhone": "08030001111",
+      "timestamp": "2026-12-20 08:38:35",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "pending",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Status update (no admin alarm email)"
+        },
+        "phonePush": {
+          "status": "pending",
+          "deliveredCount": 0,
+          "message": "Status update (no admin alarm push)"
+        },
+        "whatsApp": {
+          "status": "pending",
+          "recipient": "07053157243",
+          "message": "Customer status update logged (admin alarm skipped)"
+        }
+      }
+    },
+    {
+      "id": "notif-1797755915673-69",
+      "type": "new_application",
+      "referenceOrSubject": "DOC-2026-865413",
+      "senderName": "Ada Okafor",
+      "senderPhone": "08030001111",
+      "timestamp": "2026-12-20 08:38:35",
+      "channels": {
+        "adminPanel": {
+          "status": "delivered",
+          "message": "Logged in Central Admin Gateway"
+        },
+        "email": {
+          "status": "logged",
+          "recipient": "idrismohamed2521@gmail.com",
+          "message": "Email logged only. Set RESEND_API_KEY or SMTP_HOST/SMTP_USER/SMTP_PASS on Render for live inbox delivery."
+        },
+        "phonePush": {
+          "status": "sent",
+          "deliveredCount": 1,
+          "message": "Alert sent to 1 device(s)"
+        },
+        "whatsApp": {
+          "status": "sent",
+          "recipient": "07053157243",
+          "message": "Automated server dispatch to WhatsApp 07053157243 (Active)"
+        }
+      }
+    },
+    {
       "id": "notif-1797733616323-684",
       "type": "contact",
       "referenceOrSubject": "cnt-1797733616247",
@@ -1075,7 +1191,10 @@
     "googleVerificationText": "You manage this Business Profile",
     "socialLinks": {
       "whatsapp": "https://wa.me/2347053157243",
-      "facebook": "https://facebook.com/menmex"
+      "facebook": "https://facebook.com/menmex",
+      "tiktok": "https://www.tiktok.com/@menmex01?_r=1&_t=ZN-9AlFGUElAus",
+      "youtube": "https://youtube.com/@menmex001?si=IGbArnqmuNiRHXvv",
+      "linkedin": ""
     }
   },
   "settings": {
@@ -1107,7 +1226,7 @@
       "metaDescription": "Online Consultancy & Advisory. Professional guidance for resolving complex online service and educational challenges. Request Service."
     },
     "adminPassword": "mnx2026",
-    "websiteViews": 1431,
+    "websiteViews": 1432,
     "automation": {
       "autoNotifyAdmin": true,
       "notifyEmail": "idrismohamed2521@gmail.com",

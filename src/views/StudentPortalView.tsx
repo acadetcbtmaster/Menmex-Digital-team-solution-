@@ -2555,6 +2555,7 @@ export const StudentPortalView: React.FC = () => {
                     <div className="flex flex-wrap gap-2.5 pt-2 border-t border-[#E5E7EB]">
                       {(selectedAffidavitDetail.status === 'Correction Required' ||
                         selectedAffidavitDetail.status === 'Requires Correction' ||
+                        selectedAffidavitDetail.status === 'Awaiting Supporting Documents' ||
                         selectedAffidavitDetail.status === 'Awaiting Additional Information') && (
                         <button
                           type="button"
@@ -2593,6 +2594,8 @@ export const StudentPortalView: React.FC = () => {
                           <span>
                             {selectedAffidavitDetail.fulfilmentMethodSnapshot === 'manual_digital_delivery'
                               ? 'Download Official MenMex Card (PDF)'
+                              : /certificate/i.test(selectedAffidavitDetail.affidavitTitleSnapshot || '')
+                              ? 'Download Certificate'
                               : 'Download Official PDF / Document'}
                           </span>
                         </button>
@@ -2620,6 +2623,7 @@ export const StudentPortalView: React.FC = () => {
                       const canFix =
                         app.status === 'Correction Required' ||
                         app.status === 'Requires Correction' ||
+                        app.status === 'Awaiting Supporting Documents' ||
                         app.status === 'Awaiting Additional Information';
                       return (
                         <div key={app.id} className="bg-white rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 space-y-3">
@@ -2694,7 +2698,11 @@ export const StudentPortalView: React.FC = () => {
                                   className="min-h-[38px] px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                                 >
                                   <Download className="w-3.5 h-3.5" />
-                                  <span>Download PDF / File</span>
+                                  <span>
+                                    {/certificate/i.test(app.affidavitTitleSnapshot || '')
+                                      ? 'Download Certificate'
+                                      : 'Download PDF / File'}
+                                  </span>
                                 </button>
                               )}
                             </div>
@@ -2833,7 +2841,11 @@ export const StudentPortalView: React.FC = () => {
                           className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
                         >
                           <Download className="w-4 h-4" />
-                          <span>Download Official Document</span>
+                          <span>
+                            {/certificate/i.test(app.affidavitTitleSnapshot || '')
+                              ? 'Download Certificate'
+                              : 'Download Official Document'}
+                          </span>
                         </button>
                       </div>
                     ))}

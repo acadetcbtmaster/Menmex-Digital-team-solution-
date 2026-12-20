@@ -1,4 +1,5 @@
 export type AffidavitStatus =
+  | 'Pending'
   | 'Pending Payment'
   | 'Awaiting Payment'
   | 'Awaiting Submission'
@@ -7,6 +8,7 @@ export type AffidavitStatus =
   | 'Pending Review'
   | 'Under Review'
   | 'Processing'
+  | 'Awaiting Supporting Documents'
   | 'Ready for Approval'
   | 'Awaiting Additional Information'
   | 'Correction Required'
@@ -17,6 +19,7 @@ export type AffidavitStatus =
   | 'Rejected';
 
 export const AFFIDAVIT_STATUSES: AffidavitStatus[] = [
+  'Pending',
   'Pending Payment',
   'Awaiting Submission',
   'Awaiting Processing',
@@ -24,6 +27,7 @@ export const AFFIDAVIT_STATUSES: AffidavitStatus[] = [
   'Pending Review',
   'Under Review',
   'Processing',
+  'Awaiting Supporting Documents',
   'Ready for Approval',
   'Awaiting Additional Information',
   'Correction Required',
@@ -216,6 +220,8 @@ export interface RequiredDocumentOption {
   label: string;
   required: boolean;
   description?: string;
+  requiredWhenFieldKey?: string;
+  requiredWhenEquals?: string;
 }
 
 export interface AffidavitServiceRecord {
@@ -236,6 +242,7 @@ export interface AffidavitServiceRecord {
   externalUrl?: string | null;
   externalInstructions?: string | null;
   requiredCustomerFields: CommonCustomerFieldKey[];
+  optionalCustomerFields?: CommonCustomerFieldKey[];
   requiredDocumentTypes: RequiredDocumentOption[];
   deliveryFields?: DeliveryFieldConfig[];
   requiresPassportPhoto: boolean;

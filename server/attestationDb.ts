@@ -38,6 +38,18 @@ const DEFAULT_CATEGORIES: DocumentCategoryRecord[] = [
     isActive: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'cat-academic-clearance-documents',
+    slug: 'academic-clearance-documents',
+    title: 'ACADEMIC & CLEARANCE DOCUMENTS',
+    description:
+      'Official academic, civil registration, clearance, and personal identification document processing services.',
+    iconName: 'GraduationCap',
+    sortOrder: 2,
+    isActive: true,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
   }
 ];
 
@@ -189,10 +201,22 @@ function readLocalFile(): LocalAttestationStore {
         : [...DEFAULT_DOCUMENT_SERVICES];
       return {
         userProfiles: Array.isArray(parsed.userProfiles) ? parsed.userProfiles : [],
-        documentCategories:
-          Array.isArray(parsed.documentCategories) && parsed.documentCategories.length > 0
-            ? parsed.documentCategories
-            : [...DEFAULT_CATEGORIES],
+        documentCategories: (() => {
+          const existingCats: DocumentCategoryRecord[] =
+            Array.isArray(parsed.documentCategories) && parsed.documentCategories.length > 0
+              ? [...parsed.documentCategories]
+              : [...DEFAULT_CATEGORIES];
+          const hasAcademicClearance = existingCats.some(
+            (c) =>
+              c.id === 'cat-academic-clearance-documents' ||
+              c.slug === 'academic-clearance-documents' ||
+              /academic\s*&?\s*clearance/i.test(c.title || '')
+          );
+          if (!hasAcademicClearance) {
+            existingCats.push(DEFAULT_CATEGORIES[1]);
+          }
+          return existingCats;
+        })(),
         services: mergeServicesWithDefaults(existingServices, !hasServices),
         servicePayments: Array.isArray(parsed.servicePayments) ? parsed.servicePayments : [],
         applications: Array.isArray(parsed.applications) ? parsed.applications : [],

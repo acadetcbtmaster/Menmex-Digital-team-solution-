@@ -1,6 +1,32 @@
 {
   "userProfiles": [
     {
+      "id": "usr-1797755914998-0bde2e94",
+      "fullName": "Chidi Eze",
+      "email": "chidi.birth.e2e@example.com",
+      "phoneNumber": "08030002222",
+      "passwordHash": "fc29baaf5a67a22484115b582b1cec25:c51a315fbd391d4e1b261479b2f31b47f65199edfffa62f2fe32b1bf3e48a2d406552d97322d8f53225b2b25e561e2b212fb3b0761d6fe3c5a149570cdb1d095",
+      "emailVerified": false,
+      "emailVerificationToken": "1555e7ef6a74e325f2454f8f7a0f2fd65e723b8dab92fc9e",
+      "profilePhotoUrl": "",
+      "role": "student",
+      "createdAt": "2026-12-20T08:38:34.998Z",
+      "updatedAt": "2026-12-20T08:38:34.998Z"
+    },
+    {
+      "id": "usr-1797755914915-73c2d4ae",
+      "fullName": "Ada Okafor",
+      "email": "ada.birth.e2e@example.com",
+      "phoneNumber": "08030001111",
+      "passwordHash": "f3f57d0cb72d08d12006c49bc790aad3:be72f3c2ceee249e66a2544552d89cf0f135e6e4784e4fc44fb1588a857ba15644d29d2b23c923a5ec56851cea080418d826fde520dc38ed2bc76d04d51a542f",
+      "emailVerified": false,
+      "emailVerificationToken": "c3b267f55b5d847e380911a9222e884273db51acf4d3e946",
+      "profilePhotoUrl": "",
+      "role": "student",
+      "createdAt": "2026-12-20T08:38:34.915Z",
+      "updatedAt": "2026-12-20T08:38:34.915Z"
+    },
+    {
       "id": "usr-1797677029414-4d31d0d1",
       "fullName": "Ibrahim Musa Danjuma",
       "email": "lga.dyn.app2.1797677029405@example.com",
@@ -127,6 +153,17 @@
       "isActive": true,
       "createdAt": "2026-12-17T18:10:44.758Z",
       "updatedAt": "2026-12-17T18:10:44.770Z"
+    },
+    {
+      "id": "cat-academic-clearance-documents",
+      "slug": "academic-clearance-documents",
+      "title": "ACADEMIC & CLEARANCE DOCUMENTS",
+      "description": "Official academic, civil registration, clearance, and personal identification document processing services.",
+      "iconName": "GraduationCap",
+      "sortOrder": 2,
+      "isActive": true,
+      "createdAt": "2026-12-20T08:37:11.850Z",
+      "updatedAt": "2026-12-20T08:37:11.850Z"
     }
   ],
   "services": [
@@ -241,6 +278,42 @@
   "reviews": [],
   "generatedDocuments": [],
   "auditLogs": [
+    {
+      "id": "log-1797755915706-c2262c",
+      "applicationId": "aff-app-1797755915164-464",
+      "userId": "admin",
+      "actorRole": "admin",
+      "action": "admin_certificate_approved_released",
+      "details": {
+        "referenceNumber": "DOC-2026-865413",
+        "documentId": "aff-final-1797755915689-497",
+        "emailStatus": "logged",
+        "emailSentTo": "ada.birth.e2e@example.com"
+      },
+      "createdAt": "2026-12-20T08:38:35.702Z"
+    },
+    {
+      "id": "log-1797755915066-0c1aa2",
+      "applicationId": null,
+      "userId": "usr-1797755914998-0bde2e94",
+      "actorRole": "student",
+      "action": "student_registered",
+      "details": {
+        "email": "chidi.birth.e2e@example.com"
+      },
+      "createdAt": "2026-12-20T08:38:34.998Z"
+    },
+    {
+      "id": "log-1797755914992-c33977",
+      "applicationId": null,
+      "userId": "usr-1797755914915-73c2d4ae",
+      "actorRole": "student",
+      "action": "student_registered",
+      "details": {
+        "email": "ada.birth.e2e@example.com"
+      },
+      "createdAt": "2026-12-20T08:38:34.915Z"
+    },
     {
       "id": "log-1797733627941-360",
       "applicationId": null,

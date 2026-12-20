@@ -125,6 +125,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
   const [previewingManualPdf, setPreviewingManualPdf] = useState(false);
   const [approvingManual, setApprovingManual] = useState(false);
   const [resendingManualEmail, setResendingManualEmail] = useState(false);
+  const [approvingRelease, setApprovingRelease] = useState(false);
 
   const [previewUrl, setPreviewUrl] = useState<{ url: string; mime: string; name: string } | null>(null);
   const finalFileInputRef = useRef<HTMLInputElement>(null);
@@ -271,7 +272,9 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
             adminNotes,
             notifyCustomer,
             correctionNote:
-              nextStatus === 'Correction Required' || nextStatus === 'Awaiting Additional Information'
+              nextStatus === 'Correction Required' ||
+              nextStatus === 'Awaiting Supporting Documents' ||
+              nextStatus === 'Awaiting Additional Information'
                 ? correctionNote
                 : correctionNote || null,
             rejectionReason: nextStatus === 'Rejected' ? rejectionReason : rejectionReason || null
@@ -563,6 +566,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
     setUploadingFinal(true);
     try {
       const fileBase64 = await readFileAsBase64(file);
+      const keepDraft = selectedApp.status !== 'Completed';
       const res = await authFetch(
         `/api/admin/affidavits/applications/${selectedApp.id}/final-document`,
         {
@@ -571,7 +575,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
           body: JSON.stringify({
             fileName: file.name,
             fileBase64,
-            markReadyStatus: nextStatus === 'Completed' ? 'Completed' : 'Ready for Collection'
+            markReadyStatus: keepDraft ? (selectedApp.status === 'Submitted' ? 'Under Review' : selectedApp.status) : 'Completed'
           })
         },
         'admin'
@@ -583,7 +587,9 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       }
       setBanner({
         type: 'success',
-        message: `Processed file "${file.name}" attached and unlocked for customer download.`
+        message: keepDraft
+          ? `Authorised document "${file.name}" uploaded privately. Preview it below, then click "Approve & Release Certificate" to send it to the customer.`
+          : `Processed file "${file.name}" updated.`
       });
       openApplicationDetail(json.application);
       loadApplications();
@@ -591,6 +597,38 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       setBanner({ type: 'error', message: 'Failed to attach final processed file.' });
     } finally {
       setUploadingFinal(false);
+    }
+  };
+
+  const handleApproveReleaseCertificate = async (forceResend = false) => {
+    if (!selectedApp) return;
+    setBanner(null);
+    setApprovingRelease(true);
+    try {
+      const res = await authFetch(
+        `/api/admin/affidavits/applications/${selectedApp.id}/approve-release`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ adminNotes, forceResend })
+        },
+        'admin'
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setBanner({ type: 'error', message: json.message || 'Could not approve and release document.' });
+        return;
+      }
+      setBanner({
+        type: json.emailResult?.status === 'failed' ? 'error' : 'success',
+        message: json.message || 'Certificate approved and released to customer.'
+      });
+      if (json.application) openApplicationDetail(json.application);
+      loadApplications();
+    } catch {
+      setBanner({ type: 'error', message: 'Network error approving and releasing certificate.' });
+    } finally {
+      setApprovingRelease(false);
     }
   };
 
@@ -657,6 +695,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       processingInfo: svc.processingInfo || '',
       externalUrl: svc.externalUrl || '',
       externalInstructions: svc.externalInstructions || '',
+      optionalCustomerFields: Array.isArray(svc.optionalCustomerFields) ? [...svc.optionalCustomerFields] : [],
       requiredDocumentTypes: (svc.requiredDocumentTypes || []).map((d) => ({ ...d })),
       deliveryFields: (svc.deliveryFields || []).map((df) => ({ ...df }))
     });
@@ -691,6 +730,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       externalUrl: '',
       externalInstructions: '',
       requiredCustomerFields: ['firstName', 'surname', 'phoneNumber', 'email'],
+      optionalCustomerFields: [],
       requiredDocumentTypes: [],
       deliveryFields: [],
       requiresPassportPhoto: false,
@@ -1242,8 +1282,8 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                   )}
                 </div>
 
-                {/* 1. Automated Template PDF Generator */}
-                {(selectedApp.fulfilmentMethodSnapshot === 'automatic_pdf' || templates.length > 0) && (() => {
+                {/* 1. Automated Template PDF Generator (ONLY for automatic_pdf services — never for manual authority-issued certificates) */}
+                {selectedApp.fulfilmentMethodSnapshot === 'automatic_pdf' && templates.length > 0 && (() => {
                   const selectedTpl = templates.find((t) => t.id === pdfTemplateOverride);
                   const isLgaExact = Boolean(
                     selectedTpl &&
@@ -1723,6 +1763,106 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                     </div>
                   </form>
                 )}
+
+                {/* 4. Manual Authority-Issued Certificate / Processed Document Release Workspace */}
+                {(selectedApp.fulfilmentMethodSnapshot || 'admin_processing') === 'admin_processing' && (
+                  <div className="bg-white rounded-2xl border-2 border-emerald-200 p-4 sm:p-5 space-y-3 shadow-xs">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                          <strong className="text-sm text-[#0F172A]">
+                            Manual Authority-Issued Document &amp; Release
+                          </strong>
+                        </div>
+                        <p className="text-[11px] text-slate-600 mt-0.5 max-w-2xl">
+                          Upload only the genuine, authorised document issued by the appropriate civil registration authority (PDF, JPG, or PNG, max 5MB). Uploaded files remain private until you preview and click <strong>Approve &amp; Release Certificate</strong>.
+                        </p>
+                      </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                          selectedApp.status === 'Completed' && selectedApp.finalDocument
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : selectedApp.finalDocument
+                            ? 'bg-amber-50 border-amber-200 text-amber-800'
+                            : 'bg-slate-50 border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {selectedApp.status === 'Completed' && selectedApp.finalDocument
+                          ? 'Approved & Released'
+                          : selectedApp.finalDocument
+                          ? 'Uploaded — Pending Approval'
+                          : 'Awaiting Upload'}
+                      </span>
+                    </div>
+
+                    {selectedApp.finalDocument && (
+                      <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <span className="font-bold text-[#111827] block truncate">
+                            {selectedApp.finalDocument.originalFileName}
+                          </span>
+                          <span className="text-slate-600 text-[11px]">
+                            {Math.max(1, Math.round(selectedApp.finalDocument.fileSize / 1024))} KB · Uploaded{' '}
+                            {new Date(selectedApp.finalDocument.createdAt).toLocaleString()}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleAdminDocAccess(selectedApp.finalDocument!, true)}
+                            className="px-3 py-1.5 rounded-lg bg-white border border-emerald-200 text-[#111827] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-[#2563EB]" />
+                            <span>Preview</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleAdminDocAccess(selectedApp.finalDocument!, false)}
+                            className="px-3 py-1.5 rounded-lg bg-white border border-emerald-200 text-[#111827] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5 text-[#2563EB]" />
+                            <span>Download</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        disabled={uploadingFinal}
+                        onClick={() => finalFileInputRef.current?.click()}
+                        className="min-h-[40px] px-4 py-2 rounded-xl bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        {uploadingFinal ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                        <span>{selectedApp.finalDocument ? 'Replace Uploaded File' : 'Upload Authorised Certificate'}</span>
+                      </button>
+
+                      {selectedApp.status === 'Completed' && selectedApp.finalDocument ? (
+                        <button
+                          type="button"
+                          disabled={approvingRelease}
+                          onClick={() => handleApproveReleaseCertificate(true)}
+                          className="min-h-[40px] px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {approvingRelease ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
+                          <span>Resend Release Email</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={approvingRelease || !selectedApp.finalDocument}
+                          onClick={() => handleApproveReleaseCertificate(false)}
+                          className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {approvingRelease ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                          <span>Approve &amp; Release Certificate</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Uploaded Supporting & Final Documents */}
@@ -1843,6 +1983,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
 
                 {(nextStatus === 'Correction Required' ||
                   nextStatus === 'Requires Correction' ||
+                  nextStatus === 'Awaiting Supporting Documents' ||
                   nextStatus === 'Awaiting Additional Information') && (
                   <div>
                     <label className="block font-semibold text-rose-700 mb-1">
@@ -2474,28 +2615,57 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                 <div className="flex flex-wrap gap-2">
                   {ALL_CUSTOMER_FIELD_KEYS.map((item) => {
                     const checked = editingService.requiredCustomerFields.includes(item.key);
+                    const optionalList = editingService.optionalCustomerFields || [];
+                    const isOptional = optionalList.includes(item.key);
                     return (
-                      <label
+                      <div
                         key={item.key}
-                        className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                        className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-2 ${
                           checked
                             ? 'bg-white border-[#2563EB] text-[#2563EB]'
                             : 'bg-slate-50 border-[#E5E7EB] text-slate-600'
                         }`}
                       >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) => {
-                            const next = e.target.checked
-                              ? [...editingService.requiredCustomerFields, item.key]
-                              : editingService.requiredCustomerFields.filter((k) => k !== item.key);
-                            setEditingService({ ...editingService, requiredCustomerFields: next });
-                          }}
-                          className="accent-[#2563EB]"
-                        />
-                        <span>{item.label}</span>
-                      </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              const next = e.target.checked
+                                ? [...editingService.requiredCustomerFields, item.key]
+                                : editingService.requiredCustomerFields.filter((k) => k !== item.key);
+                              const nextOpt = e.target.checked
+                                ? optionalList
+                                : optionalList.filter((k) => k !== item.key);
+                              setEditingService({
+                                ...editingService,
+                                requiredCustomerFields: next,
+                                optionalCustomerFields: nextOpt
+                              });
+                            }}
+                            className="accent-[#2563EB]"
+                          />
+                          <span>{item.label}</span>
+                        </label>
+                        {checked && item.key !== 'middleName' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextOpt = isOptional
+                                ? optionalList.filter((k) => k !== item.key)
+                                : [...optionalList, item.key];
+                              setEditingService({ ...editingService, optionalCustomerFields: nextOpt });
+                            }}
+                            className={`text-[10px] px-1.5 py-0.5 rounded cursor-pointer ${
+                              isOptional
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-sky-50 text-sky-700'
+                            }`}
+                          >
+                            {isOptional ? 'Optional' : 'Required'}
+                          </button>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -2529,57 +2699,89 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                   </button>
                 </div>
                 {(editingService.requiredDocumentTypes || []).map((docSlot, dIdx) => (
-                  <div key={dIdx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2.5 rounded-xl border border-[#E5E7EB]">
-                    <input
-                      type="text"
-                      value={docSlot.label}
-                      onChange={(e) => {
-                        const copy = [...(editingService.requiredDocumentTypes || [])];
-                        copy[dIdx] = { ...docSlot, label: e.target.value };
-                        setEditingService({ ...editingService, requiredDocumentTypes: copy });
-                      }}
-                      placeholder="Slot label (e.g. Birth Certificate Scan)"
-                      className="sm:col-span-6 px-2.5 py-1.5 border border-[#E5E7EB] rounded-lg"
-                    />
-                    <input
-                      type="text"
-                      value={docSlot.categoryKey}
-                      onChange={(e) => {
-                        const copy = [...(editingService.requiredDocumentTypes || [])];
-                        copy[dIdx] = {
-                          ...docSlot,
-                          categoryKey: e.target.value.toLowerCase().replace(/[^a-z0-9_]+/g, '_')
-                        };
-                        setEditingService({ ...editingService, requiredDocumentTypes: copy });
-                      }}
-                      placeholder="slot_key"
-                      className="sm:col-span-3 px-2.5 py-1.5 border border-[#E5E7EB] rounded-lg font-mono"
-                    />
-                    <label className="sm:col-span-2 inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                  <div key={dIdx} className="space-y-2 bg-white p-2.5 rounded-xl border border-[#E5E7EB]">
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
                       <input
-                        type="checkbox"
-                        checked={Boolean(docSlot.required)}
+                        type="text"
+                        value={docSlot.label}
                         onChange={(e) => {
                           const copy = [...(editingService.requiredDocumentTypes || [])];
-                          copy[dIdx] = { ...docSlot, required: e.target.checked };
+                          copy[dIdx] = { ...docSlot, label: e.target.value };
                           setEditingService({ ...editingService, requiredDocumentTypes: copy });
                         }}
-                        className="accent-[#2563EB]"
+                        placeholder="Slot label (e.g. Birth Certificate Scan)"
+                        className="sm:col-span-6 px-2.5 py-1.5 border border-[#E5E7EB] rounded-lg"
                       />
-                      <span>Required</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingService({
-                          ...editingService,
-                          requiredDocumentTypes: (editingService.requiredDocumentTypes || []).filter((_, i) => i !== dIdx)
-                        })
-                      }
-                      className="sm:col-span-1 flex justify-end text-rose-600 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                      <input
+                        type="text"
+                        value={docSlot.categoryKey}
+                        onChange={(e) => {
+                          const copy = [...(editingService.requiredDocumentTypes || [])];
+                          copy[dIdx] = {
+                            ...docSlot,
+                            categoryKey: e.target.value.toLowerCase().replace(/[^a-z0-9_]+/g, '_')
+                          };
+                          setEditingService({ ...editingService, requiredDocumentTypes: copy });
+                        }}
+                        placeholder="slot_key"
+                        className="sm:col-span-3 px-2.5 py-1.5 border border-[#E5E7EB] rounded-lg font-mono"
+                      />
+                      <label className="sm:col-span-2 inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(docSlot.required)}
+                          onChange={(e) => {
+                            const copy = [...(editingService.requiredDocumentTypes || [])];
+                            copy[dIdx] = { ...docSlot, required: e.target.checked };
+                            setEditingService({ ...editingService, requiredDocumentTypes: copy });
+                          }}
+                          className="accent-[#2563EB]"
+                        />
+                        <span>Required</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingService({
+                            ...editingService,
+                            requiredDocumentTypes: (editingService.requiredDocumentTypes || []).filter((_, i) => i !== dIdx)
+                          })
+                        }
+                        className="sm:col-span-1 flex justify-end text-rose-600 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                      <input
+                        type="text"
+                        value={docSlot.requiredWhenFieldKey || ''}
+                        onChange={(e) => {
+                          const copy = [...(editingService.requiredDocumentTypes || [])];
+                          copy[dIdx] = {
+                            ...docSlot,
+                            requiredWhenFieldKey: e.target.value.trim() || undefined
+                          };
+                          setEditingService({ ...editingService, requiredDocumentTypes: copy });
+                        }}
+                        placeholder="Optional: Require only when field_key equals..."
+                        className="px-2.5 py-1.5 border border-[#E5E7EB] rounded-lg font-mono bg-slate-50"
+                      />
+                      <input
+                        type="text"
+                        value={docSlot.requiredWhenEquals || ''}
+                        onChange={(e) => {
+                          const copy = [...(editingService.requiredDocumentTypes || [])];
+                          copy[dIdx] = {
+                            ...docSlot,
+                            requiredWhenEquals: e.target.value || undefined
+                          };
+                          setEditingService({ ...editingService, requiredDocumentTypes: copy });
+                        }}
+                        placeholder="Matching answer value (e.g. Certificate Replacement / Reissue)"
+                        className="px-2.5 py-1.5 border border-[#E5E7EB] rounded-lg bg-slate-50"
+                      />
+                    </div>
                   </div>
                 ))}
               </div>

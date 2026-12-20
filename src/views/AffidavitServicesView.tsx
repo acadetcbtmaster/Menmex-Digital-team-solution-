@@ -420,11 +420,33 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
 
   const applicableCustomerFields: CustomerFieldMeta[] = useMemo(() => {
     if (!selectedService) return [];
+    const optionalSet = new Set(selectedService.optionalCustomerFields || []);
     return selectedService.requiredCustomerFields
       .filter((k) => k !== 'passportPhoto' && k !== 'signature')
-      .map((k) => CUSTOMER_FIELD_DEFINITIONS[k])
-      .filter(Boolean);
+      .map((k) => {
+        const def = CUSTOMER_FIELD_DEFINITIONS[k];
+        if (!def) return null;
+        if (optionalSet.has(k)) {
+          return {
+            ...def,
+            required: false,
+            label: def.label.includes('(Optional)') ? def.label : `${def.label} (Optional)`
+          };
+        }
+        return def;
+      })
+      .filter(Boolean) as CustomerFieldMeta[];
   }, [selectedService]);
+
+  const isDocSlotRequired = (docOpt: AffidavitServiceRecord['requiredDocumentTypes'][number]) => {
+    const conditional = Boolean(
+      docOpt.requiredWhenFieldKey &&
+        docOpt.requiredWhenEquals !== undefined &&
+        String(answersMap[docOpt.requiredWhenFieldKey] || '').trim().toLowerCase() ===
+          String(docOpt.requiredWhenEquals).trim().toLowerCase()
+    );
+    return { isRequired: Boolean(docOpt.required) || conditional, isConditional: conditional };
+  };
 
   const showPassportUploader = Boolean(
     selectedService &&
@@ -646,6 +668,20 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
     if (!declarationConfirmed) {
       setErrorBanner('Please tick the confirmation box verifying that your submitted details are accurate.');
       return;
+    }
+
+    for (const docOpt of selectedService.requiredDocumentTypes || []) {
+      const { isRequired, isConditional } = isDocSlotRequired(docOpt);
+      if (!isRequired) continue;
+      const found = uploadedDocs.some((d) => d.documentCategory === docOpt.categoryKey);
+      if (!found) {
+        setErrorBanner(
+          isConditional
+            ? `Please upload "${docOpt.label}" (required for ${docOpt.requiredWhenEquals}).`
+            : `Please upload the required document: ${docOpt.label}.`
+        );
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -1501,26 +1537,35 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                   <div className="space-y-3">
                     {selectedService.requiredDocumentTypes.map((docOpt) => {
                       const matching = uploadedDocs.filter((d) => d.documentCategory === docOpt.categoryKey);
+                      const { isRequired, isConditional } = isDocSlotRequired(docOpt);
                       const inputId = `upload-${docOpt.categoryKey}`;
                       return (
                         <div
                           key={docOpt.categoryKey}
-                          className="p-4 rounded-2xl bg-[#EFF6FF]/40 border border-[#E5E7EB] space-y-2.5"
+                          className={`p-4 rounded-2xl border space-y-2.5 ${
+                            isRequired
+                              ? 'bg-[#EFF6FF]/60 border-[#38BDF8]'
+                              : 'bg-[#EFF6FF]/40 border-[#E5E7EB]'
+                          }`}
                         >
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div>
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
                                 <span className="text-xs sm:text-sm font-bold text-[#111827]">
                                   {docOpt.label}
                                 </span>
                                 <span
                                   className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ${
-                                    docOpt.required
-                                      ? 'bg-sky-100 text-[#2563EB]'
+                                    isRequired
+                                      ? 'bg-amber-100 text-amber-800 border border-amber-200'
                                       : 'bg-white border border-[#E5E7EB] text-slate-500'
                                   }`}
                                 >
-                                  {docOpt.required ? 'Recommended / Required' : 'Optional'}
+                                  {isConditional
+                                    ? 'Required for Replacement / Reissue'
+                                    : isRequired
+                                    ? 'Required'
+                                    : 'Optional'}
                                 </span>
                               </div>
                               {docOpt.description && (
@@ -1657,6 +1702,19 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                       type="button"
                       onClick={() => {
                         setErrorBanner(null);
+                        for (const docOpt of selectedService.requiredDocumentTypes || []) {
+                          const { isRequired, isConditional } = isDocSlotRequired(docOpt);
+                          if (!isRequired) continue;
+                          const found = uploadedDocs.some((d) => d.documentCategory === docOpt.categoryKey);
+                          if (!found) {
+                            setErrorBanner(
+                              isConditional
+                                ? `Please upload "${docOpt.label}" because you selected "${docOpt.requiredWhenEquals}".`
+                                : `Please upload the required supporting document: ${docOpt.label}.`
+                            );
+                            return;
+                          }
+                        }
                         setWizardStep(4);
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
@@ -1677,7 +1735,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                 >
                   <div className="pb-3 border-b border-[#E5E7EB]">
                     <h2 className="text-lg font-extrabold text-[#111827]">
-                      Step 4: Review & Submit Affidavit Application
+                      Step 4: Review &amp; Submit Application
                     </h2>
                     <p className="text-xs text-slate-600 mt-0.5">
                       Verify every section carefully. You can edit any section before submitting.

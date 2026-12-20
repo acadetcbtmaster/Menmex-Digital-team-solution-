@@ -131,6 +131,28 @@
       "passportPhotoDocId": null,
       "signatureDocId": null,
       "updatedAt": "2026-12-19T10:43:49.466Z"
+    },
+    {
+      "userId": "usr-1797755914915-73c2d4ae",
+      "firstName": "Ada",
+      "middleName": "",
+      "surname": "Okafor",
+      "dateOfBirth": "1999-04-12",
+      "gender": "Female",
+      "maritalStatus": "",
+      "occupation": "",
+      "phoneNumber": "08030001111",
+      "email": "ada.birth.e2e@example.com",
+      "residentialAddress": "12 Palm Rd, Enugu",
+      "nationality": "Nigerian",
+      "stateOfOrigin": "",
+      "lga": "",
+      "townOfOrigin": "",
+      "idType": "NIN",
+      "idNumber": "",
+      "passportPhotoDocId": null,
+      "signatureDocId": null,
+      "updatedAt": "2026-12-20T08:38:35.724Z"
     }
   ],
   "services": [
@@ -2243,6 +2265,72 @@
       "paymentRequired": true,
       "isActive": true,
       "updatedAt": "2026-12-18T15:21:56.081Z"
+    },
+    {
+      "id": "svc-birth-certificate-processing",
+      "numberOrder": 43,
+      "slug": "birth-certificate-processing",
+      "title": "Birth Certificate Processing",
+      "description": "Assisted processing for official Birth Certificate applications, registrations, and replacements. Completed certificates are verified and issued by the authorised civil registration authority before being released securely to your MenMex dashboard.",
+      "instructions": "Complete your applicant profile, answer all six birth registration questions accurately, and upload any relevant supporting documents. If you are applying for a Certificate Replacement / Reissue, uploading your Previous Birth Certificate is required. Once processed, our team will upload the genuine authority-issued certificate for secure download.",
+      "categoryGroup": "Personal & Identification Documents",
+      "categoryId": "cat-academic-clearance-documents",
+      "fulfilmentMethod": "admin_processing",
+      "templateId": null,
+      "estimatedMinutes": 60,
+      "processingInfo": "Manual processing & digital delivery. Only the genuine, authorised certificate issued by the appropriate civil registration authority is uploaded and released after administrator approval.",
+      "iconName": "FileCheck2",
+      "externalUrl": "",
+      "externalInstructions": "",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "dateOfBirth",
+        "gender",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "stateOfOrigin",
+        "lga"
+      ],
+      "optionalCustomerFields": [
+        "middleName",
+        "stateOfOrigin",
+        "lga"
+      ],
+      "requiredDocumentTypes": [
+        {
+          "categoryKey": "hospital_birth_record",
+          "label": "Hospital Birth Record / Birth Notification",
+          "required": false,
+          "description": "Optional scan or photo of hospital birth record or birth notification slip."
+        },
+        {
+          "categoryKey": "parent_valid_id",
+          "label": "Parent's Valid Identification",
+          "required": false,
+          "description": "Optional valid ID of parent (NIN slip, Voter's Card, Driver's Licence, or International Passport)."
+        },
+        {
+          "categoryKey": "previous_birth_certificate",
+          "label": "Previous Birth Certificate",
+          "required": false,
+          "description": "Required only when Birth Registration Status is \"Certificate Replacement / Reissue\".",
+          "requiredWhenFieldKey": "birth_registration_status",
+          "requiredWhenEquals": "Certificate Replacement / Reissue"
+        }
+      ],
+      "deliveryFields": [],
+      "requiresPassportPhoto": false,
+      "requiresSignature": false,
+      "feeNgn": 0,
+      "paymentRequired": false,
+      "isActive": true,
+      "updatedAt": "2026-12-20T08:38:35.132Z",
+      "imageUrl": null,
+      "isReady": true,
+      "readinessReason": null
     }
   ],
   "fieldConfigs": [
@@ -2762,6 +2850,18 @@
       "helpText": "This appears directly in the identification letter body.",
       "options": [],
       "validationRules": {},
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "fld-birth-cert-place-of-birth",
+      "affidavitServiceId": "svc-birth-certificate-processing",
+      "fieldKey": "place_of_birth",
+      "label": "Place of Birth",
+      "fieldType": "text",
+      "placeholder": "Enter hospital, town, or city of birth",
+      "helpText": "Provide the exact hospital, clinic, town, or city where the birth occurred.",
+      "options": [],
       "isRequired": true,
       "sortOrder": 1
     },
@@ -3286,6 +3386,18 @@
       "sortOrder": 2
     },
     {
+      "id": "fld-birth-cert-country-of-birth",
+      "affidavitServiceId": "svc-birth-certificate-processing",
+      "fieldKey": "country_of_birth",
+      "label": "Country of Birth",
+      "fieldType": "text",
+      "placeholder": "e.g., Nigeria",
+      "helpText": "Country where the applicant was born.",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 2
+    },
+    {
       "id": "aff-svc-01-fld-3",
       "affidavitServiceId": "aff-svc-01",
       "fieldKey": "statement_of_facts",
@@ -3763,6 +3875,18 @@
       "sortOrder": 3
     },
     {
+      "id": "fld-birth-cert-father-name",
+      "affidavitServiceId": "svc-birth-certificate-processing",
+      "fieldKey": "father_full_name",
+      "label": "Father's Full Name",
+      "fieldType": "text",
+      "placeholder": "Enter father's full legal name",
+      "helpText": "Father's surname, first name, and middle name as recorded.",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 3
+    },
+    {
       "id": "aff-svc-01-fld-4",
       "affidavitServiceId": "aff-svc-01",
       "fieldKey": "date_of_event",
@@ -4213,6 +4337,18 @@
       "sortOrder": 4
     },
     {
+      "id": "fld-birth-cert-mother-name",
+      "affidavitServiceId": "svc-birth-certificate-processing",
+      "fieldKey": "mother_full_name",
+      "label": "Mother's Full Name",
+      "fieldType": "text",
+      "placeholder": "Enter mother's full legal name",
+      "helpText": "Mother's full legal name (including maiden surname if applicable).",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 4
+    },
+    {
       "id": "aff-svc-02-fld-5",
       "affidavitServiceId": "aff-svc-02",
       "fieldKey": "beneficiary_full_name",
@@ -4475,6 +4611,22 @@
       "sortOrder": 5
     },
     {
+      "id": "fld-birth-cert-reg-status",
+      "affidavitServiceId": "svc-birth-certificate-processing",
+      "fieldKey": "birth_registration_status",
+      "label": "Birth Registration Status",
+      "fieldType": "select",
+      "placeholder": "Select current registration status",
+      "helpText": "Selecting \"Certificate Replacement / Reissue\" requires uploading the Previous Birth Certificate in the next step.",
+      "options": [
+        "Previously Registered",
+        "Not Yet Registered",
+        "Certificate Replacement / Reissue"
+      ],
+      "isRequired": true,
+      "sortOrder": 5
+    },
+    {
       "id": "aff-svc-02-fld-6",
       "affidavitServiceId": "aff-svc-02",
       "fieldKey": "beneficiary_institution",
@@ -4566,6 +4718,18 @@
       "fieldType": "text",
       "placeholder": "",
       "helpText": "",
+      "options": [],
+      "isRequired": true,
+      "sortOrder": 6
+    },
+    {
+      "id": "fld-birth-cert-nationality",
+      "affidavitServiceId": "svc-birth-certificate-processing",
+      "fieldKey": "applicant_nationality",
+      "label": "Applicant's Nationality",
+      "fieldType": "text",
+      "placeholder": "e.g., Nigerian",
+      "helpText": "Enter the applicant’s current nationality.",
       "options": [],
       "isRequired": true,
       "sortOrder": 6
@@ -4827,6 +4991,76 @@
     }
   ],
   "applications": [
+    {
+      "id": "aff-app-1797755915726-258",
+      "referenceNumber": "DOC-2026-886234",
+      "userId": "usr-1797755914915-73c2d4ae",
+      "affidavitServiceId": "svc-birth-certificate-processing",
+      "affidavitTitleSnapshot": "Birth Certificate Processing",
+      "categoryIdSnapshot": "cat-academic-clearance-documents",
+      "categoryNameSnapshot": "ACADEMIC & CLEARANCE DOCUMENTS",
+      "fulfilmentMethodSnapshot": "admin_processing",
+      "status": "Submitted",
+      "paymentId": null,
+      "paymentReference": null,
+      "customerInfoSnapshot": {
+        "firstName": "Ada",
+        "surname": "Okafor",
+        "dateOfBirth": "1999-04-12",
+        "gender": "Female",
+        "phoneNumber": "08030001111",
+        "email": "ada.birth.e2e@example.com",
+        "residentialAddress": "12 Palm Rd, Enugu"
+      },
+      "declarationConfirmed": true,
+      "adminNotes": "",
+      "correctionNote": null,
+      "rejectionReason": null,
+      "finalDocumentId": null,
+      "fulfilmentPayload": null,
+      "fulfilledAt": null,
+      "fulfilledBy": null,
+      "submittedAt": "2026-12-20T08:38:35.726Z",
+      "createdAt": "2026-12-20T08:38:35.726Z",
+      "updatedAt": "2026-12-20T08:38:35.726Z"
+    },
+    {
+      "id": "aff-app-1797755915164-464",
+      "referenceNumber": "DOC-2026-865413",
+      "userId": "usr-1797755914915-73c2d4ae",
+      "affidavitServiceId": "svc-birth-certificate-processing",
+      "affidavitTitleSnapshot": "Birth Certificate Processing",
+      "categoryIdSnapshot": "cat-academic-clearance-documents",
+      "categoryNameSnapshot": "ACADEMIC & CLEARANCE DOCUMENTS",
+      "fulfilmentMethodSnapshot": "admin_processing",
+      "status": "Completed",
+      "paymentId": null,
+      "paymentReference": null,
+      "customerInfoSnapshot": {
+        "firstName": "Ada",
+        "surname": "Okafor",
+        "dateOfBirth": "1999-04-12",
+        "gender": "Female",
+        "phoneNumber": "08030001111",
+        "email": "ada.birth.e2e@example.com",
+        "residentialAddress": "12 Palm Rd, Enugu"
+      },
+      "declarationConfirmed": true,
+      "adminNotes": "Verified against NPC registry and released.",
+      "correctionNote": "Please confirm hospital name if available.",
+      "rejectionReason": null,
+      "finalDocumentId": "aff-final-1797755915689-497",
+      "fulfilmentPayload": {
+        "method": "admin_processing",
+        "deliveredAt": "2026-12-20T08:38:35.702Z",
+        "deliveredByName": "Isaiah (MNX)"
+      },
+      "fulfilledAt": "2026-12-20T08:38:35.702Z",
+      "fulfilledBy": "admin",
+      "submittedAt": "2026-12-20T08:38:35.164Z",
+      "createdAt": "2026-12-20T08:38:35.164Z",
+      "updatedAt": "2026-12-20T08:38:35.702Z"
+    },
     {
       "id": "aff-app-1797677029468-317",
       "referenceNumber": "DOC-2026-835990",
@@ -5137,9 +5371,121 @@
       "fieldKey": "council_name",
       "fieldLabel": "Local Government Council Name (Optional)",
       "fieldValue": "Bwari Area Council"
+    },
+    {
+      "id": "aff-app-1797755915164-464-ans-1",
+      "applicationId": "aff-app-1797755915164-464",
+      "fieldKey": "place_of_birth",
+      "fieldLabel": "Place of Birth",
+      "fieldValue": "Enugu"
+    },
+    {
+      "id": "aff-app-1797755915164-464-ans-2",
+      "applicationId": "aff-app-1797755915164-464",
+      "fieldKey": "country_of_birth",
+      "fieldLabel": "Country of Birth",
+      "fieldValue": "Nigeria"
+    },
+    {
+      "id": "aff-app-1797755915164-464-ans-3",
+      "applicationId": "aff-app-1797755915164-464",
+      "fieldKey": "father_full_name",
+      "fieldLabel": "Father's Full Name",
+      "fieldValue": "James Okafor"
+    },
+    {
+      "id": "aff-app-1797755915164-464-ans-4",
+      "applicationId": "aff-app-1797755915164-464",
+      "fieldKey": "mother_full_name",
+      "fieldLabel": "Mother's Full Name",
+      "fieldValue": "Ngozi Okafor"
+    },
+    {
+      "id": "aff-app-1797755915164-464-ans-5",
+      "applicationId": "aff-app-1797755915164-464",
+      "fieldKey": "birth_registration_status",
+      "fieldLabel": "Birth Registration Status",
+      "fieldValue": "Certificate Replacement / Reissue"
+    },
+    {
+      "id": "aff-app-1797755915164-464-ans-6",
+      "applicationId": "aff-app-1797755915164-464",
+      "fieldKey": "applicant_nationality",
+      "fieldLabel": "Applicant's Nationality",
+      "fieldValue": "Nigerian"
+    },
+    {
+      "id": "aff-app-1797755915726-258-ans-1",
+      "applicationId": "aff-app-1797755915726-258",
+      "fieldKey": "place_of_birth",
+      "fieldLabel": "Place of Birth",
+      "fieldValue": "Enugu"
+    },
+    {
+      "id": "aff-app-1797755915726-258-ans-2",
+      "applicationId": "aff-app-1797755915726-258",
+      "fieldKey": "country_of_birth",
+      "fieldLabel": "Country of Birth",
+      "fieldValue": "Nigeria"
+    },
+    {
+      "id": "aff-app-1797755915726-258-ans-3",
+      "applicationId": "aff-app-1797755915726-258",
+      "fieldKey": "father_full_name",
+      "fieldLabel": "Father's Full Name",
+      "fieldValue": "James Okafor"
+    },
+    {
+      "id": "aff-app-1797755915726-258-ans-4",
+      "applicationId": "aff-app-1797755915726-258",
+      "fieldKey": "mother_full_name",
+      "fieldLabel": "Mother's Full Name",
+      "fieldValue": "Ngozi Okafor"
+    },
+    {
+      "id": "aff-app-1797755915726-258-ans-5",
+      "applicationId": "aff-app-1797755915726-258",
+      "fieldKey": "birth_registration_status",
+      "fieldLabel": "Birth Registration Status",
+      "fieldValue": "Not Yet Registered"
+    },
+    {
+      "id": "aff-app-1797755915726-258-ans-6",
+      "applicationId": "aff-app-1797755915726-258",
+      "fieldKey": "applicant_nationality",
+      "fieldLabel": "Applicant's Nationality",
+      "fieldValue": "Nigerian"
     }
   ],
   "documents": [
+    {
+      "id": "aff-final-1797755915689-497",
+      "applicationId": "aff-app-1797755915164-464",
+      "userId": "usr-1797755914915-73c2d4ae",
+      "documentCategory": "final_processed_affidavit",
+      "originalFileName": "NPC_Authorised_Birth_Cert.pdf",
+      "storedRelativePath": "usr-1797755914915-73c2d4ae/final-e4e5d459-39e0-4197-aa1b-a0cea43465b8.pdf",
+      "mimeType": "application/pdf",
+      "fileSize": 45,
+      "sha256Checksum": "5a838678058f6de375e8635b5f2fea47a4e5f07cb1a882a44b10f39abc6f34ff",
+      "uploadedByRole": "admin",
+      "isFinalProcessed": true,
+      "createdAt": "2026-12-20T08:38:35.689Z"
+    },
+    {
+      "id": "aff-doc-1797755915148-410",
+      "applicationId": "aff-app-1797755915164-464",
+      "userId": "usr-1797755914915-73c2d4ae",
+      "documentCategory": "previous_birth_certificate",
+      "originalFileName": "old_birth_cert.pdf",
+      "storedRelativePath": "usr-1797755914915-73c2d4ae/eb3356e6-266a-4e84-84c7-e31dcf541ebc.pdf",
+      "mimeType": "application/pdf",
+      "fileSize": 45,
+      "sha256Checksum": "5a838678058f6de375e8635b5f2fea47a4e5f07cb1a882a44b10f39abc6f34ff",
+      "uploadedByRole": "student",
+      "isFinalProcessed": false,
+      "createdAt": "2026-12-20T08:38:35.148Z"
+    },
     {
       "id": "aff-gen-1797677029493-795",
       "applicationId": "aff-app-1797677029468-317",
@@ -5198,6 +5544,51 @@
     }
   ],
   "statusHistory": [
+    {
+      "id": "aff-app-1797755915726-258-hist-1",
+      "applicationId": "aff-app-1797755915726-258",
+      "status": "Submitted",
+      "changedById": "usr-1797755914915-73c2d4ae",
+      "changedByName": "Ada Okafor",
+      "note": "Application submitted by customer.",
+      "createdAt": "2026-12-20T08:38:35.726Z"
+    },
+    {
+      "id": "aff-app-1797755915164-464-hist-1797755915702",
+      "applicationId": "aff-app-1797755915164-464",
+      "status": "Completed",
+      "changedById": "admin",
+      "changedByName": "Isaiah (MNX)",
+      "note": "Approved and released authorised document (NPC_Authorised_Birth_Cert.pdf) for customer download.",
+      "createdAt": "2026-12-20T08:38:35.702Z"
+    },
+    {
+      "id": "aff-app-1797755915164-464-hist-1797755915692",
+      "applicationId": "aff-app-1797755915164-464",
+      "status": "Processing",
+      "changedById": "admin",
+      "changedByName": "Isaiah (MNX)",
+      "note": "Uploaded authorised official file (NPC_Authorised_Birth_Cert.pdf) — awaiting final admin approval & release.",
+      "createdAt": "2026-12-20T08:38:35.692Z"
+    },
+    {
+      "id": "aff-app-1797755915164-464-hist-1797755915682",
+      "applicationId": "aff-app-1797755915164-464",
+      "status": "Awaiting Supporting Documents",
+      "changedById": "admin",
+      "changedByName": "Isaiah (MNX)",
+      "note": "Correction requested: Please confirm hospital name if available.",
+      "createdAt": "2026-12-20T08:38:35.682Z"
+    },
+    {
+      "id": "aff-app-1797755915164-464-hist-1",
+      "applicationId": "aff-app-1797755915164-464",
+      "status": "Submitted",
+      "changedById": "usr-1797755914915-73c2d4ae",
+      "changedByName": "Ada Okafor",
+      "note": "Application submitted by customer.",
+      "createdAt": "2026-12-20T08:38:35.164Z"
+    },
     {
       "id": "aff-app-1797677029468-317-hist-1797677029497",
       "applicationId": "aff-app-1797677029468-317",

@@ -43,6 +43,50 @@ export function signSessionToken(payload: Omit<AuthSessionPayload, 'exp'>, ttlSe
   return `${encoded}.${sig}`;
 }
 
+export interface DocumentDownloadTokenPayload {
+  docId: string;
+  userId: string;
+  appId: string;
+  exp: number;
+}
+
+const getDownloadSigningSecret = (): string => {
+  const envSecret = process.env.DOWNLOAD_TOKEN_SECRET?.trim();
+  if (envSecret && envSecret.length >= 16) return envSecret;
+  return SESSION_SECRET;
+};
+
+export function signDocumentDownloadToken(
+  payload: Omit<DocumentDownloadTokenPayload, 'exp'>,
+  ttlSeconds = 60 * 60 * 24 * 7
+): string {
+  const fullPayload: DocumentDownloadTokenPayload = {
+    ...payload,
+    exp: Math.floor(Date.now() / 1000) + ttlSeconds
+  };
+  const encoded = Buffer.from(JSON.stringify(fullPayload), 'utf-8').toString('base64url');
+  const sig = crypto.createHmac('sha256', getDownloadSigningSecret()).update(`dl:${encoded}`).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+export function verifyDocumentDownloadToken(token: string): DocumentDownloadTokenPayload | null {
+  try {
+    if (!token || !token.includes('.')) return null;
+    const [encoded, sig] = token.split('.');
+    if (!encoded || !sig) return null;
+    const expected = crypto.createHmac('sha256', getDownloadSigningSecret()).update(`dl:${encoded}`).digest('base64url');
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf-8')) as DocumentDownloadTokenPayload;
+    if (!parsed?.docId || !parsed?.userId || !parsed?.appId || typeof parsed.exp !== 'number') return null;
+    if (parsed.exp < Math.floor(Date.now() / 1000)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 export function verifySessionToken(token: string): AuthSessionPayload | null {
   try {
     if (!token || !token.includes('.')) return null;

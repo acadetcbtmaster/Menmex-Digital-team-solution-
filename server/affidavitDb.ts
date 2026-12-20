@@ -9,6 +9,12 @@ import {
   LGA_IDENTIFICATION_SERVICE_SLUG,
   LGA_IDENTIFICATION_TEMPLATE_ID
 } from './lgaIdentificationSeed.ts';
+import {
+  ACADEMIC_CLEARANCE_CATEGORY_ID,
+  BIRTH_CERTIFICATE_SERVICE_ID,
+  BIRTH_CERTIFICATE_SERVICE_SLUG,
+  buildBirthCertificateServiceSeed
+} from './birthCertificateSeed.ts';
 import type {
   AffidavitAnswerRecord,
   AffidavitApplicationRecord,
@@ -99,10 +105,11 @@ export class AffidavitRepository {
     }));
     const fieldConfigs: AffidavitFieldConfig[] = AFFIDAVIT_CATALOG_SEED.flatMap((svc) => svc.fields || []);
     const lgaSeed = buildLgaIdentificationServiceSeed();
+    const birthSeed = buildBirthCertificateServiceSeed(this.resolveLocalAcademicCategoryId());
     return {
       customerProfiles: [],
-      services: [...services, lgaSeed.service],
-      fieldConfigs: [...fieldConfigs, ...lgaSeed.fields],
+      services: [...services, lgaSeed.service, birthSeed.service],
+      fieldConfigs: [...fieldConfigs, ...lgaSeed.fields, ...birthSeed.fields],
       templates: [buildLgaIdentificationTemplateSeed()],
       generatedDocuments: [],
       manualDeliveries: [],
@@ -114,6 +121,25 @@ export class AffidavitRepository {
       pricingMigratedV2: true,
       catalogSeeded: true
     };
+  }
+
+  private resolveLocalAcademicCategoryId(): string {
+    try {
+      const attFile = path.resolve(process.cwd(), 'data', 'attestation_db.json');
+      if (fs.existsSync(attFile)) {
+        const parsed = JSON.parse(fs.readFileSync(attFile, 'utf-8'));
+        const cats = Array.isArray(parsed?.documentCategories) ? parsed.documentCategories : [];
+        const match = cats.find(
+          (c: any) =>
+            /academic\s*&?\s*clearance/i.test(String(c?.title || '')) ||
+            /academic.*clearance/i.test(String(c?.slug || ''))
+        );
+        if (match?.id) return String(match.id);
+      }
+    } catch {
+      // fall through to default category id
+    }
+    return ACADEMIC_CLEARANCE_CATEGORY_ID;
   }
 
   private loadLocalStore(): LocalAffidavitStore {
@@ -218,6 +244,23 @@ export class AffidavitRepository {
           }
         }
 
+        const birthCategoryId = this.resolveLocalAcademicCategoryId();
+        const birthSeed = buildBirthCertificateServiceSeed(birthCategoryId);
+        const existingBirthSvc = Array.from(svcMap.values()).find(
+          (s) =>
+            s.id === BIRTH_CERTIFICATE_SERVICE_ID ||
+            s.slug === BIRTH_CERTIFICATE_SERVICE_SLUG ||
+            s.title.toLowerCase() === birthSeed.service.title.toLowerCase()
+        );
+        let birthSvcMutated = false;
+        if (!existingBirthSvc) {
+          svcMap.set(birthSeed.service.id, birthSeed.service);
+          for (const f of birthSeed.fields) {
+            if (!fldMap.has(f.id)) fldMap.set(f.id, f);
+          }
+          birthSvcMutated = true;
+        }
+
         const migrated: LocalAffidavitStore = {
           customerProfiles: Array.isArray(raw.customerProfiles) ? raw.customerProfiles : [],
           services: Array.from(svcMap.values()).sort((a, b) => a.numberOrder - b.numberOrder),
@@ -234,7 +277,7 @@ export class AffidavitRepository {
           pricingMigratedV2: true,
           catalogSeeded: true
         };
-        if (shouldUpgradeSeedPricing || !raw.catalogSeeded || templatesMutated || lgaSvcAdded) {
+        if (shouldUpgradeSeedPricing || !raw.catalogSeeded || templatesMutated || lgaSvcAdded || birthSvcMutated) {
           this.saveLocalStore(migrated);
         }
         return migrated;
@@ -362,6 +405,17 @@ export class AffidavitRepository {
       if (fs.existsSync(migration005Path)) {
         const sql005 = fs.readFileSync(migration005Path, 'utf-8');
         await this.pool.query(sql005);
+      }
+
+      const migration007Path = path.resolve(process.cwd(), 'migrations', '007_birth_certificate_processing.sql');
+      if (fs.existsSync(migration007Path)) {
+        const sql007 = fs.readFileSync(migration007Path, 'utf-8');
+        await this.pool.query(sql007);
+      } else {
+        await this.pool.query(
+          `ALTER TABLE affidavit_services
+             ADD COLUMN IF NOT EXISTS optional_customer_fields JSONB NOT NULL DEFAULT '[]'::jsonb;`
+        );
       }
 
       // Idempotently seed the dynamic LGA Letter of Identification template & service (never overwrites admin edits)
@@ -522,6 +576,107 @@ export class AffidavitRepository {
         );
       }
 
+      // Resolve existing ACADEMIC & CLEARANCE DOCUMENTS category (or ensure default exists)
+      let academicCategoryId = ACADEMIC_CLEARANCE_CATEGORY_ID;
+      try {
+        const catCheck = await this.pool.query(
+          `SELECT id FROM document_categories
+           WHERE id = $1
+              OR slug = 'academic-clearance-documents'
+              OR LOWER(title) LIKE '%academic%clearance%'
+           ORDER BY sort_order ASC
+           LIMIT 1`,
+          [ACADEMIC_CLEARANCE_CATEGORY_ID]
+        );
+        if (catCheck.rows.length > 0) {
+          academicCategoryId = String(catCheck.rows[0].id);
+        } else {
+          await this.pool.query(
+            `INSERT INTO document_categories (id, slug, title, description, icon_name, sort_order, is_active, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, 2, TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+             ON CONFLICT (slug) DO NOTHING`,
+            [
+              ACADEMIC_CLEARANCE_CATEGORY_ID,
+              'academic-clearance-documents',
+              'ACADEMIC & CLEARANCE DOCUMENTS',
+              'Official academic, civil registration, clearance, and personal identification document processing services.',
+              'GraduationCap'
+            ]
+          );
+        }
+      } catch {
+        // fallback to default id if document_categories table isn't created yet
+      }
+
+      // Idempotently seed Birth Certificate Processing service (never overwrites admin edits once created)
+      const { service: birthSvc, fields: birthFields } = buildBirthCertificateServiceSeed(academicCategoryId);
+      const existingBirth = await this.pool.query(
+        `SELECT id FROM affidavit_services
+         WHERE id = $1 OR slug = $2 OR LOWER(title) = LOWER($3)
+         LIMIT 1`,
+        [birthSvc.id, birthSvc.slug, birthSvc.title]
+      );
+      if (existingBirth.rows.length === 0) {
+        const maxOrderRes = await this.pool.query('SELECT COALESCE(MAX(number_order), 42)::int AS max_order FROM affidavit_services');
+        const nextNum = Math.max(birthSvc.numberOrder, Number(maxOrderRes.rows[0]?.max_order || 42) + 1);
+        await this.pool.query(
+          `INSERT INTO affidavit_services (
+            id, number_order, slug, title, description, instructions, category_group,
+            category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
+            icon_name, external_url, external_instructions,
+            required_customer_fields, optional_customer_fields, required_document_types,
+            requires_passport_photo, requires_signature, fee_ngn, payment_required, is_active
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17::jsonb,$18::jsonb,$19,$20,$21,$22,$23)
+          ON CONFLICT (id) DO NOTHING`,
+          [
+            birthSvc.id,
+            nextNum,
+            birthSvc.slug,
+            birthSvc.title,
+            birthSvc.description,
+            birthSvc.instructions,
+            birthSvc.categoryGroup,
+            academicCategoryId,
+            birthSvc.fulfilmentMethod || 'admin_processing',
+            null,
+            birthSvc.estimatedMinutes ?? 60,
+            birthSvc.processingInfo || '',
+            birthSvc.iconName || 'FileCheck2',
+            '',
+            '',
+            JSON.stringify(birthSvc.requiredCustomerFields),
+            JSON.stringify(birthSvc.optionalCustomerFields || []),
+            JSON.stringify(birthSvc.requiredDocumentTypes),
+            false,
+            false,
+            birthSvc.feeNgn,
+            birthSvc.paymentRequired,
+            birthSvc.isActive
+          ]
+        );
+        for (const fld of birthFields) {
+          await this.pool.query(
+            `INSERT INTO affidavit_field_configs (
+              id, affidavit_service_id, field_key, label, field_type,
+              placeholder, help_text, options, is_required, sort_order
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10)
+            ON CONFLICT (affidavit_service_id, field_key) DO NOTHING`,
+            [
+              fld.id,
+              birthSvc.id,
+              fld.fieldKey,
+              fld.label,
+              fld.fieldType,
+              fld.placeholder || '',
+              fld.helpText || '',
+              JSON.stringify(fld.options || []),
+              fld.isRequired,
+              fld.sortOrder
+            ]
+          );
+        }
+      }
+
       console.log('[AFFIDAVIT_DB] PostgreSQL tables, Universal Engine & Manual Digital Delivery initialized.');
     } catch (err: any) {
       console.warn('[AFFIDAVIT_DB] PostgreSQL init error, engaging local JSON fallback:', err?.message || err);
@@ -639,6 +794,7 @@ export class AffidavitRepository {
       externalUrl: row.external_url || '',
       externalInstructions: row.external_instructions || '',
       requiredCustomerFields: Array.isArray(row.required_customer_fields) ? row.required_customer_fields : [],
+      optionalCustomerFields: Array.isArray(row.optional_customer_fields) ? row.optional_customer_fields : [],
       requiredDocumentTypes: Array.isArray(row.required_document_types) ? row.required_document_types : [],
       deliveryFields: this.normalizeDeliveryFields(row.delivery_fields),
       requiresPassportPhoto: Boolean(row.requires_passport_photo),
@@ -1073,14 +1229,14 @@ export class AffidavitRepository {
             ? `SELECT id, number_order, slug, title, description, instructions, category_group,
                       category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
                       icon_name, image_url, external_url, external_instructions,
-                      required_customer_fields, required_document_types, delivery_fields,
+                      required_customer_fields, optional_customer_fields, required_document_types, delivery_fields,
                       requires_passport_photo, requires_signature, fee_ngn, payment_required,
                       is_active, updated_at
                FROM affidavit_services ORDER BY number_order ASC`
             : `SELECT id, number_order, slug, title, description, instructions, category_group,
                       category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
                       icon_name, image_url, external_url, external_instructions,
-                      required_customer_fields, required_document_types, delivery_fields,
+                      required_customer_fields, optional_customer_fields, required_document_types, delivery_fields,
                       requires_passport_photo, requires_signature, fee_ngn, payment_required,
                       is_active, updated_at
                FROM affidavit_services WHERE is_active = TRUE ORDER BY number_order ASC`
@@ -1136,7 +1292,7 @@ export class AffidavitRepository {
           `SELECT id, number_order, slug, title, description, instructions, category_group,
                   category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
                   icon_name, image_url, external_url, external_instructions,
-                  required_customer_fields, required_document_types, delivery_fields,
+                  required_customer_fields, optional_customer_fields, required_document_types, delivery_fields,
                   requires_passport_photo, requires_signature, fee_ngn, payment_required,
                   is_active, updated_at
            FROM affidavit_services WHERE id = $1 OR slug = $1 LIMIT 1`,
@@ -1211,6 +1367,9 @@ export class AffidavitRepository {
       requiredCustomerFields: Array.isArray(updates.requiredCustomerFields)
         ? updates.requiredCustomerFields
         : existing.requiredCustomerFields,
+      optionalCustomerFields: Array.isArray(updates.optionalCustomerFields)
+        ? updates.optionalCustomerFields
+        : (existing.optionalCustomerFields || []),
       requiredDocumentTypes: Array.isArray(updates.requiredDocumentTypes)
         ? updates.requiredDocumentTypes
         : existing.requiredDocumentTypes,
@@ -1242,6 +1401,7 @@ export class AffidavitRepository {
             category_id = $13, fulfilment_method = $14, template_id = $15,
             estimated_minutes = $16, processing_info = $17, icon_name = $18,
             external_url = $19, external_instructions = $20, delivery_fields = $21::jsonb,
+            optional_customer_fields = $22::jsonb,
             updated_at = CURRENT_TIMESTAMP
           WHERE id = $1`,
           [
@@ -1265,7 +1425,8 @@ export class AffidavitRepository {
             merged.iconName || 'FileText',
             merged.externalUrl || '',
             merged.externalInstructions || '',
-            JSON.stringify(merged.deliveryFields || [])
+            JSON.stringify(merged.deliveryFields || []),
+            JSON.stringify(merged.optionalCustomerFields || [])
           ]
         );
         return await this.getServiceByIdOrSlug(id);
@@ -1451,6 +1612,7 @@ export class AffidavitRepository {
       externalUrl: String(input.externalUrl || '').trim(),
       externalInstructions: String(input.externalInstructions || '').trim(),
       requiredCustomerFields: reqCustomer,
+      optionalCustomerFields: Array.isArray(input.optionalCustomerFields) ? input.optionalCustomerFields : [],
       requiredDocumentTypes: reqDocs,
       deliveryFields: this.normalizeDeliveryFields(input.deliveryFields),
       requiresPassportPhoto: Boolean(input.requiresPassportPhoto),
@@ -1466,11 +1628,11 @@ export class AffidavitRepository {
         await this.pool.query(
           `INSERT INTO affidavit_services (
             id, number_order, slug, title, description, instructions, category_group,
-            required_customer_fields, required_document_types,
+            required_customer_fields, optional_customer_fields, required_document_types,
             requires_passport_photo, requires_signature, fee_ngn, payment_required, is_active,
             category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
             icon_name, external_url, external_instructions, delivery_fields
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23::jsonb)`,
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24::jsonb)`,
           [
             newService.id,
             newService.numberOrder,
@@ -1480,6 +1642,7 @@ export class AffidavitRepository {
             newService.instructions,
             newService.categoryGroup,
             JSON.stringify(newService.requiredCustomerFields),
+            JSON.stringify(newService.optionalCustomerFields || []),
             JSON.stringify(newService.requiredDocumentTypes),
             newService.requiresPassportPhoto,
             newService.requiresSignature,

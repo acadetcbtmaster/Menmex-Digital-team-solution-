@@ -6,14 +6,16 @@ import {
   AuthenticatedRequest,
   requireAdmin,
   requireAuth,
-  requireStudent
+  requireStudent,
+  signDocumentDownloadToken,
+  verifyDocumentDownloadToken
 } from './attestationAuth.ts';
 import type { AttestationRepository } from './attestationDb.ts';
 import type { AffidavitRepository } from './affidavitDb.ts';
 import { ensureApplicationCreatedForPayment } from './attestationRoutes.ts';
 import { generateDynamicPdfBuffer } from './dynamicPdfGenerator.ts';
 import { generateManualCardPdfBuffer } from './manualCardPdfGenerator.ts';
-import { sendManualDeliveryEmail } from './emailService.ts';
+import { sendManualDeliveryEmail, sendOfficialCertificateReadyEmail } from './emailService.ts';
 import {
   AFFIDAVIT_STATUSES,
   type AffidavitFieldConfig,
@@ -178,7 +180,11 @@ async function validateDynamicApplicationSubmission(params: {
     idNumber: 'Identification Number'
   };
 
+  const optionalCustomerSet = new Set(service.optionalCustomerFields || []);
   for (const fieldKey of service.requiredCustomerFields || []) {
+    if (optionalCustomerSet.has(fieldKey)) {
+      continue;
+    }
     if (fieldKey === 'passportPhoto') {
       if (!customerInfo.passportPhotoDocId) {
         return { ok: false, message: 'Passport Photograph is required for this service.' };
@@ -330,15 +336,28 @@ async function validateDynamicApplicationSubmission(params: {
   }
 
   for (const reqDoc of service.requiredDocumentTypes || []) {
-    if (!reqDoc.required) continue;
+    const isConditionallyRequired = Boolean(
+      reqDoc.requiredWhenFieldKey &&
+        reqDoc.requiredWhenEquals !== undefined &&
+        String(answerLookup.get(reqDoc.requiredWhenFieldKey) ?? '').trim().toLowerCase() ===
+          String(reqDoc.requiredWhenEquals).trim().toLowerCase()
+    );
+    if (!reqDoc.required && !isConditionallyRequired) continue;
     const found = attachedDocs.some((d) => d.documentCategory === reqDoc.categoryKey);
     if (!found) {
-      return { ok: false, message: `Required supporting upload missing: ${reqDoc.label}` };
+      return {
+        ok: false,
+        message: isConditionallyRequired
+          ? `Required supporting upload missing for "${reqDoc.requiredWhenEquals}": ${reqDoc.label}`
+          : `Required supporting upload missing: ${reqDoc.label}`
+      };
     }
   }
 
   return { ok: true, linkedDocIds: normalizedDocIds };
 }
+
+const activeSubmissionsInFlight = new Set<string>();
 
 export function registerAffidavitRoutes(
   app: Express,
@@ -866,16 +885,13 @@ export function registerAffidavitRoutes(
         return res.status(403).json({ success: false, message: 'Access denied to this document.' });
       }
 
-      // Strict release gate: customers cannot download unapproved/incomplete final delivery PDFs
+      // Strict release gate: customers cannot download unapproved/incomplete final processed documents
       if (req.auth!.role !== 'admin' && doc.isFinalProcessed && doc.applicationId) {
         const parentApp = await affidavitRepo.getApplicationById(doc.applicationId, { forCustomer: true });
-        if (
-          !parentApp ||
-          (parentApp.fulfilmentMethodSnapshot === 'manual_digital_delivery' && parentApp.status !== 'Completed')
-        ) {
+        if (!parentApp || parentApp.status !== 'Completed') {
           return res.status(403).json({
             success: false,
-            message: 'This delivery document is not yet approved for customer release.'
+            message: 'This document is not yet approved for customer release.'
           });
         }
       }
@@ -903,6 +919,53 @@ export function registerAffidavitRoutes(
       return res.status(404).json({ success: false, message: 'Stored file missing on server.' });
     } catch (err: any) {
       return res.status(403).json({ success: false, message: err?.message || 'Invalid file access request.' });
+    }
+  });
+
+  // Expiring HMAC-signed download endpoint for emailed official certificate links (strict owner + release verification)
+  app.get('/api/affidavits/documents/:docId/secure-download', async (req, res) => {
+    try {
+      const token = String(req.query.token || '').trim();
+      const verified = verifyDocumentDownloadToken(token);
+      if (!verified || verified.docId !== req.params.docId) {
+        return res.status(403).json({
+          success: false,
+          message: 'This download link is invalid or has expired. Please sign in to your MenMex dashboard to download your document.'
+        });
+      }
+
+      const doc = await affidavitRepo.getDocumentById(verified.docId);
+      if (!doc || doc.userId !== verified.userId || doc.applicationId !== verified.appId || !doc.isFinalProcessed) {
+        return res.status(403).json({ success: false, message: 'Access denied to this document.' });
+      }
+
+      const parentApp = await affidavitRepo.getApplicationById(verified.appId, { forCustomer: true });
+      if (!parentApp || parentApp.userId !== verified.userId || parentApp.status !== 'Completed') {
+        return res.status(403).json({
+          success: false,
+          message: 'This document is not currently available for download.'
+        });
+      }
+
+      const safeName = doc.originalFileName.replace(/["\r\n]/g, '');
+      res.setHeader('Content-Type', doc.mimeType || 'application/octet-stream');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+
+      if (doc.storedRelativePath) {
+        const fullPath = resolveConfinedPath(doc.storedRelativePath);
+        if (fs.existsSync(fullPath)) {
+          return res.sendFile(fullPath);
+        }
+      }
+      const dbBytes = await affidavitRepo.getDocumentFileBytes(doc.id);
+      if (dbBytes && dbBytes.length > 0) {
+        return res.send(dbBytes);
+      }
+      return res.status(404).json({ success: false, message: 'Stored document file is unavailable.' });
+    } catch (err: any) {
+      return res.status(403).json({ success: false, message: err?.message || 'Unable to verify download link.' });
     }
   });
 
@@ -1000,70 +1063,84 @@ export function registerAffidavitRoutes(
         }
       }
 
-      const customerSnapshot = customerInfo || {};
-      const submittedAnswers = Array.isArray(answers) ? answers : [];
-      const validation = await validateDynamicApplicationSubmission({
-        service,
-        userId,
-        customerInfo: customerSnapshot,
-        submittedAnswers,
-        documentIds: Array.isArray(documentIds) ? documentIds.map(String) : [],
-        affidavitRepo
-      });
-      if (!validation.ok) {
-        return res.status(400).json({ success: false, message: validation.message });
+      const submissionLockKey = verifiedPayment?.id ? `pay:${verifiedPayment.id}` : `free:${userId}:${service.id}`;
+      if (activeSubmissionsInFlight.has(submissionLockKey)) {
+        return res.status(409).json({
+          success: false,
+          code: 'DUPLICATE_SUBMISSION',
+          message: 'Your application is already being submitted. Please wait a moment and check My Applications.'
+        });
       }
+      activeSubmissionsInFlight.add(submissionLockKey);
 
-      await affidavitRepo.upsertCustomerProfile(userId, customerSnapshot, {
-        fullName: user.fullName || req.auth!.name,
-        email: user.email || req.auth!.email,
-        phoneNumber: user.phoneNumber || ''
-      });
+      try {
+        const customerSnapshot = customerInfo || {};
+        const submittedAnswers = Array.isArray(answers) ? answers : [];
+        const validation = await validateDynamicApplicationSubmission({
+          service,
+          userId,
+          customerInfo: customerSnapshot,
+          submittedAnswers,
+          documentIds: Array.isArray(documentIds) ? documentIds.map(String) : [],
+          affidavitRepo
+        });
+        if (!validation.ok) {
+          return res.status(400).json({ success: false, message: validation.message });
+        }
 
-      const fieldMap = new Map((service.fields || []).map((f) => [f.fieldKey, f]));
-      const normalizedAnswers = submittedAnswers.map((a: any) => ({
-        fieldKey: String(a.fieldKey || ''),
-        fieldLabel: fieldMap.get(String(a.fieldKey || ''))?.label || String(a.fieldLabel || a.fieldKey || ''),
-        fieldValue: String(a.fieldValue ?? '').trim()
-      }));
+        await affidavitRepo.upsertCustomerProfile(userId, customerSnapshot, {
+          fullName: user.fullName || req.auth!.name,
+          email: user.email || req.auth!.email,
+          phoneNumber: user.phoneNumber || ''
+        });
 
-      const categories = await attestationRepo.listDocumentCategories(true);
-      const catRecord = categories.find((c) => c.id === (service.categoryId || 'cat-affidavits-attestations'));
+        const fieldMap = new Map((service.fields || []).map((f) => [f.fieldKey, f]));
+        const normalizedAnswers = submittedAnswers.map((a: any) => ({
+          fieldKey: String(a.fieldKey || ''),
+          fieldLabel: fieldMap.get(String(a.fieldKey || ''))?.label || String(a.fieldLabel || a.fieldKey || ''),
+          fieldValue: String(a.fieldValue ?? '').trim()
+        }));
 
-      const created = await affidavitRepo.createApplication({
-        userId,
-        service,
-        categoryName: catRecord?.title || service.categoryGroup,
-        customerInfoSnapshot: customerSnapshot,
-        answers: normalizedAnswers,
-        documentIds: validation.linkedDocIds,
-        declarationConfirmed: Boolean(declarationConfirmed),
-        actorName: user.fullName || req.auth!.name,
-        paymentId: verifiedPayment?.id || null,
-        paymentReference: verifiedPayment?.reference || null
-      });
+        const categories = await attestationRepo.listDocumentCategories(true);
+        const catRecord = categories.find((c) => c.id === (service.categoryId || 'cat-affidavits-attestations'));
 
-      if (notifyHook) {
-        const applicantFullName =
-          `${customerSnapshot.firstName || ''} ${customerSnapshot.surname || ''}`.trim() || req.auth!.name;
-        await notifyHook(
-          `[SERVICE] ${created.referenceNumber}`,
-          applicantFullName,
-          String(customerSnapshot.phoneNumber || user?.phoneNumber || ''),
-          String(customerSnapshot.email || user?.email || ''),
-          `New application submitted for ${service.title} (${created.referenceNumber})`,
-          {
-            eventType: 'new_application',
-            dedupeKey: `service_app:${created.id}`,
-            referenceNumber: created.referenceNumber,
-            serviceTitle: service.title,
-            categoryName: catRecord?.title || service.categoryGroup,
-            submittedAt: created.createdAt
-          }
-        ).catch(() => {});
+        const created = await affidavitRepo.createApplication({
+          userId,
+          service,
+          categoryName: catRecord?.title || service.categoryGroup,
+          customerInfoSnapshot: customerSnapshot,
+          answers: normalizedAnswers,
+          documentIds: validation.linkedDocIds,
+          declarationConfirmed: Boolean(declarationConfirmed),
+          actorName: user.fullName || req.auth!.name,
+          paymentId: verifiedPayment?.id || null,
+          paymentReference: verifiedPayment?.reference || null
+        });
+
+        if (notifyHook) {
+          const applicantFullName =
+            `${customerSnapshot.firstName || ''} ${customerSnapshot.surname || ''}`.trim() || req.auth!.name;
+          await notifyHook(
+            `[SERVICE] ${created.referenceNumber}`,
+            applicantFullName,
+            String(customerSnapshot.phoneNumber || user?.phoneNumber || ''),
+            String(customerSnapshot.email || user?.email || ''),
+            `New application submitted for ${service.title} (${created.referenceNumber})`,
+            {
+              eventType: 'new_application',
+              dedupeKey: `service_app:${created.id}`,
+              referenceNumber: created.referenceNumber,
+              serviceTitle: service.title,
+              categoryName: catRecord?.title || service.categoryGroup,
+              submittedAt: created.createdAt
+            }
+          ).catch(() => {});
+        }
+
+        res.status(201).json({ success: true, application: created });
+      } finally {
+        activeSubmissionsInFlight.delete(submissionLockKey);
       }
-
-      res.status(201).json({ success: true, application: created });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err?.message || 'Failed to submit service application.' });
     }
@@ -1080,8 +1157,10 @@ export function registerAffidavitRoutes(
       }
       if (
         ![
+          'Pending',
           'Correction Required',
           'Requires Correction',
+          'Awaiting Supporting Documents',
           'Awaiting Additional Information',
           'Submitted',
           'Awaiting Processing',
@@ -1759,7 +1838,7 @@ export function registerAffidavitRoutes(
         return res.status(404).json({ success: false, message: 'Application not found.' });
       }
 
-      if (notifyHook && (notifyCustomer || ['Correction Required', 'Awaiting Additional Information', 'Approved', 'Ready for Collection', 'Completed', 'Rejected'].includes(updated.status))) {
+      if (notifyHook && (notifyCustomer || ['Correction Required', 'Awaiting Supporting Documents', 'Awaiting Additional Information', 'Approved', 'Ready for Collection', 'Completed', 'Rejected'].includes(updated.status))) {
         const snap = updated.customerInfoSnapshot || {};
         const name = `${snap.firstName || ''} ${snap.surname || ''}`.trim() || updated.userFullName || 'Customer';
         const noteSuffix = correctionNote
@@ -2072,19 +2151,20 @@ export function registerAffidavitRoutes(
       const targetStatus: AffidavitStatus =
         markReadyStatus && AFFIDAVIT_STATUSES.includes(markReadyStatus)
           ? markReadyStatus
-          : appRecord.status === 'Completed'
-          ? 'Completed'
-          : 'Ready for Collection';
+          : appRecord.status;
 
       const now = new Date().toISOString();
       const updated = await affidavitRepo.updateApplicationByAdmin(appRecord.id, {
         status: targetStatus,
         finalDocumentId: finalDoc.id,
-        fulfilledAt: now,
-        fulfilledBy: req.auth!.userId,
+        fulfilledAt: targetStatus === 'Completed' ? now : undefined,
+        fulfilledBy: targetStatus === 'Completed' ? req.auth!.userId : undefined,
         adminId: req.auth!.userId,
         adminName: req.auth!.name || 'Administrator',
-        historyNote: `Attached processed official file (${safeOriginalName})`
+        historyNote:
+          targetStatus === 'Completed'
+            ? `Attached and released authorised official file (${safeOriginalName})`
+            : `Uploaded authorised official file (${safeOriginalName}) — awaiting final admin approval & release.`
       });
 
       const cleanDoc = { ...finalDoc };
@@ -2092,6 +2172,120 @@ export function registerAffidavitRoutes(
       res.status(201).json({ success: true, application: updated, document: cleanDoc });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err?.message || 'Failed to upload processed document.' });
+    }
+  });
+
+  // Explicit Admin Approval & Release for manually processed certificates (strict duplicate-release guard + signed email link)
+  app.post('/api/admin/affidavits/applications/:id/approve-release', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const appRecord = await affidavitRepo.getApplicationById(req.params.id);
+      if (!appRecord) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      const finalDoc =
+        appRecord.finalDocument ||
+        (appRecord.finalDocumentId ? await affidavitRepo.getDocumentById(appRecord.finalDocumentId) : null);
+      if (!finalDoc) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please upload the authorised certificate or processed document before approving and releasing.'
+        });
+      }
+
+      const forceResend = Boolean(req.body?.forceResend);
+      if (appRecord.status === 'Completed' && appRecord.fulfilledAt && !forceResend) {
+        return res.status(409).json({
+          success: false,
+          code: 'ALREADY_RELEASED',
+          message: 'This application has already been approved and released. Use Resend Release Email if you wish to notify the customer again.'
+        });
+      }
+
+      const now = new Date().toISOString();
+      const adminName = req.auth!.name || 'Administrator';
+      const updated = await affidavitRepo.updateApplicationByAdmin(appRecord.id, {
+        status: 'Completed',
+        finalDocumentId: finalDoc.id,
+        adminNotes: req.body?.adminNotes !== undefined ? String(req.body.adminNotes) : undefined,
+        fulfilmentPayload: {
+          ...(appRecord.fulfilmentPayload || {}),
+          method: appRecord.fulfilmentMethodSnapshot || 'admin_processing',
+          deliveredAt: appRecord.fulfilledAt || now,
+          deliveredByName: adminName
+        },
+        fulfilledAt: appRecord.fulfilledAt || now,
+        fulfilledBy: req.auth!.userId,
+        adminId: req.auth!.userId,
+        adminName,
+        historyNote: forceResend
+          ? `Resent certificate release notification (${finalDoc.originalFileName}).`
+          : `Approved and released authorised document (${finalDoc.originalFileName}) for customer download.`
+      });
+
+      const baseUrl = getBaseUrl(req);
+      const token = signDocumentDownloadToken(
+        { docId: finalDoc.id, userId: appRecord.userId, appId: appRecord.id },
+        60 * 60 * 24 * 7
+      );
+      const secureDownloadUrl = `${baseUrl}/api/affidavits/documents/${encodeURIComponent(finalDoc.id)}/secure-download?token=${encodeURIComponent(token)}`;
+      const portalUrl = `${baseUrl}/`;
+
+      const snap = appRecord.customerInfoSnapshot || {};
+      const customerName =
+        `${snap.firstName || ''} ${snap.surname || ''}`.trim() || appRecord.userFullName || 'Customer';
+      const customerEmail = String(snap.email || appRecord.userEmail || '').trim();
+
+      const emailResult = await sendOfficialCertificateReadyEmail({
+        to: customerEmail,
+        customerName,
+        serviceTitle: appRecord.affidavitTitleSnapshot,
+        referenceNumber: appRecord.referenceNumber,
+        fileName: finalDoc.originalFileName,
+        portalUrl,
+        secureDownloadUrl,
+        expiresInDays: 7
+      });
+
+      await attestationRepo.addAuditLog({
+        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        applicationId: appRecord.id,
+        userId: req.auth!.userId,
+        actorRole: 'admin',
+        action: forceResend ? 'admin_certificate_email_resent' : 'admin_certificate_approved_released',
+        details: {
+          referenceNumber: appRecord.referenceNumber,
+          documentId: finalDoc.id,
+          emailStatus: emailResult.status,
+          emailSentTo: emailResult.sentTo
+        },
+        createdAt: now
+      });
+
+      if (notifyHook && !forceResend) {
+        await notifyHook(
+          `[CERTIFICATE READY] ${appRecord.referenceNumber}`,
+          customerName,
+          String(snap.phoneNumber || appRecord.userPhone || ''),
+          customerEmail,
+          `Your ${appRecord.affidavitTitleSnapshot} (${appRecord.referenceNumber}) has been approved and released. Download it securely from your MenMex dashboard.`,
+          {
+            eventType: 'status_update',
+            referenceNumber: appRecord.referenceNumber,
+            serviceTitle: appRecord.affidavitTitleSnapshot
+          }
+        ).catch(() => {});
+      }
+
+      res.json({
+        success: true,
+        application: updated,
+        emailResult,
+        message: forceResend
+          ? emailResult.message
+          : `Certificate approved and released to customer dashboard. ${emailResult.message}`
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to approve and release certificate.' });
     }
   });
 
