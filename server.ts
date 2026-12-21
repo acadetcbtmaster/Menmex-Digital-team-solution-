@@ -66,20 +66,35 @@ const { Pool } = pg;
 // Database Configuration (Cloud PostgreSQL with local fallback)
 const DATABASE_URL = process.env.DATABASE_URL;
 let pgPool: pg.Pool | null = null;
+let lastDbErrorCode: string | null = null;
+let lastDbConnectedAt: string | null = null;
+let dbReconnectTimer: ReturnType<typeof setInterval> | null = null;
+let isReconnectingDb = false;
+
+function createPgPool(connectionString: string): pg.Pool {
+  const pool = new Pool({
+    connectionString,
+    connectionTimeoutMillis: 15000,
+    idleTimeoutMillis: 30000,
+    max: 10,
+    ssl:
+      connectionString.includes('localhost') || connectionString.includes('127.0.0.1')
+        ? false
+        : { rejectUnauthorized: false }
+  });
+  pool.on('error', (err: any) => {
+    console.warn('[DATABASE] PostgreSQL pool warning:', err?.code || err?.message || err);
+  });
+  return pool;
+}
 
 if (DATABASE_URL) {
   try {
-    pgPool = new Pool({
-      connectionString: DATABASE_URL,
-      connectionTimeoutMillis: 4000,
-      ssl: DATABASE_URL.includes('localhost') ? false : { rejectUnauthorized: false }
-    });
-    pgPool.on('error', (err: any) => {
-      console.warn('[DATABASE] PostgreSQL pool warning:', err?.message || err);
-    });
+    pgPool = createPgPool(DATABASE_URL);
     console.log('[DATABASE] Cloud PostgreSQL URL detected, initializing pool...');
-  } catch (err) {
-    console.warn('[DATABASE] Failed to initialize PostgreSQL pool, using local store:', err);
+  } catch (err: any) {
+    lastDbErrorCode = String(err?.code || 'POOL_INIT_ERROR');
+    console.warn('[DATABASE] Failed to initialize PostgreSQL pool, using local store:', err?.message || err);
     pgPool = null;
   }
 } else {
@@ -158,43 +173,168 @@ function saveLocalBackup(data: AppDatabase): void {
 // In-Memory Database Cache (serves sub-millisecond API responses)
 let cachedDb: AppDatabase = readLocalDatabase();
 
-// Connect and Synchronize with Cloud PostgreSQL
-async function initDatabase(): Promise<void> {
+// Helper to pull & hydrate PostgreSQL into all stores cleanly
+async function hydrateFromPostgresPool(activePool: pg.Pool): Promise<void> {
+  await activePool.query(`
+    CREATE TABLE IF NOT EXISTS mnx_store (
+      key VARCHAR(64) PRIMARY KEY,
+      data JSONB NOT NULL,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+  console.log('[DATABASE] PostgreSQL table mnx_store is ready.');
+
+  const res = await activePool.query('SELECT data FROM mnx_store WHERE key = $1 LIMIT 1', ['database']);
+  if (res.rows.length > 0 && res.rows[0].data) {
+    cachedDb = normalizeDb(res.rows[0].data);
+    console.log('[DATABASE] Successfully loaded live data from Cloud PostgreSQL.');
+    saveLocalBackup(cachedDb);
+  } else {
+    console.log('[DATABASE] No database row found in mnx_store yet; seeding Cloud PostgreSQL...');
+    await activePool.query(
+      'INSERT INTO mnx_store (key, data, updated_at) VALUES ($1, $2, CURRENT_TIMESTAMP) ON CONFLICT (key) DO NOTHING',
+      ['database', JSON.stringify(cachedDb)]
+    );
+  }
+  lastDbErrorCode = null;
+  lastDbConnectedAt = new Date().toISOString();
+}
+
+function isUnresolvableHostError(code: string | null | undefined): boolean {
+  if (!code) return false;
+  return ['ENOTFOUND', 'EAI_AGAIN', 'ERR_INVALID_URL', 'POOL_INIT_ERROR'].includes(code);
+}
+
+function clearBackgroundDbReconnect(): void {
+  if (dbReconnectTimer) {
+    clearInterval(dbReconnectTimer);
+    dbReconnectTimer = null;
+  }
+}
+
+function scheduleBackgroundDbReconnect(): void {
+  if (!DATABASE_URL || dbReconnectTimer) return;
+  const maxBgAttempts = 3;
+  let attempts = 0;
+
+  dbReconnectTimer = setInterval(async () => {
+    if (pgPool || !DATABASE_URL) {
+      clearBackgroundDbReconnect();
+      return;
+    }
+    if (isReconnectingDb) return;
+
+    attempts += 1;
+    const result = await tryReconnectPostgres({ manual: false });
+    if (result.ok || isUnresolvableHostError(result.errorCode) || attempts >= maxBgAttempts) {
+      clearBackgroundDbReconnect();
+    }
+  }, 60000);
+  if (typeof dbReconnectTimer.unref === 'function') {
+    dbReconnectTimer.unref();
+  }
+}
+
+async function tryReconnectPostgres(options: { manual?: boolean } = {}): Promise<{ ok: boolean; errorCode: string | null }> {
+  const { manual = false } = options;
+  if (!DATABASE_URL) return { ok: false, errorCode: 'NO_DATABASE_URL' };
   if (pgPool) {
     try {
-      await pgPool.query(`
-        CREATE TABLE IF NOT EXISTS mnx_store (
-          key VARCHAR(64) PRIMARY KEY,
-          data JSONB NOT NULL,
-          updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-        );
-      `);
-      console.log('[DATABASE] PostgreSQL table mnx_store is ready.');
+      await pgPool.query('SELECT 1');
+      lastDbErrorCode = null;
+      return { ok: true, errorCode: null };
+    } catch (err: any) {
+      lastDbErrorCode = String(err?.code || err?.message || 'QUERY_FAILED').slice(0, 80);
+    }
+  }
+  if (isReconnectingDb) {
+    return { ok: false, errorCode: 'RECONNECT_IN_PROGRESS' };
+  }
+  isReconnectingDb = true;
+  let candidatePool: pg.Pool | null = null;
+  try {
+    candidatePool = createPgPool(DATABASE_URL);
+    await candidatePool.query('SELECT 1');
+    await hydrateFromPostgresPool(candidatePool);
 
-      const res = await pgPool.query('SELECT data FROM mnx_store WHERE key = $1 LIMIT 1', ['database']);
-      if (res.rows.length > 0 && res.rows[0].data) {
-        cachedDb = normalizeDb(res.rows[0].data);
-        console.log('[DATABASE] Successfully loaded live data from Cloud PostgreSQL.');
-        saveLocalBackup(cachedDb);
+    pgPool = candidatePool;
+    attestationRepo.setPool(pgPool);
+    affidavitRepo.setPool(pgPool);
+    adminAccountsStore.setPool(pgPool);
+    passwordResetStore.setPool(pgPool);
+
+    await attestationRepo.initialize();
+    await affidavitRepo.initialize();
+    await adminNotificationService.initialize();
+    await adminAccountsStore.initialize();
+    await passwordResetStore.initialize();
+
+    clearBackgroundDbReconnect();
+    console.log('[DATABASE] Reconnected to Cloud PostgreSQL and reloaded live data.');
+    return { ok: true, errorCode: null };
+  } catch (err: any) {
+    const code = String(err?.code || err?.name || 'CONNECTION_FAILED').slice(0, 80);
+    lastDbErrorCode = code;
+    if (manual || !isUnresolvableHostError(code)) {
+      console.warn(`[DATABASE] PostgreSQL reconnect attempt failed (${code}).`);
+    } else {
+      console.log(`[DATABASE] Cloud PostgreSQL host unreachable (${code}); continuing with local JSON store.`);
+    }
+    if (candidatePool) {
+      candidatePool.end().catch(() => {});
+    }
+    return { ok: false, errorCode: code };
+  } finally {
+    isReconnectingDb = false;
+  }
+}
+
+// Connect and Synchronize with Cloud PostgreSQL (with startup retries for cold-starting databases)
+async function initDatabase(): Promise<void> {
+  if (!pgPool && DATABASE_URL) {
+    try {
+      pgPool = createPgPool(DATABASE_URL);
+    } catch (err: any) {
+      lastDbErrorCode = String(err?.code || 'POOL_INIT_ERROR');
+      pgPool = null;
+    }
+  }
+  const activePool = pgPool;
+  if (!activePool) return;
+
+  const maxAttempts = 2;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await hydrateFromPostgresPool(activePool);
+      return;
+    } catch (err: any) {
+      const code = String(err?.code || err?.message || 'Connection failed').slice(0, 80);
+      lastDbErrorCode = code;
+      const unresolvable = isUnresolvableHostError(code);
+      if (!unresolvable && attempt < maxAttempts) {
+        console.warn(`[DATABASE] PostgreSQL connection attempt ${attempt}/${maxAttempts} failed (${code}); retrying...`);
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+      if (unresolvable) {
+        console.log(
+          `[DATABASE] Cloud PostgreSQL host is unreachable from this network (${code}). Using local JSON store; manual reconnect remains available via /api/admin/database/reconnect.`
+        );
       } else {
-        console.log('[DATABASE] Seeding Cloud PostgreSQL with initial data...');
-        await pgPool.query(
-          'INSERT INTO mnx_store (key, data, updated_at) VALUES ($1, $2, CURRENT_TIMESTAMP) ON CONFLICT (key) DO UPDATE SET data = $2, updated_at = CURRENT_TIMESTAMP',
-          ['database', JSON.stringify(cachedDb)]
+        console.warn(
+          `[DATABASE] Cloud PostgreSQL unreachable (${code}). Using local JSON store temporarily and scheduling background reconnect.`
         );
       }
-    } catch (err: any) {
-      const reason = err?.code || err?.message || 'Connection failed';
-      console.warn(
-        `[DATABASE] Cloud PostgreSQL unreachable (${reason}). Switching cleanly to local JSON store (data/database.json & data/attestation_db.json).`
-      );
-      const unreachablePool = pgPool;
       pgPool = null;
       attestationRepo.setPool(null);
       affidavitRepo.setPool(null);
       adminAccountsStore.setPool(null);
       passwordResetStore.setPool(null);
-      unreachablePool.end().catch(() => {});
+      activePool.end().catch(() => {});
+      if (!unresolvable) {
+        scheduleBackgroundDbReconnect();
+      }
+      return;
     }
   }
 }
@@ -336,7 +476,22 @@ app.get('/api/database/status', (_req, res) => {
       : DATABASE_URL
       ? 'Local File Store (Cloud PostgreSQL host unreachable from current network)'
       : 'Local File Store (Ready for PostgreSQL)',
-    databaseUrlSet: Boolean(DATABASE_URL)
+    databaseUrlSet: Boolean(DATABASE_URL),
+    lastErrorCode: pgPool ? null : lastDbErrorCode,
+    lastConnectedAt: lastDbConnectedAt
+  });
+});
+
+app.post('/api/admin/database/reconnect', requireAdmin, async (_req, res) => {
+  const result = await tryReconnectPostgres({ manual: true });
+  res.status(result.ok ? 200 : 503).json({
+    success: result.ok,
+    isCloudDatabase: Boolean(pgPool),
+    errorCode: result.errorCode,
+    lastConnectedAt: lastDbConnectedAt,
+    message: result.ok
+      ? 'Reconnected to Cloud PostgreSQL and reloaded live data.'
+      : `Could not reach Cloud PostgreSQL (${result.errorCode || 'UNKNOWN'}).`
   });
 });
 
