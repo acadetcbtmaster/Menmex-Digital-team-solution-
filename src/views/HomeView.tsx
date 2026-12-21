@@ -11,7 +11,8 @@ import {
   Phone,
   MessageCircle,
   ShieldCheck,
-  ChevronRight
+  ChevronRight,
+  Eye
 } from 'lucide-react';
 import { VerifiedBadge } from '../components/VerifiedBadge.tsx';
 
@@ -90,9 +91,21 @@ export const HomeView: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             {/* Hero Copy */}
             <div className="lg:col-span-6 space-y-6">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#E5E7EB] text-xs font-semibold text-[#2563EB]">
-                <ShieldCheck className="w-4 h-4 text-[#38BDF8]" />
-                <span>MenMex Digital Solution Team</span>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#E5E7EB] text-xs font-semibold text-[#2563EB]">
+                  <ShieldCheck className="w-4 h-4 text-[#38BDF8]" />
+                  <span>MenMex Digital Solution Team</span>
+                </div>
+                <div
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 border border-[#E5E7EB] text-xs font-semibold text-[#111827]"
+                  aria-label="Website visits"
+                >
+                  <Eye className="w-3.5 h-3.5 text-[#2563EB]" />
+                  <span className="font-mono-nums font-bold text-[#2563EB]">
+                    {(data?.settings?.websiteViews ?? 1428).toLocaleString()}
+                  </span>
+                  <span className="text-slate-500 font-medium">website visits</span>
+                </div>
               </div>
 
               <h1 className="text-3xl sm:text-5xl font-extrabold text-[#111827] tracking-tight leading-[1.12] text-balance">

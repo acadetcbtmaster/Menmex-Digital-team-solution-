@@ -9,6 +9,8 @@ import {
   UserProfileRecord
 } from '../types/attestation.ts';
 import { AttestationDocumentPreview } from './AttestationDocumentPreview.tsx';
+import { PdfCanvasViewer } from './DocumentPreviewModal.tsx';
+import { downloadFromObjectUrl, triggerBlobDownload } from '../utils/fileActions.ts';
 import {
   Search,
   FileText,
@@ -311,14 +313,7 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
         return;
       }
       const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${app.referenceNumber}-Parent-Guardian-Attestation.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(blob, `${app.referenceNumber}-Parent-Guardian-Attestation.pdf`, 'application/pdf');
     } catch {
       showToast('error', 'Unable to download official PDF.');
     }
@@ -1098,21 +1093,21 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                       Live Server A4 PDF Output Preview
                     </span>
                     {previewPdfUrl && (
-                      <a
-                        href={previewPdfUrl}
-                        download={`${selectedApp.referenceNumber}-PREVIEW.pdf`}
-                        className="text-xs font-semibold text-[#2563EB] hover:underline flex items-center gap-1"
+                      <button
+                        type="button"
+                        onClick={() => downloadFromObjectUrl(previewPdfUrl, `${selectedApp.referenceNumber}-PREVIEW.pdf`)}
+                        className="text-xs font-semibold text-[#2563EB] hover:underline flex items-center gap-1 cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Download Preview Copy</span>
-                      </a>
+                      </button>
                     )}
                   </div>
                   {previewPdfUrl ? (
-                    <iframe
-                      title="Attestation PDF Preview"
-                      src={previewPdfUrl}
-                      className="w-full h-[760px] border border-[#E5E7EB] rounded-xl"
+                    <PdfCanvasViewer
+                      url={previewPdfUrl}
+                      name={`${selectedApp.referenceNumber}-PREVIEW.pdf`}
+                      maxHeightClass="max-h-[720px]"
                     />
                   ) : (
                     <div className="h-96 flex items-center justify-center text-xs text-slate-500">

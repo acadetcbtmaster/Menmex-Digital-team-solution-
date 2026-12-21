@@ -82,8 +82,10 @@ export const ResourcesView: React.FC = () => {
     const a = document.createElement('a');
     a.href = url;
     a.download = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => a.remove(), 100);
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
   };
 
   return (

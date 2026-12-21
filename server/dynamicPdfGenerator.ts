@@ -816,14 +816,8 @@ export async function generateDynamicPdfBuffer(
       uploadRootDir,
       isPreviewSample,
       rawDocumentsWithPaths,
-      ninTaxIdOverride: options.ninTaxIdOverride,
-      ninNumberOverride: options.ninNumberOverride,
       issueDateOverride: options.issueDateOverride,
-      backSectionNotesOverride: options.backSectionNotesOverride,
-      passportPhotoBufferOverride: options.passportPhotoBufferOverride,
-      portalUrl: options.portalUrl,
-      supportEmail: options.supportEmail,
-      supportPhone: options.supportPhone
+      passportPhotoBufferOverride: options.passportPhotoBufferOverride
     });
   }
 

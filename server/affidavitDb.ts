@@ -37,6 +37,7 @@ import type {
   AffidavitServiceRecord,
   AffidavitStatus,
   AffidavitStatusHistoryRecord,
+  ApplicationNoteExchange,
   CustomerAffidavitProfile,
   DeliveryFieldConfig,
   DocumentTemplateRecord,
@@ -223,6 +224,26 @@ export class AffidavitRepository {
         if (existingNinInfoTplIdx === -1) {
           existingTemplates.push(freshNinInfoTpl);
           templatesMutated = true;
+        } else {
+          const curTpl = existingTemplates[existingNinInfoTplIdx];
+          if (
+            curTpl.name === 'NIN Information Summary (Compact Horizontal Card)' ||
+            curTpl.headerBannerText === 'MenMex Digital Solution Team' ||
+            !curTpl.fieldMappings?.configuredIssueDate
+          ) {
+            existingTemplates[existingNinInfoTplIdx] = {
+              ...curTpl,
+              ...freshNinInfoTpl,
+              fieldMappings: {
+                ...freshNinInfoTpl.fieldMappings,
+                ...(curTpl.fieldMappings?.configuredIssueDate
+                  ? { configuredIssueDate: curTpl.fieldMappings.configuredIssueDate }
+                  : {})
+              },
+              createdAt: curTpl.createdAt || freshNinInfoTpl.createdAt
+            };
+            templatesMutated = true;
+          }
         }
 
         const lgaSeed = buildLgaIdentificationServiceSeed();
@@ -319,6 +340,41 @@ export class AffidavitRepository {
             if (!fldMap.has(f.id)) fldMap.set(f.id, f);
           }
           ninInfoSvcMutated = true;
+        } else if (existingNinInfoSvc.id === NIN_INFO_SUMMARY_SERVICE_ID) {
+          const obsoleteFieldKeys = new Set(['tax_id_ref', 'issue_date', 'additional_notes']);
+          const hasObsoleteFields = Array.from(fldMap.values()).some(
+            (f) => f.affidavitServiceId === NIN_INFO_SUMMARY_SERVICE_ID && obsoleteFieldKeys.has(f.fieldKey)
+          );
+          const hasLegacyCustomerFields =
+            Array.isArray(existingNinInfoSvc.requiredCustomerFields) &&
+            (existingNinInfoSvc.requiredCustomerFields.includes('dateOfBirth') ||
+              existingNinInfoSvc.requiredCustomerFields.includes('phoneNumber') ||
+              existingNinInfoSvc.requiredCustomerFields.includes('email'));
+          const existingNinField = fldMap.get('fld-nin-info-nin');
+          const needsNinValidationUpgrade = Boolean(existingNinField && !existingNinField.isRequired);
+
+          if (hasObsoleteFields || hasLegacyCustomerFields || needsNinValidationUpgrade || !existingNinInfoSvc.configuredIssueDate) {
+            svcMap.set(NIN_INFO_SUMMARY_SERVICE_ID, {
+              ...existingNinInfoSvc,
+              description: ninInfoSeed.service.description,
+              instructions: ninInfoSeed.service.instructions,
+              processingInfo: ninInfoSeed.service.processingInfo,
+              configuredIssueDate:
+                existingNinInfoSvc.configuredIssueDate || ninInfoSeed.service.configuredIssueDate,
+              requiredCustomerFields: ninInfoSeed.service.requiredCustomerFields,
+              optionalCustomerFields: ninInfoSeed.service.optionalCustomerFields,
+              requiresPassportPhoto: true
+            });
+            for (const [k, f] of Array.from(fldMap.entries())) {
+              if (f.affidavitServiceId === NIN_INFO_SUMMARY_SERVICE_ID && obsoleteFieldKeys.has(f.fieldKey)) {
+                fldMap.delete(k);
+              }
+            }
+            for (const seedFld of ninInfoSeed.fields) {
+              fldMap.set(seedFld.id, seedFld);
+            }
+            ninInfoSvcMutated = true;
+          }
         }
 
         const migrated: LocalAffidavitStore = {
@@ -826,6 +882,24 @@ export class AffidavitRepository {
         }
       }
 
+      // Ensure configured_issue_date and revision-note columns exist on affidavit_services
+      await this.pool.query(
+        `ALTER TABLE affidavit_services
+           ADD COLUMN IF NOT EXISTS configured_issue_date TEXT NOT NULL DEFAULT '';`
+      );
+      await this.pool.query(
+        `ALTER TABLE affidavit_services
+           ADD COLUMN IF NOT EXISTS allow_applicant_revision_notes BOOLEAN NOT NULL DEFAULT TRUE;`
+      );
+      await this.pool.query(
+        `ALTER TABLE affidavit_services
+           ADD COLUMN IF NOT EXISTS revision_note_label TEXT NOT NULL DEFAULT 'Information / Note for Applicant to Review & Edit';`
+      );
+      await this.pool.query(
+        `ALTER TABLE affidavit_applications
+           ADD COLUMN IF NOT EXISTS note_exchanges JSONB NOT NULL DEFAULT '[]'::jsonb;`
+      );
+
       // Idempotently seed NIN Information Summary template & automated PDF service
       const ninInfoTpl = buildNinInfoSummaryTemplateSeed();
       await this.pool.query(
@@ -866,6 +940,41 @@ export class AffidavitRepository {
         ]
       );
 
+      // Upgrade previous unmodified NIN Information Summary template seed to MenMex-free A4 portrait two-panel layout
+      await this.pool.query(
+        `UPDATE document_templates SET
+          name = $2,
+          description = $3,
+          header_banner_text = $4,
+          sub_header_text = $5,
+          body_blocks = $6::jsonb,
+          footer_signature_text = $7,
+          margin_top = $8,
+          margin_right = $9,
+          margin_bottom = $10,
+          margin_left = $11,
+          show_submission_date = $12,
+          field_mappings = $13::jsonb,
+          updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1
+           AND (name = 'NIN Information Summary (Compact Horizontal Card)' OR header_banner_text = 'MenMex Digital Solution Team')`,
+        [
+          ninInfoTpl.id,
+          ninInfoTpl.name,
+          ninInfoTpl.description,
+          ninInfoTpl.headerBannerText,
+          ninInfoTpl.subHeaderText,
+          JSON.stringify(ninInfoTpl.bodyBlocks),
+          ninInfoTpl.footerSignatureText,
+          ninInfoTpl.marginTop,
+          ninInfoTpl.marginRight,
+          ninInfoTpl.marginBottom,
+          ninInfoTpl.marginLeft,
+          ninInfoTpl.showSubmissionDate,
+          JSON.stringify(ninInfoTpl.fieldMappings)
+        ]
+      );
+
       const { service: ninInfoSvc, fields: ninInfoFields } = buildNinInfoSummaryServiceSeed(academicCategoryId);
       const existingNinInfo = await this.pool.query(
         `SELECT id FROM affidavit_services
@@ -879,11 +988,11 @@ export class AffidavitRepository {
         await this.pool.query(
           `INSERT INTO affidavit_services (
             id, number_order, slug, title, description, instructions, category_group,
-            category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
+            category_id, fulfilment_method, template_id, configured_issue_date, estimated_minutes, processing_info,
             icon_name, external_url, external_instructions,
             required_customer_fields, optional_customer_fields, required_document_types,
             requires_passport_photo, requires_signature, fee_ngn, payment_required, is_active
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17::jsonb,$18::jsonb,$19,$20,$21,$22,$23)
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,$19::jsonb,$20,$21,$22,$23,$24)
           ON CONFLICT (id) DO NOTHING`,
           [
             ninInfoSvc.id,
@@ -896,6 +1005,7 @@ export class AffidavitRepository {
             academicCategoryId,
             ninInfoSvc.fulfilmentMethod,
             ninInfoTpl.id,
+            ninInfoSvc.configuredIssueDate || '',
             ninInfoSvc.estimatedMinutes ?? 30,
             ninInfoSvc.processingInfo || '',
             ninInfoSvc.iconName || 'FileCheck2',
@@ -915,8 +1025,8 @@ export class AffidavitRepository {
           await this.pool.query(
             `INSERT INTO affidavit_field_configs (
               id, affidavit_service_id, field_key, label, field_type,
-              placeholder, help_text, options, is_required, sort_order
-            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10)
+              placeholder, help_text, options, validation_rules, is_required, sort_order
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11)
             ON CONFLICT (affidavit_service_id, field_key) DO NOTHING`,
             [
               fld.id,
@@ -927,6 +1037,69 @@ export class AffidavitRepository {
               fld.placeholder || '',
               fld.helpText || '',
               JSON.stringify(fld.options || []),
+              JSON.stringify(fld.validationRules || {}),
+              fld.isRequired,
+              fld.sortOrder
+            ]
+          );
+        }
+      } else if (existingNinInfo.rows[0].id === ninInfoSvc.id) {
+        // Idempotent schema cleanup for existing svc-nin-information-summary rows
+        await this.pool.query(
+          `UPDATE affidavit_services SET
+            configured_issue_date = CASE WHEN COALESCE(configured_issue_date, '') = '' THEN $2 ELSE configured_issue_date END,
+            updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1`,
+          [ninInfoSvc.id, ninInfoSvc.configuredIssueDate || '2026-12-20']
+        );
+        await this.pool.query(
+          `UPDATE affidavit_services SET
+            description = $2,
+            instructions = $3,
+            processing_info = $4,
+            required_customer_fields = $5::jsonb,
+            optional_customer_fields = $6::jsonb,
+            requires_passport_photo = TRUE,
+            updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1
+             AND (required_customer_fields ? 'dateOfBirth' OR required_customer_fields ? 'phoneNumber' OR required_customer_fields ? 'email')`,
+          [
+            ninInfoSvc.id,
+            ninInfoSvc.description,
+            ninInfoSvc.instructions,
+            ninInfoSvc.processingInfo || '',
+            JSON.stringify(ninInfoSvc.requiredCustomerFields),
+            JSON.stringify(ninInfoSvc.optionalCustomerFields || [])
+          ]
+        );
+        await this.pool.query(
+          `DELETE FROM affidavit_field_configs
+           WHERE affidavit_service_id = $1
+             AND field_key IN ('tax_id_ref', 'issue_date', 'additional_notes')`,
+          [ninInfoSvc.id]
+        );
+        for (const fld of ninInfoFields) {
+          await this.pool.query(
+            `INSERT INTO affidavit_field_configs (
+              id, affidavit_service_id, field_key, label, field_type,
+              placeholder, help_text, options, validation_rules, is_required, sort_order
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11)
+            ON CONFLICT (affidavit_service_id, field_key) DO UPDATE SET
+              placeholder = EXCLUDED.placeholder,
+              help_text = EXCLUDED.help_text,
+              validation_rules = EXCLUDED.validation_rules,
+              is_required = EXCLUDED.is_required,
+              sort_order = EXCLUDED.sort_order`,
+            [
+              fld.id,
+              ninInfoSvc.id,
+              fld.fieldKey,
+              fld.label,
+              fld.fieldType,
+              fld.placeholder || '',
+              fld.helpText || '',
+              JSON.stringify(fld.options || []),
+              JSON.stringify(fld.validationRules || {}),
               fld.isRequired,
               fld.sortOrder
             ]
@@ -1044,6 +1217,7 @@ export class AffidavitRepository {
         ? row.fulfilment_method
         : 'admin_processing',
       templateId: row.template_id || null,
+      configuredIssueDate: row.configured_issue_date || '',
       estimatedMinutes: Number(row.estimated_minutes ?? 15),
       processingInfo: row.processing_info || '',
       iconName: row.icon_name || 'FileText',
@@ -1059,6 +1233,15 @@ export class AffidavitRepository {
       feeNgn: Number(row.fee_ngn || 0),
       paymentRequired: Boolean(row.payment_required),
       isActive: Boolean(row.is_active),
+      allowApplicantRevisionNotes:
+        row.allow_applicant_revision_notes === undefined && row.allowApplicantRevisionNotes === undefined
+          ? true
+          : Boolean(row.allow_applicant_revision_notes ?? row.allowApplicantRevisionNotes),
+      revisionNoteLabel: String(
+        row.revision_note_label ??
+          row.revisionNoteLabel ??
+          'Information / Note for Applicant to Review & Edit'
+      ),
       updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at || ''),
       fields
     };
@@ -1484,14 +1667,14 @@ export class AffidavitRepository {
         const svcRes = await this.pool.query(
           includeInactive
             ? `SELECT id, number_order, slug, title, description, instructions, category_group,
-                      category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
+                      category_id, fulfilment_method, template_id, configured_issue_date, estimated_minutes, processing_info,
                       icon_name, image_url, external_url, external_instructions,
                       required_customer_fields, optional_customer_fields, required_document_types, delivery_fields,
                       requires_passport_photo, requires_signature, fee_ngn, payment_required,
                       is_active, updated_at
                FROM affidavit_services ORDER BY number_order ASC`
             : `SELECT id, number_order, slug, title, description, instructions, category_group,
-                      category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
+                      category_id, fulfilment_method, template_id, configured_issue_date, estimated_minutes, processing_info,
                       icon_name, image_url, external_url, external_instructions,
                       required_customer_fields, optional_customer_fields, required_document_types, delivery_fields,
                       requires_passport_photo, requires_signature, fee_ngn, payment_required,
@@ -1547,7 +1730,7 @@ export class AffidavitRepository {
       try {
         const svcRes = await this.pool.query(
           `SELECT id, number_order, slug, title, description, instructions, category_group,
-                  category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
+                  category_id, fulfilment_method, template_id, configured_issue_date, estimated_minutes, processing_info,
                   icon_name, image_url, external_url, external_instructions,
                   required_customer_fields, optional_customer_fields, required_document_types, delivery_fields,
                   requires_passport_photo, requires_signature, fee_ngn, payment_required,
@@ -1609,6 +1792,10 @@ export class AffidavitRepository {
           ? updates.fulfilmentMethod
           : (existing.fulfilmentMethod || 'admin_processing'),
       templateId: updates.templateId !== undefined ? (updates.templateId || null) : (existing.templateId || null),
+      configuredIssueDate:
+        updates.configuredIssueDate !== undefined
+          ? String(updates.configuredIssueDate || '').trim().slice(0, 60)
+          : (existing.configuredIssueDate || ''),
       estimatedMinutes:
         updates.estimatedMinutes !== undefined
           ? Math.max(1, Math.round(Number(updates.estimatedMinutes) || 15))
@@ -1644,6 +1831,15 @@ export class AffidavitRepository {
       paymentRequired:
         updates.paymentRequired !== undefined ? Boolean(updates.paymentRequired) : existing.paymentRequired,
       isActive: updates.isActive !== undefined ? Boolean(updates.isActive) : existing.isActive,
+      allowApplicantRevisionNotes:
+        updates.allowApplicantRevisionNotes !== undefined
+          ? Boolean(updates.allowApplicantRevisionNotes)
+          : (existing.allowApplicantRevisionNotes ?? true),
+      revisionNoteLabel:
+        updates.revisionNoteLabel !== undefined
+          ? String(updates.revisionNoteLabel || '').trim().slice(0, 140) ||
+            'Information / Note for Applicant to Review & Edit'
+          : (existing.revisionNoteLabel || 'Information / Note for Applicant to Review & Edit'),
       updatedAt: new Date().toISOString()
     };
 
@@ -1658,7 +1854,8 @@ export class AffidavitRepository {
             category_id = $13, fulfilment_method = $14, template_id = $15,
             estimated_minutes = $16, processing_info = $17, icon_name = $18,
             external_url = $19, external_instructions = $20, delivery_fields = $21::jsonb,
-            optional_customer_fields = $22::jsonb,
+            optional_customer_fields = $22::jsonb, configured_issue_date = $23,
+            allow_applicant_revision_notes = $24, revision_note_label = $25,
             updated_at = CURRENT_TIMESTAMP
           WHERE id = $1`,
           [
@@ -1683,7 +1880,10 @@ export class AffidavitRepository {
             merged.externalUrl || '',
             merged.externalInstructions || '',
             JSON.stringify(merged.deliveryFields || []),
-            JSON.stringify(merged.optionalCustomerFields || [])
+            JSON.stringify(merged.optionalCustomerFields || []),
+            merged.configuredIssueDate || '',
+            merged.allowApplicantRevisionNotes ?? true,
+            merged.revisionNoteLabel || 'Information / Note for Applicant to Review & Edit'
           ]
         );
         return await this.getServiceByIdOrSlug(id);
@@ -1863,6 +2063,7 @@ export class AffidavitRepository {
       categoryId: String(input.categoryId || 'cat-affidavits-attestations').trim() || 'cat-affidavits-attestations',
       fulfilmentMethod: method,
       templateId: input.templateId || null,
+      configuredIssueDate: String(input.configuredIssueDate || '').trim().slice(0, 60),
       estimatedMinutes: Math.max(1, Math.round(Number(input.estimatedMinutes ?? 15) || 15)),
       processingInfo: String(input.processingInfo || '').trim(),
       iconName: String(input.iconName || 'FileText').trim() || 'FileText',
@@ -1877,6 +2078,11 @@ export class AffidavitRepository {
       feeNgn: cleanFee,
       paymentRequired: input.paymentRequired !== undefined ? Boolean(input.paymentRequired) && cleanFee > 0 : cleanFee > 0,
       isActive: input.isActive !== undefined ? Boolean(input.isActive) : true,
+      allowApplicantRevisionNotes:
+        input.allowApplicantRevisionNotes !== undefined ? Boolean(input.allowApplicantRevisionNotes) : true,
+      revisionNoteLabel:
+        String(input.revisionNoteLabel || '').trim().slice(0, 140) ||
+        'Information / Note for Applicant to Review & Edit',
       updatedAt: now
     };
 
@@ -1887,9 +2093,10 @@ export class AffidavitRepository {
             id, number_order, slug, title, description, instructions, category_group,
             required_customer_fields, optional_customer_fields, required_document_types,
             requires_passport_photo, requires_signature, fee_ngn, payment_required, is_active,
-            category_id, fulfilment_method, template_id, estimated_minutes, processing_info,
-            icon_name, external_url, external_instructions, delivery_fields
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24::jsonb)`,
+            category_id, fulfilment_method, template_id, configured_issue_date, estimated_minutes, processing_info,
+            icon_name, external_url, external_instructions, delivery_fields,
+            allow_applicant_revision_notes, revision_note_label
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25::jsonb,$26,$27)`,
           [
             newService.id,
             newService.numberOrder,
@@ -1909,12 +2116,15 @@ export class AffidavitRepository {
             newService.categoryId,
             newService.fulfilmentMethod,
             newService.templateId || null,
+            newService.configuredIssueDate || '',
             newService.estimatedMinutes,
             newService.processingInfo || '',
             newService.iconName || 'FileText',
             newService.externalUrl || '',
             newService.externalInstructions || '',
-            JSON.stringify(newService.deliveryFields || [])
+            JSON.stringify(newService.deliveryFields || []),
+            newService.allowApplicantRevisionNotes ?? true,
+            newService.revisionNoteLabel || 'Information / Note for Applicant to Review & Edit'
           ]
         );
         if (Array.isArray(input.fields) && input.fields.length > 0) {
@@ -2926,6 +3136,9 @@ export class AffidavitRepository {
       adminNotes: forCustomer ? '' : (row.admin_notes ?? row.adminNotes ?? ''),
       adminTaxId: forCustomer ? undefined : (row.admin_tax_id ?? row.adminTaxId ?? ''),
       correctionNote: row.correction_note ?? row.correctionNote ?? null,
+      noteExchanges: Array.isArray(row.note_exchanges ?? row.noteExchanges)
+        ? (row.note_exchanges ?? row.noteExchanges)
+        : [],
       rejectionReason: row.rejection_reason ?? row.rejectionReason ?? null,
       finalDocumentId: row.final_document_id ?? row.finalDocumentId ?? null,
       activeManualDeliveryId: row.active_manual_delivery_id ?? row.activeManualDeliveryId ?? null,
@@ -3690,5 +3903,86 @@ export class AffidavitRepository {
     };
     this.saveLocalStore();
     return this.store.manualDeliveries[idx];
+  }
+
+  public async saveApplicationNoteExchanges(
+    applicationId: string,
+    noteExchanges: ApplicationNoteExchange[],
+    options?: {
+      status?: AffidavitStatus;
+      actorId: string;
+      actorName: string;
+      historyNote?: string;
+      linkDocumentIds?: string[];
+      userIdForLink?: string;
+      forCustomer?: boolean;
+    }
+  ): Promise<AffidavitApplicationRecord | null> {
+    const existing = await this.getApplicationById(applicationId);
+    if (!existing) return null;
+
+    const now = new Date().toISOString();
+    const nextStatus = options?.status || existing.status;
+
+    if (options?.linkDocumentIds && options.linkDocumentIds.length > 0 && options.userIdForLink) {
+      await this.linkDocumentsToApplication(options.linkDocumentIds, applicationId, options.userIdForLink);
+    }
+
+    const historyEntry: AffidavitStatusHistoryRecord | null = options?.historyNote
+      ? {
+          id: `${applicationId}-hist-${Date.now()}-${Math.floor(Math.random() * 900)}`,
+          applicationId,
+          status: nextStatus,
+          changedById: options.actorId,
+          changedByName: options.actorName,
+          note: options.historyNote,
+          createdAt: now
+        }
+      : null;
+
+    if (this.pool) {
+      try {
+        await this.pool.query(
+          `UPDATE affidavit_applications SET
+            note_exchanges = $2::jsonb,
+            status = $3,
+            updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1`,
+          [applicationId, JSON.stringify(noteExchanges), nextStatus]
+        );
+        if (historyEntry) {
+          await this.pool.query(
+            `INSERT INTO affidavit_status_history (id, application_id, status, changed_by_id, changed_by_name, note)
+             VALUES ($1,$2,$3,$4,$5,$6)`,
+            [
+              historyEntry.id,
+              applicationId,
+              historyEntry.status,
+              historyEntry.changedById,
+              historyEntry.changedByName,
+              historyEntry.note
+            ]
+          );
+        }
+        return await this.getApplicationById(applicationId, { forCustomer: Boolean(options?.forCustomer) });
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+
+    const idx = this.store.applications.findIndex((a) => a.id === applicationId);
+    if (idx !== -1) {
+      this.store.applications[idx] = {
+        ...this.store.applications[idx],
+        noteExchanges,
+        status: nextStatus,
+        updatedAt: now
+      };
+    }
+    if (historyEntry) {
+      this.store.statusHistory.unshift(historyEntry);
+    }
+    this.saveLocalStore();
+    return await this.getApplicationById(applicationId, { forCustomer: Boolean(options?.forCustomer) });
   }
 }

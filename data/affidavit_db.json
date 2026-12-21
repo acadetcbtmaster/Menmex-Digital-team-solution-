@@ -2331,6 +2331,86 @@
       "imageUrl": null,
       "isReady": true,
       "readinessReason": null
+    },
+    {
+      "id": "svc-nimc-nin-slip-processing",
+      "numberOrder": 44,
+      "slug": "nimc-nin-slip-processing",
+      "title": "NIMC NIN Slip Processing",
+      "description": "Assisted processing and official retrieval for your genuine NIMC National Identification Number (NIN) Slip. After administrative verification, only the genuine NIMC-issued slip is released securely to your MenMex dashboard.",
+      "instructions": "Complete your personal details (middle name is optional) and upload a clear passport photograph. Once your payment is verified and submitted, a MenMex administrator will process your application and upload your genuine NIMC-issued slip for download.",
+      "categoryGroup": "Personal & Identification Documents",
+      "categoryId": "cat-academic-clearance-documents",
+      "fulfilmentMethod": "admin_processing",
+      "templateId": null,
+      "estimatedMinutes": 45,
+      "processingInfo": "Manual administrative processing. MenMex generates an internal compact application summary from your submitted profile, and upon official processing releases only the genuine NIMC-issued slip directly to your dashboard and email.",
+      "iconName": "BadgeCheck",
+      "externalUrl": "",
+      "externalInstructions": "",
+      "requiredCustomerFields": [
+        "firstName",
+        "middleName",
+        "surname",
+        "gender",
+        "dateOfBirth",
+        "phoneNumber",
+        "email",
+        "residentialAddress",
+        "stateOfOrigin",
+        "lga",
+        "passportPhoto"
+      ],
+      "optionalCustomerFields": [
+        "middleName"
+      ],
+      "requiredDocumentTypes": [],
+      "deliveryFields": [],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 5000,
+      "paymentRequired": true,
+      "isActive": true,
+      "updatedAt": "2026-12-20T21:20:56.834Z"
+    },
+    {
+      "id": "svc-nin-information-summary",
+      "numberOrder": 45,
+      "slug": "nin-information-summary",
+      "title": "NIN Information Summary",
+      "description": "Generate a structured A4 portrait two-panel NIN Information Summary PDF (Unofficial Customer Information Preview) automatically populated from your submitted personal details and passport photograph.",
+      "instructions": "Provide your Surname, First Name, Middle Name (optional), Gender, Residential Address, State, Local Government Area, 11-digit NIN, and upload a clear Passport Photograph. The Issue Date and official document layout are controlled by the administrator.",
+      "categoryGroup": "Personal & Identification Documents",
+      "categoryId": "cat-academic-clearance-documents",
+      "fulfilmentMethod": "automatic_pdf",
+      "templateId": "tpl-nin-information-summary",
+      "estimatedMinutes": 30,
+      "processingInfo": "Automated A4 portrait PDF generation upon administrator review and approval. Available in your customer dashboard and sent via email where configured.",
+      "iconName": "FileCheck2",
+      "externalUrl": "",
+      "externalInstructions": "",
+      "requiredCustomerFields": [
+        "surname",
+        "firstName",
+        "middleName",
+        "gender",
+        "residentialAddress",
+        "stateOfOrigin",
+        "lga",
+        "passportPhoto"
+      ],
+      "optionalCustomerFields": [
+        "middleName"
+      ],
+      "requiredDocumentTypes": [],
+      "deliveryFields": [],
+      "requiresPassportPhoto": true,
+      "requiresSignature": false,
+      "feeNgn": 5000,
+      "paymentRequired": true,
+      "isActive": true,
+      "updatedAt": "2026-12-20T21:20:56.834Z",
+      "configuredIssueDate": "2026-12-20"
     }
   ],
   "fieldConfigs": [
@@ -2866,6 +2946,40 @@
       "sortOrder": 1
     },
     {
+      "id": "fld-nimc-nin-slip-format",
+      "affidavitServiceId": "svc-nimc-nin-slip-processing",
+      "fieldKey": "preferred_slip_format",
+      "label": "Preferred Slip Presentation (Optional)",
+      "fieldType": "select",
+      "placeholder": "Select slip format preference",
+      "helpText": "Optional preference for your official NIMC NIN slip format.",
+      "options": [
+        "Improved NIN Slip",
+        "Premium NIN Slip",
+        "Regular NIN Slip"
+      ],
+      "isRequired": false,
+      "sortOrder": 1
+    },
+    {
+      "id": "fld-nin-info-nin",
+      "affidavitServiceId": "svc-nin-information-summary",
+      "fieldKey": "nin_number",
+      "label": "National Identification Number (NIN)",
+      "fieldType": "text",
+      "placeholder": "Enter your 11-digit NIN",
+      "helpText": "Enter the exact 11-digit National Identification Number to appear on your NIN Information Summary.",
+      "options": [],
+      "validationRules": {
+        "minLength": 11,
+        "maxLength": 11,
+        "pattern": "^\\d{11}$",
+        "patternMessage": "Please enter a valid 11-digit National Identification Number (NIN)."
+      },
+      "isRequired": true,
+      "sortOrder": 1
+    },
+    {
       "id": "aff-svc-01-fld-2",
       "affidavitServiceId": "aff-svc-01",
       "fieldKey": "receiving_authority",
@@ -3395,6 +3509,18 @@
       "helpText": "Country where the applicant was born.",
       "options": [],
       "isRequired": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "fld-nimc-nin-additional-notes",
+      "affidavitServiceId": "svc-nimc-nin-slip-processing",
+      "fieldKey": "additional_processing_notes",
+      "label": "Additional Processing Notes (Optional)",
+      "fieldType": "textarea",
+      "placeholder": "Any helpful delivery or verification remarks for the administrator...",
+      "helpText": "Optional instructions or clarification for our processing team.",
+      "options": [],
+      "isRequired": false,
       "sortOrder": 2
     },
     {
@@ -4882,6 +5008,46 @@
       "isActive": true,
       "createdAt": "2026-12-17T18:10:44.641Z",
       "updatedAt": "2026-12-17T18:10:44.641Z"
+    },
+    {
+      "id": "tpl-nin-information-summary",
+      "name": "NIN Information Summary (A4 Portrait Two-Panel Card)",
+      "description": "Fixed A4 portrait white-background two-panel NIN Information Summary card with thin black borders, top customer information panel + right passport photograph (Section A), fixed lower blank/neutral rectangular panel (Section B), and admin-configured Issue Date.",
+      "headerBannerText": "NIN INFORMATION SUMMARY",
+      "subHeaderText": "Unofficial Customer Information Preview",
+      "recipientBlock": "",
+      "documentTitle": "NIN INFORMATION SUMMARY",
+      "bodyBlocks": [
+        {
+          "id": "nin-sum-blk-note",
+          "text": "Note: This NIN Information Summary is an unofficial customer information preview generated strictly from submitted customer details. Confirm all entries against official identity records.",
+          "align": "left",
+          "bold": false,
+          "marginBottom": 8
+        }
+      ],
+      "footerSignatureText": "Unofficial Customer Information Preview",
+      "fontFamily": "Helvetica",
+      "titleFontSize": 12,
+      "bodyFontSize": 7.5,
+      "lineGap": 2,
+      "marginTop": 36,
+      "marginRight": 38,
+      "marginBottom": 36,
+      "marginLeft": 38,
+      "showReferenceHeader": true,
+      "showSubmissionDate": false,
+      "fieldMappings": {
+        "__layout_preset": "nin_information_summary_exact",
+        "configuredIssueDate": "2026-12-20",
+        "nin_number": "nin_number"
+      },
+      "sampleFileName": null,
+      "sampleFileMime": null,
+      "sampleFilePath": null,
+      "isActive": true,
+      "createdAt": "2026-12-20T21:20:56.834Z",
+      "updatedAt": "2026-12-20T21:26:43.197Z"
     }
   ],
   "generatedDocuments": [

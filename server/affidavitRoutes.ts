@@ -14,7 +14,7 @@ import {
 import type { AttestationRepository } from './attestationDb.ts';
 import type { AffidavitRepository } from './affidavitDb.ts';
 import { ensureApplicationCreatedForPayment } from './attestationRoutes.ts';
-import { generateDynamicPdfBuffer } from './dynamicPdfGenerator.ts';
+import { generateDynamicPdfBuffer, isNinInformationSummaryTemplate } from './dynamicPdfGenerator.ts';
 import { generateManualCardPdfBuffer } from './manualCardPdfGenerator.ts';
 import { generateNinApplicationSummaryPdfBuffer } from './ninSummaryCardPdfGenerator.ts';
 import {
@@ -28,9 +28,25 @@ import {
   type AffidavitFieldConfig,
   type AffidavitServiceRecord,
   type AffidavitStatus,
+  type ApplicationNoteExchange,
   type CustomerAffidavitProfile,
   type FulfilmentPayload
 } from '../src/types/affidavit.ts';
+
+function resolveResponseMime(mimeType?: string | null, fileName?: string | null): string {
+  const clean = String(mimeType || '').split(';')[0].trim().toLowerCase();
+  if (clean === 'image/jpg') return 'image/jpeg';
+  if (clean && clean !== 'application/octet-stream' && clean !== 'binary/octet-stream') return clean;
+  const lower = String(fileName || '').toLowerCase();
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.gif')) return 'image/gif';
+  if (lower.endsWith('.txt')) return 'text/plain';
+  if (lower.endsWith('.json')) return 'application/json';
+  return clean || 'application/octet-stream';
+}
 
 const AFFIDAVIT_UPLOAD_ROOT = path.resolve(process.cwd(), 'data', 'uploads', 'affidavits');
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5MB
@@ -912,22 +928,29 @@ export function registerAffidavitRoutes(
       }
 
       const inline = req.query.inline === '1';
-      const safeName = doc.originalFileName.replace(/["\r\n]/g, '');
-      res.setHeader('Content-Type', doc.mimeType || 'application/octet-stream');
+      const safeName = (doc.originalFileName || 'document').replace(/["\r\n]/g, '');
+      const resolvedMime = resolveResponseMime(doc.mimeType, safeName);
+      res.setHeader('Content-Type', resolvedMime);
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, Content-Type');
       res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${safeName}"`);
 
       if (doc.storedRelativePath) {
-        const fullPath = resolveConfinedPath(doc.storedRelativePath);
-        if (fs.existsSync(fullPath)) {
-          return res.sendFile(fullPath);
+        try {
+          const fullPath = resolveConfinedPath(doc.storedRelativePath);
+          if (fs.existsSync(fullPath) && fs.statSync(fullPath).size > 0) {
+            return res.sendFile(fullPath);
+          }
+        } catch {
+          // fall through to PostgreSQL BYTEA fallback
         }
       }
 
-      // Persistent PostgreSQL BYTEA fallback if ephemeral server disk was recycled
+      // Persistent PostgreSQL BYTEA fallback if ephemeral server disk was recycled or empty
       const dbBytes = await affidavitRepo.getDocumentFileBytes(doc.id);
       if (dbBytes && dbBytes.length > 0) {
+        res.setHeader('Content-Length', String(dbBytes.length));
         return res.send(dbBytes);
       }
 
@@ -962,20 +985,25 @@ export function registerAffidavitRoutes(
         });
       }
 
-      const safeName = doc.originalFileName.replace(/["\r\n]/g, '');
-      res.setHeader('Content-Type', doc.mimeType || 'application/octet-stream');
+      const safeName = (doc.originalFileName || 'document').replace(/["\r\n]/g, '');
+      res.setHeader('Content-Type', resolveResponseMime(doc.mimeType, safeName));
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
 
       if (doc.storedRelativePath) {
-        const fullPath = resolveConfinedPath(doc.storedRelativePath);
-        if (fs.existsSync(fullPath)) {
-          return res.sendFile(fullPath);
+        try {
+          const fullPath = resolveConfinedPath(doc.storedRelativePath);
+          if (fs.existsSync(fullPath) && fs.statSync(fullPath).size > 0) {
+            return res.sendFile(fullPath);
+          }
+        } catch {
+          // fall through to PostgreSQL BYTEA fallback
         }
       }
       const dbBytes = await affidavitRepo.getDocumentFileBytes(doc.id);
       if (dbBytes && dbBytes.length > 0) {
+        res.setHeader('Content-Length', String(dbBytes.length));
         return res.send(dbBytes);
       }
       return res.status(404).json({ success: false, message: 'Stored document file is unavailable.' });
@@ -1110,7 +1138,13 @@ export function registerAffidavitRoutes(
         });
 
         const fieldMap = new Map((service.fields || []).map((f) => [f.fieldKey, f]));
-        const normalizedAnswers = submittedAnswers.map((a: any) => ({
+        const isNinSummarySvc =
+          service.id === 'svc-nin-information-summary' ||
+          service.templateId === 'tpl-nin-information-summary';
+        const filteredSubmittedAnswers = isNinSummarySvc
+          ? submittedAnswers.filter((a: any) => !['issue_date', 'tax_id_ref', 'additional_notes'].includes(String(a?.fieldKey || '')))
+          : submittedAnswers;
+        const normalizedAnswers = filteredSubmittedAnswers.map((a: any) => ({
           fieldKey: String(a.fieldKey || ''),
           fieldLabel: fieldMap.get(String(a.fieldKey || ''))?.label || String(a.fieldLabel || a.fieldKey || ''),
           fieldValue: String(a.fieldValue ?? '').trim()
@@ -1209,7 +1243,13 @@ export function registerAffidavitRoutes(
       }
 
       const fieldMap = new Map((service?.fields || []).map((f) => [f.fieldKey, f]));
-      const normalizedAnswers = submittedAnswers.map((a: any) => ({
+      const isNinSummarySvc =
+        service?.id === 'svc-nin-information-summary' ||
+        service?.templateId === 'tpl-nin-information-summary';
+      const filteredSubmittedAnswers = isNinSummarySvc
+        ? submittedAnswers.filter((a: any) => !['issue_date', 'tax_id_ref', 'additional_notes'].includes(String(a?.fieldKey || '')))
+        : submittedAnswers;
+      const normalizedAnswers = filteredSubmittedAnswers.map((a: any) => ({
         fieldKey: String(a.fieldKey || ''),
         fieldLabel: fieldMap.get(String(a.fieldKey || ''))?.label || String(a.fieldLabel || a.fieldKey || ''),
         fieldValue: String(a.fieldValue ?? '').trim()
@@ -1286,7 +1326,11 @@ export function registerAffidavitRoutes(
       const application = body.applicationId
         ? await affidavitRepo.getApplicationById(String(body.applicationId))
         : null;
-      const service = application ? await affidavitRepo.getServiceByIdOrSlug(application.affidavitServiceId) : null;
+      const service = application
+        ? await affidavitRepo.getServiceByIdOrSlug(application.affidavitServiceId)
+        : isNinInformationSummaryTemplate(templatePayload)
+        ? await affidavitRepo.getServiceByIdOrSlug('svc-nin-information-summary')
+        : null;
       const rawDocs = application
         ? (
             await Promise.all((application.documents || []).map((d) => affidavitRepo.getDocumentById(d.id)))
@@ -1301,6 +1345,51 @@ export function registerAffidavitRoutes(
         : null;
       const branding = getResolvedEmailBranding(getBaseUrl(req));
 
+      const isNinSummary = isNinInformationSummaryTemplate(templatePayload);
+      const backendIssueDate =
+        service && service.configuredIssueDate !== undefined
+          ? service.configuredIssueDate
+          : templatePayload.fieldMappings?.configuredIssueDate || '';
+      const effectiveIssueDate = isNinSummary
+        ? String(body.issueDate !== undefined ? body.issueDate : backendIssueDate).trim() || null
+        : body.issueDate
+        ? String(body.issueDate).trim()
+        : null;
+
+      if (isNinSummary && application) {
+        const snap = application.customerInfoSnapshot || {};
+        const missingFields: string[] = [];
+        if (!String(snap.surname || '').trim()) missingFields.push('Surname');
+        if (!String(snap.firstName || '').trim()) missingFields.push('First Name');
+        if (!String(snap.gender || '').trim()) missingFields.push('Gender');
+        if (!String(snap.residentialAddress || '').trim()) missingFields.push('Residential Address');
+        if (!String(snap.stateOfOrigin || '').trim()) missingFields.push('State');
+        if (!String(snap.lga || '').trim()) missingFields.push('LGA');
+        const submittedNin =
+          (application.answers || []).find((a) => a.fieldKey === 'nin_number')?.fieldValue ||
+          snap.idNumber ||
+          '';
+        if (!String(submittedNin).trim()) missingFields.push('NIN');
+        if (missingFields.length > 0) {
+          return res.status(400).json({
+            success: false,
+            message: `Cannot preview NIN Information Summary PDF. Missing required customer field(s): ${missingFields.join(', ')}.`
+          });
+        }
+        if (!passportPhotoBufferOverride || passportPhotoBufferOverride.length === 0) {
+          return res.status(400).json({
+            success: false,
+            message: 'Cannot preview NIN Information Summary PDF without the customer uploaded passport photograph.'
+          });
+        }
+        if (!effectiveIssueDate) {
+          return res.status(400).json({
+            success: false,
+            message: 'Administrator-configured Issue Date is not set. Configure Issue Date on the service before generating this PDF.'
+          });
+        }
+      }
+
       const { buffer } = await generateDynamicPdfBuffer({
         template: templatePayload,
         application,
@@ -1310,12 +1399,9 @@ export function registerAffidavitRoutes(
         isPreviewSample: !application,
         rawDocumentsWithPaths: rawDocs,
         authorisedOfficerNameOverride: body.authorisedOfficerName ? String(body.authorisedOfficerName).trim() : null,
-        issueDateOverride: body.issueDate ? String(body.issueDate).trim() : null,
+        issueDateOverride: effectiveIssueDate,
         councilHeaderOverride: body.councilHeader ? String(body.councilHeader).trim() : null,
         signingTitleOverride: body.signingTitle ? String(body.signingTitle).trim() : null,
-        ninTaxIdOverride: body.ninTaxId ? String(body.ninTaxId).trim().slice(0, 120) : null,
-        ninNumberOverride: body.ninNumber ? String(body.ninNumber).trim().slice(0, 40) : null,
-        backSectionNotesOverride: body.backSectionNotes ? String(body.backSectionNotes).trim().slice(0, 1500) : null,
         passportPhotoBufferOverride,
         portalUrl: branding.publicAppUrl,
         supportEmail: branding.supportEmail,
@@ -1893,6 +1979,229 @@ export function registerAffidavitRoutes(
     }
   });
 
+  // Two-way Editable Note Exchange: Admin sends information/note to applicant (applicant can edit & resend back)
+  app.post('/api/admin/affidavits/applications/:id/notes', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res) => {
+    try {
+      const existing = await affidavitRepo.getApplicationById(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      const content = String(req.body?.content || '').trim();
+      if (!content) {
+        return res.status(400).json({ success: false, message: 'Please enter the note or information to send to the applicant.' });
+      }
+      const title = String(req.body?.title || '').trim().slice(0, 140);
+      const editableByApplicant = req.body?.editableByApplicant !== false;
+      const markAwaitingInfo = Boolean(req.body?.markAwaitingInfo);
+      const notifyCustomer = Boolean(req.body?.notifyCustomer);
+      const now = new Date().toISOString();
+
+      const newNote: ApplicationNoteExchange = {
+        id: `note-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        title: title || 'Information to Review & Edit',
+        content: content.slice(0, 8000),
+        editableByApplicant,
+        status: 'sent_to_applicant',
+        sentById: req.auth!.userId,
+        sentByName: req.auth!.name || 'Administrator',
+        sentAt: now,
+        respondedAt: null,
+        updatedAt: now
+      };
+
+      const nextNotes = [newNote, ...(existing.noteExchanges || [])];
+      const nextStatus: AffidavitStatus | undefined = markAwaitingInfo
+        ? 'Awaiting Additional Information'
+        : undefined;
+
+      const updated = await affidavitRepo.saveApplicationNoteExchanges(existing.id, nextNotes, {
+        status: nextStatus,
+        actorId: req.auth!.userId,
+        actorName: req.auth!.name || 'Administrator',
+        historyNote: editableByApplicant
+          ? `Sent editable note to applicant: "${newNote.title}"`
+          : `Sent information note to applicant: "${newNote.title}"`
+      });
+
+      if (notifyHook && notifyCustomer && updated) {
+        const snap = updated.customerInfoSnapshot || {};
+        const name = `${snap.firstName || ''} ${snap.surname || ''}`.trim() || updated.userFullName || 'Customer';
+        await notifyHook(
+          `[ACTION NEEDED] Note on ${updated.referenceNumber}`,
+          name,
+          String(snap.phoneNumber || updated.userPhone || ''),
+          String(snap.email || updated.userEmail || ''),
+          `An administrator sent a note regarding ${updated.affidavitTitleSnapshot} (${updated.referenceNumber}): "${newNote.title}". Please sign in to your dashboard to ${editableByApplicant ? 'review, edit, and resend it' : 'view the details'}.`,
+          { eventType: 'status_update', referenceNumber: updated.referenceNumber, serviceTitle: updated.affidavitTitleSnapshot }
+        ).catch(() => {});
+      }
+
+      res.status(201).json({ success: true, note: newNote, application: updated });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to send note to applicant.' });
+    }
+  });
+
+  app.patch('/api/admin/affidavits/applications/:id/notes/:noteId', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res) => {
+    try {
+      const existing = await affidavitRepo.getApplicationById(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      const list = [...(existing.noteExchanges || [])];
+      const idx = list.findIndex((n) => n.id === req.params.noteId);
+      if (idx === -1) {
+        return res.status(404).json({ success: false, message: 'Note not found.' });
+      }
+      const now = new Date().toISOString();
+      const current = list[idx];
+      const nextStatus =
+        req.body?.status && ['sent_to_applicant', 'returned_by_applicant', 'acknowledged'].includes(req.body.status)
+          ? req.body.status
+          : current.status;
+      const nextContent =
+        typeof req.body?.content === 'string' && req.body.content.trim()
+          ? req.body.content.trim().slice(0, 8000)
+          : current.content;
+      const nextTitle =
+        typeof req.body?.title === 'string' && req.body.title.trim()
+          ? req.body.title.trim().slice(0, 140)
+          : current.title;
+      const nextEditable =
+        typeof req.body?.editableByApplicant === 'boolean'
+          ? req.body.editableByApplicant
+          : current.editableByApplicant;
+
+      list[idx] = {
+        ...current,
+        title: nextTitle,
+        content: nextContent,
+        editableByApplicant: nextEditable,
+        status: nextStatus,
+        updatedAt: now
+      };
+
+      const updated = await affidavitRepo.saveApplicationNoteExchanges(existing.id, list, {
+        actorId: req.auth!.userId,
+        actorName: req.auth!.name || 'Administrator',
+        historyNote:
+          nextStatus === 'acknowledged'
+            ? `Marked applicant note response as reviewed: "${current.title || 'Note'}"`
+            : `Updated note sent to applicant: "${nextTitle || 'Note'}"`
+      });
+      res.json({ success: true, note: list[idx], application: updated });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to update note.' });
+    }
+  });
+
+  app.delete('/api/admin/affidavits/applications/:id/notes/:noteId', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res) => {
+    try {
+      const existing = await affidavitRepo.getApplicationById(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      const nextList = (existing.noteExchanges || []).filter((n) => n.id !== req.params.noteId);
+      if (nextList.length === (existing.noteExchanges || []).length) {
+        return res.status(404).json({ success: false, message: 'Note not found.' });
+      }
+      const updated = await affidavitRepo.saveApplicationNoteExchanges(existing.id, nextList, {
+        actorId: req.auth!.userId,
+        actorName: req.auth!.name || 'Administrator'
+      });
+      res.json({ success: true, application: updated });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to delete note.' });
+    }
+  });
+
+  // Applicant edits a note sent by admin and sends it back (with optional comment & optional attachment)
+  app.post('/api/affidavits/applications/:id/notes/:noteId/respond', requireStudent, async (req: AuthenticatedRequest, res) => {
+    try {
+      const existing = await affidavitRepo.getApplicationById(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      if (existing.userId !== req.auth!.userId) {
+        return res.status(403).json({ success: false, message: 'Access denied.' });
+      }
+      const list = [...(existing.noteExchanges || [])];
+      const idx = list.findIndex((n) => n.id === req.params.noteId);
+      if (idx === -1) {
+        return res.status(404).json({ success: false, message: 'Note not found.' });
+      }
+      const current = list[idx];
+      if (!current.editableByApplicant) {
+        return res.status(400).json({ success: false, message: 'This note is read-only and cannot be edited.' });
+      }
+      const editedContent = String(req.body?.applicantEditedContent ?? '').trim().slice(0, 8000);
+      const applicantNote = String(req.body?.applicantNote ?? '').trim().slice(0, 2000);
+      const attachmentDocId = req.body?.attachmentDocId ? String(req.body.attachmentDocId).trim() : '';
+
+      if (!editedContent && !applicantNote && !attachmentDocId) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please edit the note text, add a reply comment, or attach a file before sending back.'
+        });
+      }
+
+      if (attachmentDocId) {
+        const doc = await affidavitRepo.getDocumentById(attachmentDocId);
+        if (!doc || doc.userId !== req.auth!.userId) {
+          return res.status(403).json({ success: false, message: 'Invalid attachment document.' });
+        }
+      }
+
+      const now = new Date().toISOString();
+      list[idx] = {
+        ...current,
+        applicantEditedContent: editedContent || current.content,
+        applicantNote,
+        applicantAttachmentDocId: attachmentDocId || current.applicantAttachmentDocId || null,
+        status: 'returned_by_applicant',
+        respondedAt: now,
+        updatedAt: now
+      };
+
+      const user = await attestationRepo.findUserById(req.auth!.userId);
+      const actorName = user?.fullName || req.auth!.name || 'Applicant';
+
+      // Move back to Pending Review if it was waiting on customer input
+      const nextStatus: AffidavitStatus | undefined =
+        existing.status === 'Awaiting Additional Information' ||
+        existing.status === 'Correction Required' ||
+        existing.status === 'Requires Correction'
+          ? 'Pending Review'
+          : undefined;
+
+      const updated = await affidavitRepo.saveApplicationNoteExchanges(existing.id, list, {
+        status: nextStatus,
+        actorId: req.auth!.userId,
+        actorName,
+        historyNote: `Applicant edited and sent back note: "${current.title || 'Note'}"`,
+        linkDocumentIds: attachmentDocId ? [attachmentDocId] : undefined,
+        userIdForLink: req.auth!.userId,
+        forCustomer: true
+      });
+
+      if (notifyHook && updated) {
+        const snap = updated.customerInfoSnapshot || {};
+        await notifyHook(
+          `[APPLICANT NOTE REPLY] ${updated.referenceNumber}`,
+          actorName,
+          String(snap.phoneNumber || updated.userPhone || ''),
+          String(snap.email || updated.userEmail || ''),
+          `${actorName} edited and returned the note "${current.title || 'Note'}" on ${updated.affidavitTitleSnapshot} (${updated.referenceNumber}).`,
+          { eventType: 'status_update', referenceNumber: updated.referenceNumber, serviceTitle: updated.affidavitTitleSnapshot }
+        ).catch(() => {});
+      }
+
+      res.json({ success: true, note: list[idx], application: updated });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to send edited note.' });
+    }
+  });
+
   // Generate Automated Official A4 PDF from Assigned Document Template (Uses Customer Submission Date!)
   app.post('/api/admin/affidavits/applications/:id/generate-pdf', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res) => {
     try {
@@ -1920,23 +2229,11 @@ export function registerAffidavitRoutes(
       const authorisedOfficerNameOverride = req.body?.authorisedOfficerName
         ? String(req.body.authorisedOfficerName).trim().slice(0, 120)
         : null;
-      const issueDateOverride = req.body?.issueDate
-        ? String(req.body.issueDate).trim().slice(0, 60)
-        : null;
       const councilHeaderOverride = req.body?.councilHeader
         ? String(req.body.councilHeader).trim().slice(0, 160)
         : null;
       const signingTitleOverride = req.body?.signingTitle
         ? String(req.body.signingTitle).trim().slice(0, 160)
-        : null;
-      const ninTaxIdOverride = req.body?.ninTaxId
-        ? String(req.body.ninTaxId).trim().slice(0, 120)
-        : null;
-      const ninNumberOverride = req.body?.ninNumber
-        ? String(req.body.ninNumber).trim().slice(0, 40)
-        : null;
-      const backSectionNotesOverride = req.body?.backSectionNotes
-        ? String(req.body.backSectionNotes).trim().slice(0, 1500)
         : null;
 
       const passportDocId = appRecord.customerInfoSnapshot?.passportPhotoDocId
@@ -1946,6 +2243,53 @@ export function registerAffidavitRoutes(
         ? await affidavitRepo.getDocumentFileBytes(passportDocId)
         : null;
       const branding = getResolvedEmailBranding(getBaseUrl(req));
+
+      const isNinSummary = isNinInformationSummaryTemplate(template);
+      const backendIssueDate =
+        service && service.configuredIssueDate !== undefined
+          ? service.configuredIssueDate
+          : template.fieldMappings?.configuredIssueDate || '';
+      const issueDateOverride = isNinSummary
+        ? String(req.body?.issueDate !== undefined ? req.body.issueDate : backendIssueDate)
+            .trim()
+            .slice(0, 60) || null
+        : req.body?.issueDate
+        ? String(req.body.issueDate).trim().slice(0, 60)
+        : null;
+
+      if (isNinSummary) {
+        const snap = appRecord.customerInfoSnapshot || {};
+        const missingFields: string[] = [];
+        if (!String(snap.surname || '').trim()) missingFields.push('Surname');
+        if (!String(snap.firstName || '').trim()) missingFields.push('First Name');
+        if (!String(snap.gender || '').trim()) missingFields.push('Gender');
+        if (!String(snap.residentialAddress || '').trim()) missingFields.push('Residential Address');
+        if (!String(snap.stateOfOrigin || '').trim()) missingFields.push('State');
+        if (!String(snap.lga || '').trim()) missingFields.push('LGA');
+        const submittedNin =
+          (appRecord.answers || []).find((a) => a.fieldKey === 'nin_number')?.fieldValue ||
+          snap.idNumber ||
+          '';
+        if (!String(submittedNin).trim()) missingFields.push('NIN');
+        if (missingFields.length > 0) {
+          return res.status(400).json({
+            success: false,
+            message: `Cannot generate NIN Information Summary PDF. Missing required customer field(s): ${missingFields.join(', ')}.`
+          });
+        }
+        if (!passportPhotoBufferOverride || passportPhotoBufferOverride.length === 0) {
+          return res.status(400).json({
+            success: false,
+            message: 'Cannot generate NIN Information Summary PDF without a valid customer passport photograph.'
+          });
+        }
+        if (!issueDateOverride) {
+          return res.status(400).json({
+            success: false,
+            message: 'Administrator-configured Issue Date is required before generating this PDF. Set the Issue Date in the service configuration.'
+          });
+        }
+      }
 
       const { buffer, submittedDateUsed } = await generateDynamicPdfBuffer({
         template,
@@ -1959,9 +2303,6 @@ export function registerAffidavitRoutes(
         issueDateOverride,
         councilHeaderOverride,
         signingTitleOverride,
-        ninTaxIdOverride,
-        ninNumberOverride,
-        backSectionNotesOverride,
         passportPhotoBufferOverride,
         portalUrl: branding.publicAppUrl,
         supportEmail: branding.supportEmail,
@@ -2015,7 +2356,6 @@ export function registerAffidavitRoutes(
       const updated = await affidavitRepo.updateApplicationByAdmin(appRecord.id, {
         status: targetStatus,
         finalDocumentId: docRecord.id,
-        adminNotes: backSectionNotesOverride ? backSectionNotesOverride : undefined,
         fulfilmentPayload: {
           method: 'automatic_pdf',
           deliveredAt: now,

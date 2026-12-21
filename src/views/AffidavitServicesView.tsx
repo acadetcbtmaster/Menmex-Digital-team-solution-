@@ -586,14 +586,15 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
         return;
       }
       const blob = await res.blob();
+      const safeName = doc.originalFileName || 'document';
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = doc.originalFileName;
+      a.download = safeName;
       document.body.appendChild(a);
       a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setTimeout(() => a.remove(), 100);
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch {
       setErrorBanner('Download failed.');
     }

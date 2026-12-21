@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import type { DocumentTemplateRecord, TemplateBodyBlock } from '../types/affidavit.ts';
+import { DocumentPreviewModal, type PreviewDocumentState } from './DocumentPreviewModal.tsx';
+import { ensureTypedBlob, triggerBlobDownload } from '../utils/fileActions.ts';
 import {
   AlertCircle,
   ArrowDown,
@@ -117,7 +119,7 @@ export const AdminDocumentTemplatesPanel: React.FC = () => {
   const [mappingRows, setMappingRows] = useState<{ placeholder: string; sourceKey: string }[]>([]);
   const [uploadingSample, setUploadingSample] = useState(false);
 
-  const [previewPdfUrl, setPreviewPdfUrl] = useState<string | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<PreviewDocumentState | null>(null);
   const [generatingPreview, setGeneratingPreview] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DocumentTemplateRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -234,13 +236,51 @@ export const AdminDocumentTemplatesPanel: React.FC = () => {
         showToast('error', 'Failed to generate preview PDF.');
         return;
       }
-      const blob = await res.blob();
+      const rawBlob = await res.blob();
+      const baseName = `${(tpl?.name || editing?.name || 'Template').replace(/[^a-zA-Z0-9._ -]/g, '_')}_Preview.pdf`;
+      const { blob, mime } = await ensureTypedBlob(rawBlob, 'application/pdf', baseName);
       const url = URL.createObjectURL(blob);
-      setPreviewPdfUrl(url);
+      setPreviewDoc((prev) => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return { url, mime, name: baseName, size: blob.size };
+      });
     } catch {
       showToast('error', 'Network error generating PDF preview.');
     } finally {
       setGeneratingPreview(false);
+    }
+  };
+
+  const handleAccessSampleFile = async (tpl: DocumentTemplateRecord, preview = true) => {
+    try {
+      const res = await authFetch(
+        `/api/admin/document-templates/${tpl.id}/sample-download`,
+        {},
+        'admin'
+      );
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        showToast('error', json.message || 'Unable to load sample file.');
+        return;
+      }
+      const rawBlob = await res.blob();
+      const fileName = tpl.sampleFileName || `${tpl.name}_sample.pdf`;
+      const { blob, mime } = await ensureTypedBlob(
+        rawBlob,
+        res.headers.get('content-type') || tpl.sampleFileMime,
+        fileName
+      );
+      if (preview) {
+        const url = URL.createObjectURL(blob);
+        setPreviewDoc((prev) => {
+          if (prev?.url) URL.revokeObjectURL(prev.url);
+          return { url, mime, name: fileName, size: blob.size };
+        });
+      } else {
+        triggerBlobDownload(blob, fileName, mime);
+      }
+    } catch {
+      showToast('error', 'Network error accessing sample file.');
     }
   };
 
@@ -835,15 +875,24 @@ export const AdminDocumentTemplatesPanel: React.FC = () => {
             {editing.id !== 'new' && (
               <div className="flex items-center gap-2">
                 {editing.sampleFileName && (
-                  <a
-                    href={`/api/admin/document-templates/${editing.id}/sample-download`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-3 py-1.5 rounded-xl bg-white border border-[#E5E7EB] text-[#2563EB] font-bold inline-flex items-center gap-1"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>View Sample</span>
-                  </a>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleAccessSampleFile(editing, true)}
+                      className="px-3 py-1.5 rounded-xl bg-white border border-[#E5E7EB] text-[#2563EB] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Preview Sample</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAccessSampleFile(editing, false)}
+                      className="px-3 py-1.5 rounded-xl bg-[#2563EB] text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download</span>
+                    </button>
+                  </>
                 )}
                 <label className="px-3.5 py-1.5 rounded-xl bg-[#EFF6FF] border border-sky-200 text-[#2563EB] font-bold inline-flex items-center gap-1.5 cursor-pointer">
                   {uploadingSample ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
@@ -998,28 +1047,10 @@ export const AdminDocumentTemplatesPanel: React.FC = () => {
       )}
 
       {/* LIVE PDF PREVIEW MODAL */}
-      {previewPdfUrl && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl border border-[#E5E7EB] max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-[#E5E7EB] flex items-center justify-between">
-              <span className="text-sm font-bold text-[#111827]">Live Template PDF Preview (A4 Portrait)</span>
-              <button
-                type="button"
-                onClick={() => {
-                  URL.revokeObjectURL(previewPdfUrl);
-                  setPreviewPdfUrl(null);
-                }}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex-1 p-4 bg-slate-50">
-              <iframe src={previewPdfUrl} title="Template Preview" className="w-full h-[72vh] rounded-xl border border-[#E5E7EB]" />
-            </div>
-          </div>
-        </div>
-      )}
+      <DocumentPreviewModal
+        preview={previewDoc}
+        onClose={() => setPreviewDoc(null)}
+      />
 
       {/* DELETE CONFIRM MODAL */}
       {deleteTarget && (

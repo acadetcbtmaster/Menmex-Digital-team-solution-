@@ -21,16 +21,9 @@ function cleanPdfStr(input: unknown, fallback = ''): string {
   return normalized || fallback;
 }
 
-function formatCardDate(raw?: string | null): string {
+function formatConfiguredIssueDate(raw?: string | null): string {
   const s = cleanPdfStr(raw, '');
-  if (!s) {
-    return new Date().toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      timeZone: 'Africa/Lagos'
-    });
-  }
+  if (!s) return 'Pending Admin Date';
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
     const [y, m, d] = s.split('-').map(Number);
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -48,58 +41,109 @@ function formatCardDate(raw?: string | null): string {
   });
 }
 
-function drawCellText(
+function drawAdaptiveCellText(
   doc: PDFKit.PDFDocument,
   text: string,
   x: number,
   y: number,
   w: number,
   h: number,
-  opts: { font?: string; size?: number; align?: 'left' | 'center' | 'right'; padX?: number; color?: string } = {}
+  opts: { font?: string; sizes?: number[]; align?: 'left' | 'center' | 'right'; padX?: number; color?: string } = {}
 ): void {
   const font = opts.font || 'Helvetica';
-  const size = opts.size ?? 8;
+  const sizes = opts.sizes && opts.sizes.length > 0 ? opts.sizes : [7.4, 6.7, 6.0, 5.4];
   const align = opts.align || 'left';
-  const padX = opts.padX ?? 6;
+  const padX = opts.padX ?? 4.5;
   const color = opts.color || '#111111';
   const innerW = Math.max(8, w - padX * 2);
+  const maxH = Math.max(6, h - 3);
 
-  doc.font(font).fontSize(size).fillColor(color);
-  const measured = doc.heightOfString(text, { width: innerW, align });
-  const drawY = Math.max(y + 2, y + (h - Math.min(measured, h - 4)) / 2);
+  let chosenSize = sizes[sizes.length - 1];
+  let measuredH = maxH;
+
+  doc.font(font);
+  for (const candidate of sizes) {
+    doc.fontSize(candidate);
+    const hVal = doc.heightOfString(text, { width: innerW, align, lineGap: 0.5 });
+    const singleTokenTooWide =
+      !text.includes(' ') && doc.widthOfString(text) > innerW - 1;
+    if (hVal <= maxH && !singleTokenTooWide) {
+      chosenSize = candidate;
+      measuredH = hVal;
+      break;
+    }
+    measuredH = hVal;
+  }
+
+  const drawY = Math.max(y + 1.5, y + (h - Math.min(measuredH, maxH)) / 2);
+  doc.save();
+  doc.rect(x + 1, y + 1, Math.max(2, w - 2), Math.max(2, h - 2)).clip();
+  doc.font(font).fontSize(chosenSize).fillColor(color);
   doc.text(text, x + padX, drawY, {
     width: innerW,
-    height: Math.max(8, h - 4),
+    height: maxH,
     align,
+    lineGap: 0.5,
     ellipsis: true
   });
+  doc.restore();
+}
+
+function drawNeutralHeaderEmblem(doc: PDFKit.PDFDocument, x: number, y: number, w: number, h: number): void {
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  doc.save().lineWidth(0.8).strokeColor('#1F2937').fillColor('#1F2937');
+  doc.roundedRect(cx - 12, cy - 9, 24, 18, 2).stroke();
+  doc.circle(cx - 5.5, cy - 1.5, 2.8).stroke();
+  doc.moveTo(cx - 9, cy + 4.5).lineTo(cx - 2, cy + 4.5).stroke();
+  doc.moveTo(cx + 1.5, cy - 3.5).lineTo(cx + 8.5, cy - 3.5).stroke();
+  doc.moveTo(cx + 1.5, cy).lineTo(cx + 8.5, cy).stroke();
+  doc.moveTo(cx + 1.5, cy + 3.5).lineTo(cx + 6.5, cy + 3.5).stroke();
+  doc.restore();
 }
 
 function drawVectorContactIcon(
   doc: PDFKit.PDFDocument,
-  kind: 'mail' | 'globe' | 'phone' | 'brand',
+  kind: 'record' | 'preview' | 'verify' | 'card',
   cx: number,
   cy: number
 ): void {
   doc.save().lineWidth(0.75).strokeColor('#111111').fillColor('#111111');
-  if (kind === 'mail') {
-    doc.rect(cx - 6, cy - 4, 12, 8).stroke();
-    doc.moveTo(cx - 6, cy - 4).lineTo(cx, cy + 1).lineTo(cx + 6, cy - 4).stroke();
-  } else if (kind === 'globe') {
-    doc.circle(cx, cy, 5.2).stroke();
-    doc.moveTo(cx - 5.2, cy).lineTo(cx + 5.2, cy).stroke();
-    doc.moveTo(cx, cy - 5.2).lineTo(cx, cy + 5.2).stroke();
-    doc.ellipse(cx, cy, 2.5, 5.2).stroke();
-  } else if (kind === 'phone') {
-    doc.roundedRect(cx - 4.5, cy - 5.2, 9, 10.4, 1.5).stroke();
-    doc.moveTo(cx - 2.2, cy - 2.8).lineTo(cx + 2.2, cy - 2.8).stroke();
-    doc.circle(cx, cy + 3, 0.8).fill();
+  if (kind === 'record') {
+    doc.rect(cx - 5.5, cy - 3.5, 11, 7).stroke();
+    doc.moveTo(cx - 5.5, cy - 3.5).lineTo(cx, cy + 0.8).lineTo(cx + 5.5, cy - 3.5).stroke();
+  } else if (kind === 'preview') {
+    doc.circle(cx, cy, 4.4).stroke();
+    doc.moveTo(cx - 4.4, cy).lineTo(cx + 4.4, cy).stroke();
+    doc.moveTo(cx, cy - 4.4).lineTo(cx, cy + 4.4).stroke();
+    doc.ellipse(cx, cy, 2.1, 4.4).stroke();
+  } else if (kind === 'verify') {
+    doc.circle(cx, cy, 4.4).stroke();
+    doc.moveTo(cx - 2.1, cy + 0.1).lineTo(cx - 0.5, cy + 1.8).lineTo(cx + 2.4, cy - 1.6).stroke();
   } else {
-    doc.rect(cx - 5.5, cy - 4.5, 11, 9).stroke();
-    doc.circle(cx - 2.2, cy, 1.6).stroke();
-    doc.moveTo(cx + 0.8, cy - 1.5).lineTo(cx + 4, cy - 1.5).stroke();
-    doc.moveTo(cx + 0.8, cy + 1.2).lineTo(cx + 4, cy + 1.2).stroke();
+    doc.rect(cx - 5.5, cy - 3.8, 11, 7.6).stroke();
+    doc.circle(cx - 2.1, cy, 1.3).stroke();
+    doc.moveTo(cx + 0.8, cy - 1.2).lineTo(cx + 3.8, cy - 1.2).stroke();
+    doc.moveTo(cx + 0.8, cy + 1.2).lineTo(cx + 3.8, cy + 1.2).stroke();
   }
+  doc.restore();
+}
+
+function drawLowerSectionFixedMark(doc: PDFKit.PDFDocument, cx: number, cy: number): void {
+  doc.save();
+  doc.lineWidth(0.9).strokeColor('#D1D5DB');
+  doc.circle(cx, cy, 31).stroke();
+  doc.lineWidth(0.5).circle(cx, cy, 26).stroke();
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(5.6)
+    .fillColor('#CBD5E1')
+    .text('UNOFFICIAL', cx - 24, cy - 5.5, { width: 48, align: 'center', lineBreak: false });
+  doc
+    .font('Helvetica')
+    .fontSize(5.0)
+    .fillColor('#CBD5E1')
+    .text('PREVIEW', cx - 24, cy + 2.5, { width: 48, align: 'center', lineBreak: false });
   doc.restore();
 }
 
@@ -110,14 +154,8 @@ export interface RenderNinInfoSummaryCardParams {
   uploadRootDir?: string;
   isPreviewSample?: boolean;
   rawDocumentsWithPaths?: AffidavitDocumentRecord[];
-  ninTaxIdOverride?: string | null;
-  ninNumberOverride?: string | null;
   issueDateOverride?: string | null;
-  backSectionNotesOverride?: string | null;
   passportPhotoBufferOverride?: Buffer | null;
-  portalUrl?: string;
-  supportEmail?: string;
-  supportPhone?: string;
 }
 
 function resolvePassportPhotoBytes(
@@ -153,18 +191,14 @@ export async function renderNinInformationSummaryExactPdf(
   params: RenderNinInfoSummaryCardParams
 ): Promise<{ buffer: Buffer; submittedDateUsed: string }> {
   const {
+    template,
     application,
+    service,
     uploadRootDir,
     isPreviewSample = false,
     rawDocumentsWithPaths = [],
-    ninTaxIdOverride,
-    ninNumberOverride,
     issueDateOverride,
-    backSectionNotesOverride,
-    passportPhotoBufferOverride,
-    portalUrl = 'www.menmexnetwork.site',
-    supportEmail = 'support@menmexnetwork.site',
-    supportPhone = '+234 000 000 0000'
+    passportPhotoBufferOverride
   } = params;
 
   const snap = application?.customerInfoSnapshot || {};
@@ -179,21 +213,21 @@ export async function renderNinInformationSummaryExactPdf(
     ? cleanPdfStr(application.referenceNumber, 'DOC-2026-000001')
     : 'DOC-2026-PREVIEW';
 
-  const taxIdOrRef =
-    cleanPdfStr(ninTaxIdOverride) ||
-    cleanPdfStr(ansMap.get('tax_id_ref')) ||
-    (isPreviewSample ? 'MNX-TAX-2026-001' : refNumber);
-
   const ninVal =
-    cleanPdfStr(ninNumberOverride) ||
     cleanPdfStr(ansMap.get('nin_number')) ||
-    (isPreviewSample ? '00000000000 (SAMPLE)' : 'Pending Verification');
+    cleanPdfStr(snap.idNumber) ||
+    (isPreviewSample ? '84734573152' : 'Not Provided');
 
-  const issueDateStr = formatCardDate(
+  // STRICTLY admin-configured Issue Date from backend (never customer-submitted)
+  const adminConfiguredDateRaw =
     cleanPdfStr(issueDateOverride) ||
-      cleanPdfStr(ansMap.get('issue_date')) ||
-      submittedIso
-  );
+    cleanPdfStr(service?.configuredIssueDate) ||
+    cleanPdfStr(template.fieldMappings?.configuredIssueDate) ||
+    (isPreviewSample ? new Date().toISOString().slice(0, 10) : '');
+
+  const issueDateStr = adminConfiguredDateRaw
+    ? formatConfiguredIssueDate(adminConfiguredDateRaw)
+    : 'Not Configured';
 
   const surname = cleanPdfStr(
     snap.surname,
@@ -211,9 +245,9 @@ export async function renderNinInformationSummaryExactPdf(
   const rawGender = cleanPdfStr(snap.gender, isPreviewSample ? 'Female' : '-');
   const genderDisplay =
     /^female$/i.test(rawGender)
-      ? 'FEMALE (F)'
+      ? 'F'
       : /^male$/i.test(rawGender)
-      ? 'MALE (M)'
+      ? 'M'
       : rawGender.toUpperCase();
 
   const addressLine = cleanPdfStr(
@@ -223,30 +257,6 @@ export async function renderNinInformationSummaryExactPdf(
   const lgaText = cleanPdfStr(snap.lga, isPreviewSample ? 'LOKOJA' : '').toUpperCase();
   const stateText = cleanPdfStr(snap.stateOfOrigin, isPreviewSample ? 'KOGI STATE' : '').toUpperCase();
 
-  const phoneVal = cleanPdfStr(
-    snap.phoneNumber || application?.userPhone,
-    isPreviewSample ? '+234 801 234 5678' : '-'
-  );
-  const emailVal = cleanPdfStr(
-    snap.email || application?.userEmail,
-    isPreviewSample ? 'applicant@example.com' : '-'
-  );
-  const dobVal = cleanPdfStr(
-    snap.dateOfBirth ? formatCardDate(snap.dateOfBirth) : '',
-    isPreviewSample ? '12 Apr 1995' : '-'
-  );
-  const stateLgaOrigin = [cleanPdfStr(snap.stateOfOrigin), cleanPdfStr(snap.lga)]
-    .filter(Boolean)
-    .join(' / ') || (isPreviewSample ? 'Kogi / Lokoja' : '-');
-
-  const backNotes =
-    cleanPdfStr(backSectionNotesOverride) ||
-    cleanPdfStr(ansMap.get('additional_notes')) ||
-    cleanPdfStr(application?.adminNotes) ||
-    (isPreviewSample
-      ? 'Customer-submitted supplementary remarks or administrative verification notes appear cleanly inside this Back Section.'
-      : 'No additional customer remarks or special processing notes provided.');
-
   const passportPhotoBuffer = resolvePassportPhotoBytes(
     application,
     rawDocumentsWithPaths,
@@ -254,13 +264,14 @@ export async function renderNinInformationSummaryExactPdf(
     passportPhotoBufferOverride
   );
 
+  // STRICT A4 PORTRAIT PRINTABLE PAGE (595.28 x 841.89 pt), ZERO MenMex branding
   const doc = new PDFDocument({
     size: 'A4',
-    layout: 'landscape',
+    layout: 'portrait',
     margin: 0,
     info: {
       Title: `NIN INFORMATION SUMMARY - ${refNumber}`,
-      Author: 'MenMex Digital Solution Team',
+      Author: 'Automated Customer Information Preview',
       Subject: 'Unofficial Customer Information Preview'
     }
   });
@@ -272,89 +283,67 @@ export async function renderNinInformationSummaryExactPdf(
     doc.on('error', reject);
   });
 
-  const pageW = doc.page.width; // 841.89
-  const pageH = doc.page.height; // 595.28
+  const pageW = doc.page.width; // 595.28
+  const pageH = doc.page.height; // 841.89
   doc.rect(0, 0, pageW, pageH).fill('#FFFFFF');
 
-  const marginX = 42;
-  const cardW = pageW - marginX * 2; // 757.89
+  const marginX = 38;
+  const cardW = pageW - marginX * 2; // 519.28
 
-  // ==================== UPPER PANEL: HORIZONTAL INFORMATION CARD ====================
-  const frontY = 28;
-  const headerH = 54;
-  const tableH = 124;
-  const noteH = 38;
-  const contactH = 32;
-  const frontH = headerH + tableH + noteH + contactH; // 248
+  // ==================== SECTION A: TOP INFORMATION PANEL ====================
+  const frontY = 92;
+  const headerH = 44;
+  const tableH = 96;
+  const noteH = 26;
+  const contactH = 26;
+  const frontH = headerH + tableH + noteH + contactH; // 192
 
-  doc.lineWidth(1.0).rect(marginX, frontY, cardW, frontH).fillAndStroke('#FFFFFF', '#111111');
+  doc.lineWidth(0.95).rect(marginX, frontY, cardW, frontH).fillAndStroke('#FFFFFF', '#111111');
 
-  // Left logo (MenMex Digital Solution Team)
-  const logoPath = path.resolve(process.cwd(), 'public', 'logo.png');
-  if (fs.existsSync(logoPath)) {
-    try {
-      doc.image(logoPath, marginX + 14, frontY + 7, { fit: [40, 40], align: 'center', valign: 'center' });
-    } catch {
-      // ignore invalid logo
-    }
-  }
+  // Subtle neutral geometric emblem on top-left (NO Coat of Arms, NO NIMC seal, NO MenMex)
+  drawNeutralHeaderEmblem(doc, marginX + 10, frontY + 8, 34, 28);
 
-  // Right compact MenMex identification tag (no official NIMC logos/seals)
-  const rightTagW = 128;
-  const rightTagX = marginX + cardW - rightTagW - 10;
-  doc.lineWidth(0.7).rect(rightTagX, frontY + 8, rightTagW, 38).stroke('#111111');
+  // Subtle monochrome outline status badge on top-right (NO MenMex, NO NIMC logo)
+  const rightTagW = 74;
+  const rightTagX = marginX + cardW - rightTagW - 9;
+  doc.lineWidth(0.7).rect(rightTagX, frontY + 9, rightTagW, 26).stroke('#111111');
   doc
     .font('Helvetica-Bold')
-    .fontSize(7)
+    .fontSize(6.6)
     .fillColor('#111111')
-    .text('MENMEX DIGITAL', rightTagX + 6, frontY + 12, { width: rightTagW - 12, align: 'center', lineBreak: false });
+    .text('UNOFFICIAL', rightTagX + 4, frontY + 14.5, { width: rightTagW - 8, align: 'center', lineBreak: false });
   doc
     .font('Helvetica')
-    .fontSize(6.8)
-    .fillColor('#222222')
-    .text(`REF: ${refNumber}`, rightTagX + 6, frontY + 23, {
-      width: rightTagW - 12,
-      align: 'center',
-      lineBreak: false,
-      ellipsis: true
-    });
-  doc
-    .font('Helvetica')
-    .fontSize(6.5)
-    .fillColor('#444444')
-    .text(`STATUS: ${cleanPdfStr(application?.status, 'PREVIEW').toUpperCase()}`, rightTagX + 6, frontY + 34, {
-      width: rightTagW - 12,
-      align: 'center',
-      lineBreak: false,
-      ellipsis: true
-    });
+    .fontSize(5.8)
+    .fillColor('#374151')
+    .text('PREVIEW COPY', rightTagX + 4, frontY + 24, { width: rightTagW - 8, align: 'center', lineBreak: false });
 
-  // Document Heading (centered cleanly between logo & right badge)
-  const headCenterX = marginX + 64;
-  const headCenterW = cardW - 64 - rightTagW - 22;
+  // Top Heading centered cleanly between left emblem & right badge
+  const headCenterX = marginX + 52;
+  const headCenterW = cardW - 52 - rightTagW - 18;
   doc
     .font('Helvetica-Bold')
-    .fontSize(10.5)
+    .fontSize(11.8)
     .fillColor('#111111')
-    .text('MenMex Digital Solution Team', headCenterX, frontY + 6, {
+    .text('NIN INFORMATION SUMMARY', headCenterX, frontY + 6.5, {
       width: headCenterW,
       align: 'center',
       lineBreak: false
     });
   doc
     .font('Helvetica-Bold')
-    .fontSize(14)
+    .fontSize(9.2)
     .fillColor('#111111')
-    .text('NIN INFORMATION SUMMARY', headCenterX, frontY + 20, {
+    .text('Unofficial Customer Information Preview', headCenterX, frontY + 20.5, {
       width: headCenterW,
       align: 'center',
       lineBreak: false
     });
   doc
     .font('Helvetica-Bold')
-    .fontSize(9)
+    .fontSize(7.6)
     .fillColor('#222222')
-    .text('Unofficial Customer Information Preview', headCenterX, frontY + 37, {
+    .text('Applicant Identity Summary Card', headCenterX, frontY + 32, {
       width: headCenterW,
       align: 'center',
       lineBreak: false
@@ -362,46 +351,51 @@ export async function renderNinInformationSummaryExactPdf(
 
   // Divider below header
   const tableY = frontY + headerH;
-  doc.lineWidth(0.8).moveTo(marginX, tableY).lineTo(marginX + cardW, tableY).stroke('#111111');
+  doc.lineWidth(0.75).moveTo(marginX, tableY).lineTo(marginX + cardW, tableY).stroke('#111111');
 
-  // Middle Table Geometry (4 columns matching reference proportions)
-  const col1W = 196;
-  const col2W = 212;
-  const col3W = 224;
-  const col4W = cardW - col1W - col2W - col3W; // ~125.89
+  // Middle 4-column Table Geometry matching reference proportions on A4 Portrait
+  const col1W = 136;
+  const col2W = 152;
+  const col3W = 147;
+  const col4W = cardW - col1W - col2W - col3W; // 84.28
 
   const col1X = marginX;
   const col2X = col1X + col1W;
   const col3X = col2X + col2W;
   const col4X = col3X + col3W;
 
-  doc.lineWidth(0.75);
+  doc.lineWidth(0.7);
   doc.moveTo(col2X, tableY).lineTo(col2X, tableY + tableH).stroke('#111111');
   doc.moveTo(col3X, tableY).lineTo(col3X, tableY + tableH).stroke('#111111');
   doc.moveTo(col4X, tableY).lineTo(col4X, tableY + tableH).stroke('#111111');
 
-  // Column 1 (3 rows: Tax ID / Ref, NIN, Issue Date)
-  const col1Split = 82;
-  const col1RowH = tableH / 3; // 41.33
+  // Column 1 (3 rows: Tracking ID, NIN, Issue Date)
+  const col1Split = 52;
+  const col1RowH = tableH / 3; // 32
   doc.moveTo(col1X + col1Split, tableY).lineTo(col1X + col1Split, tableY + tableH).stroke('#111111');
   const col1Rows: [string, string][] = [
-    ['Tax ID / Ref:', taxIdOrRef],
+    ['Tracking ID:', refNumber],
     ['NIN:', ninVal],
     ['Issue Date:', issueDateStr]
   ];
   col1Rows.forEach(([label, val], idx) => {
     const ry = tableY + idx * col1RowH;
     if (idx > 0) doc.moveTo(col1X, ry).lineTo(col2X, ry).stroke('#111111');
-    drawCellText(doc, label, col1X, ry, col1Split, col1RowH, { font: 'Helvetica-Bold', size: 7.5 });
-    drawCellText(doc, val, col1X + col1Split, ry, col1W - col1Split, col1RowH, {
+    drawAdaptiveCellText(doc, label, col1X, ry, col1Split, col1RowH, {
+      font: 'Helvetica-Bold',
+      sizes: [7.0, 6.4, 5.8],
+      padX: 3.5
+    });
+    drawAdaptiveCellText(doc, val, col1X + col1Split, ry, col1W - col1Split, col1RowH, {
       font: idx === 1 ? 'Helvetica-Bold' : 'Helvetica',
-      size: 7.8
+      sizes: [7.0, 6.3, 5.6, 5.0],
+      padX: 3.5
     });
   });
 
   // Column 2 (4 rows: Surname, First Name, Middle Name, Gender)
-  const col2Split = 78;
-  const col2RowH = tableH / 4; // 31
+  const col2Split = 62;
+  const col2RowH = tableH / 4; // 24
   doc.moveTo(col2X + col2Split, tableY).lineTo(col2X + col2Split, tableY + tableH).stroke('#111111');
   const col2Rows: [string, string][] = [
     ['Surname:', surname],
@@ -412,57 +406,97 @@ export async function renderNinInformationSummaryExactPdf(
   col2Rows.forEach(([label, val], idx) => {
     const ry = tableY + idx * col2RowH;
     if (idx > 0) doc.moveTo(col2X, ry).lineTo(col3X, ry).stroke('#111111');
-    drawCellText(doc, label, col2X, ry, col2Split, col2RowH, { font: 'Helvetica-Bold', size: 7.5 });
-    drawCellText(doc, val, col2X + col2Split, ry, col2W - col2Split, col2RowH, {
+    drawAdaptiveCellText(doc, label, col2X, ry, col2Split, col2RowH, {
       font: 'Helvetica-Bold',
-      size: 7.8
+      sizes: [7.2, 6.5, 6.0]
+    });
+    drawAdaptiveCellText(doc, val, col2X + col2Split, ry, col2W - col2Split, col2RowH, {
+      font: 'Helvetica-Bold',
+      sizes: [7.4, 6.7, 6.0, 5.3]
     });
   });
 
-  // Column 3 (Residential Address block with LGA / State lines at lower section matching reference card)
+  // Column 3 (Residential Address wrapped cleanly with LGA & State anchored cleanly below)
   doc
     .font('Helvetica-Bold')
-    .fontSize(7.5)
+    .fontSize(7.2)
     .fillColor('#111111')
-    .text('Residential Address:', col3X + 6, tableY + 5, { width: col3W - 12, lineBreak: false });
+    .text('Residential Address:', col3X + 5, tableY + 4, { width: col3W - 10, lineBreak: false });
+
+  const addressBoxTop = tableY + 15;
+  const addressBoxH = tableH - 42; // leaves 27pt cleanly for LGA & State below
+  const addrSizes = [7.1, 6.4, 5.8, 5.2];
+  let chosenAddrSize = addrSizes[addrSizes.length - 1];
+  doc.font('Helvetica');
+  for (const sz of addrSizes) {
+    doc.fontSize(sz);
+    if (doc.heightOfString(addressLine, { width: col3W - 10, lineGap: 0.5 }) <= addressBoxH) {
+      chosenAddrSize = sz;
+      break;
+    }
+  }
+  doc.save();
+  doc.rect(col3X + 1, addressBoxTop, col3W - 2, addressBoxH).clip();
   doc
     .font('Helvetica')
-    .fontSize(7.8)
+    .fontSize(chosenAddrSize)
     .fillColor('#111111')
-    .text(addressLine, col3X + 6, tableY + 20, {
-      width: col3W - 12,
-      height: tableH - 58,
+    .text(addressLine, col3X + 5, addressBoxTop + 1, {
+      width: col3W - 10,
+      height: addressBoxH - 1,
+      lineGap: 0.5,
       ellipsis: true
     });
-  const locBottomText = [lgaText, stateText].filter(Boolean).join('\n');
-  if (locBottomText) {
+  doc.restore();
+
+  const locBottomY = tableY + tableH - 23;
+  const locLines = [lgaText, stateText].filter(Boolean);
+  if (locLines.length > 0) {
+    const locSizes = [7.3, 6.5, 5.8];
+    const locTextJoined = locLines.join('\n');
+    let chosenLocSz = locSizes[locSizes.length - 1];
+    doc.font('Helvetica-Bold');
+    for (const sz of locSizes) {
+      doc.fontSize(sz);
+      if (doc.heightOfString(locTextJoined, { width: col3W - 10, lineGap: 0.5 }) <= 21) {
+        chosenLocSz = sz;
+        break;
+      }
+    }
+    doc.save();
+    doc.rect(col3X + 1, locBottomY - 1, col3W - 2, 23).clip();
     doc
       .font('Helvetica-Bold')
-      .fontSize(8)
+      .fontSize(chosenLocSz)
       .fillColor('#111111')
-      .text(locBottomText, col3X + 6, tableY + tableH - 28, {
-        width: col3W - 12,
-        height: 24,
+      .text(locTextJoined, col3X + 5, locBottomY, {
+        width: col3W - 10,
+        height: 21,
+        lineGap: 0.5,
         ellipsis: true
       });
+    doc.restore();
   }
 
-  // Column 4 (Dedicated Right Rectangular Passport Photograph Area)
-  const photoPad = 6;
+  // Column 4 (Dedicated Right Rectangular Passport Photograph Frame)
+  const photoPad = 4.5;
   const px = col4X + photoPad;
   const py = tableY + photoPad;
   const pw = col4W - photoPad * 2;
   const ph = tableH - photoPad * 2;
-  doc.lineWidth(0.75).rect(px, py, pw, ph).stroke('#111111');
+  doc.lineWidth(0.7).rect(px, py, pw, ph).stroke('#111111');
 
   let drawnPhoto = false;
   if (passportPhotoBuffer && passportPhotoBuffer.length > 0) {
     try {
-      doc.image(passportPhotoBuffer, px + 2, py + 2, {
-        fit: [pw - 4, ph - 4],
+      doc.save();
+      doc.rect(px + 1, py + 1, pw - 2, ph - 2).clip();
+      doc.image(passportPhotoBuffer, px + 1.5, py + 1.5, {
+        fit: [pw - 3, ph - 3],
         align: 'center',
         valign: 'center'
       });
+      doc.restore();
       drawnPhoto = true;
     } catch {
       drawnPhoto = false;
@@ -471,176 +505,81 @@ export async function renderNinInformationSummaryExactPdf(
   if (!drawnPhoto) {
     doc
       .font('Helvetica-Bold')
-      .fontSize(7)
+      .fontSize(6.2)
       .fillColor('#555555')
-      .text('PASSPORT\nPHOTOGRAPH', px + 4, py + ph / 2 - 10, {
-        width: pw - 8,
+      .text('PASSPORT\nPHOTOGRAPH', px + 3, py + ph / 2 - 8, {
+        width: pw - 6,
         align: 'center'
       });
   }
 
-  // Note Section below table
+  // Fixed Note Strip below Table (Zero MenMex, Zero NIMC)
   const noteY = tableY + tableH;
-  doc.lineWidth(0.8).moveTo(marginX, noteY).lineTo(marginX + cardW, noteY).stroke('#111111');
+  doc.lineWidth(0.75).moveTo(marginX, noteY).lineTo(marginX + cardW, noteY).stroke('#111111');
   doc
     .font('Helvetica-Bold')
-    .fontSize(7.5)
+    .fontSize(6.8)
     .fillColor('#111111')
-    .text('Note:', marginX + 8, noteY + 6, { continued: true })
+    .text('Note:', marginX + 6, noteY + 4.5, { lineBreak: false });
+  doc
     .font('Helvetica')
+    .fontSize(6.6)
+    .fillColor('#111111')
     .text(
-      '  This NIN Information Summary is an Unofficial Customer Information Preview generated by MenMex Digital Solution Team from the applicant submission.',
-      { width: cardW - 16 }
+      'This NIN Information Summary is an unofficial customer information preview prepared from submitted applicant details.',
+      marginX + 27,
+      noteY + 4.5,
+      { width: cardW - 33, lineBreak: false, ellipsis: true }
     );
   doc
     .font('Helvetica')
-    .fontSize(7.2)
+    .fontSize(6.4)
     .fillColor('#222222')
     .text(
-      'Please verify personal entries against official source records. This summary card does not replace an official government-issued NIN slip.',
-      marginX + 8,
-      noteY + 21,
-      { width: cardW - 16, lineBreak: false, ellipsis: true }
+      'Please verify all personal entries carefully. This preview card does not replace an official government-issued identification slip.',
+      marginX + 6,
+      noteY + 14.5,
+      { width: cardW - 12, lineBreak: false, ellipsis: true }
     );
 
-  // 4-Column Bottom Contact Strip (matching exact layout proportion of reference image)
+  // Fixed 4-Column Bottom Layout Strip (mirrors reference proportions cleanly with neutral labels)
   const contactY = noteY + noteH;
-  doc.lineWidth(0.8).moveTo(marginX, contactY).lineTo(marginX + cardW, contactY).stroke('#111111');
+  doc.lineWidth(0.75).moveTo(marginX, contactY).lineTo(marginX + cardW, contactY).stroke('#111111');
   const contactColW = cardW / 4;
-  const contactItems: { kind: 'mail' | 'globe' | 'phone' | 'brand'; text: string }[] = [
-    { kind: 'mail', text: cleanPdfStr(supportEmail, 'support@menmexnetwork.site') },
-    {
-      kind: 'globe',
-      text: cleanPdfStr(portalUrl, 'www.menmexnetwork.site').replace(/^https?:\/\//i, '')
-    },
-    { kind: 'phone', text: cleanPdfStr(supportPhone, 'MenMex Customer Desk') },
-    { kind: 'brand', text: 'MenMex Digital Solution Team' }
+  const bottomStripItems: { kind: 'record' | 'preview' | 'verify' | 'card'; text: string }[] = [
+    { kind: 'record', text: 'Customer Data Record' },
+    { kind: 'preview', text: 'Unofficial Preview Copy' },
+    { kind: 'verify', text: 'Admin Date Verified' },
+    { kind: 'card', text: 'Identity Information Card' }
   ];
-  contactItems.forEach((item, idx) => {
+  bottomStripItems.forEach((item, idx) => {
     const cx = marginX + idx * contactColW;
     if (idx > 0) {
-      doc.lineWidth(0.75).moveTo(cx, contactY).lineTo(cx, contactY + contactH).stroke('#111111');
+      doc.lineWidth(0.7).moveTo(cx, contactY).lineTo(cx, contactY + contactH).stroke('#111111');
     }
-    drawVectorContactIcon(doc, item.kind, cx + contactColW / 2, contactY + 9);
+    drawVectorContactIcon(doc, item.kind, cx + contactColW / 2, contactY + 7.5);
     doc
       .font('Helvetica')
-      .fontSize(6.8)
+      .fontSize(6.0)
       .fillColor('#111111')
-      .text(item.text, cx + 6, contactY + 18.5, {
-        width: contactColW - 12,
+      .text(item.text, cx + 4, contactY + 15.5, {
+        width: contactColW - 8,
         align: 'center',
         lineBreak: false,
         ellipsis: true
       });
   });
 
-  // ==================== LOWER PANEL: BACK SECTION RECTANGULAR CARD ====================
-  const backY = frontY + frontH + 20; // 296
-  const backH = 256;
+  // ==================== SECTION B: FIXED LOWER RECTANGULAR PANEL ====================
+  // Strictly part of the fixed template: NO customer notes, phone numbers, email addresses,
+  // administrative remarks, or additional tables; NO MenMex or NIMC/Coat of Arms branding.
+  const backY = frontY + frontH + 20; // 304
+  const backH = 180;
   doc.lineWidth(1.0).rect(marginX, backY, cardW, backH).fillAndStroke('#FFFFFF', '#111111');
 
-  // Back section header bar
-  const backHeaderH = 26;
-  doc.lineWidth(0.75).moveTo(marginX, backY + backHeaderH).lineTo(marginX + cardW, backY + backHeaderH).stroke('#111111');
-  doc
-    .font('Helvetica-Bold')
-    .fontSize(8.2)
-    .fillColor('#111111')
-    .text('ADDITIONAL CUSTOMER INFORMATION & PROCESSING NOTES (BACK SECTION)', marginX + 10, backY + 8, {
-      width: cardW - 180,
-      lineBreak: false
-    });
-  doc
-    .font('Helvetica')
-    .fontSize(7.5)
-    .fillColor('#222222')
-    .text(`Processing Ref: ${refNumber}`, marginX + cardW - 170, backY + 8.5, {
-      width: 160,
-      align: 'right',
-      lineBreak: false
-    });
-
-  // Back section 2-row supplementary customer table
-  const metaY = backY + backHeaderH;
-  const metaRowH = 24;
-  const halfW = cardW / 2;
-  const metaMidX = marginX + halfW;
-  const metaSplitLeft = 104;
-  const metaSplitRight = 114;
-
-  doc.moveTo(metaMidX, metaY).lineTo(metaMidX, metaY + metaRowH * 2).stroke('#111111');
-  doc.moveTo(marginX, metaY + metaRowH).lineTo(marginX + cardW, metaY + metaRowH).stroke('#111111');
-  doc.moveTo(marginX, metaY + metaRowH * 2).lineTo(marginX + cardW, metaY + metaRowH * 2).stroke('#111111');
-  doc.moveTo(marginX + metaSplitLeft, metaY).lineTo(marginX + metaSplitLeft, metaY + metaRowH * 2).stroke('#111111');
-  doc.moveTo(metaMidX + metaSplitRight, metaY).lineTo(metaMidX + metaSplitRight, metaY + metaRowH * 2).stroke('#111111');
-
-  drawCellText(doc, 'Phone Number:', marginX, metaY, metaSplitLeft, metaRowH, { font: 'Helvetica-Bold', size: 7.5 });
-  drawCellText(doc, phoneVal, marginX + metaSplitLeft, metaY, halfW - metaSplitLeft, metaRowH, { size: 7.8 });
-  drawCellText(doc, 'Date of Birth:', metaMidX, metaY, metaSplitRight, metaRowH, { font: 'Helvetica-Bold', size: 7.5 });
-  drawCellText(doc, dobVal, metaMidX + metaSplitRight, metaY, halfW - metaSplitRight, metaRowH, { size: 7.8 });
-
-  drawCellText(doc, 'Email Address:', marginX, metaY + metaRowH, metaSplitLeft, metaRowH, {
-    font: 'Helvetica-Bold',
-    size: 7.5
-  });
-  drawCellText(doc, emailVal, marginX + metaSplitLeft, metaY + metaRowH, halfW - metaSplitLeft, metaRowH, {
-    size: 7.8
-  });
-  drawCellText(doc, 'State / LGA Origin:', metaMidX, metaY + metaRowH, metaSplitRight, metaRowH, {
-    font: 'Helvetica-Bold',
-    size: 7.5
-  });
-  drawCellText(doc, stateLgaOrigin, metaMidX + metaSplitRight, metaY + metaRowH, halfW - metaSplitRight, metaRowH, {
-    size: 7.8
-  });
-
-  // Back section body: Customer Information / Processing Notes + subtle MenMex footer seal text
-  const notesAreaY = metaY + metaRowH * 2;
-  doc
-    .font('Helvetica-Bold')
-    .fontSize(7.8)
-    .fillColor('#111111')
-    .text('Customer Remarks & Administrative Processing Notes:', marginX + 10, notesAreaY + 10, {
-      width: cardW - 20,
-      lineBreak: false
-    });
-  doc
-    .font('Helvetica')
-    .fontSize(8.2)
-    .fillColor('#1F2937')
-    .text(backNotes, marginX + 10, notesAreaY + 24, {
-      width: cardW - 20,
-      height: backH - backHeaderH - metaRowH * 2 - 58,
-      lineGap: 3,
-      ellipsis: true
-    });
-
-  // Clean bottom MenMex attribution inside Back Section (non-official, clean typography only)
-  const backFooterY = backY + backH - 26;
-  doc.lineWidth(0.5).moveTo(marginX + 10, backFooterY).lineTo(marginX + cardW - 10, backFooterY).stroke('#D1D5DB');
-  doc
-    .font('Helvetica-Bold')
-    .fontSize(7.2)
-    .fillColor('#374151')
-    .text('MENMEX DIGITAL SOLUTION TEAM', marginX + 12, backFooterY + 8, {
-      width: cardW - 24,
-      align: 'left',
-      lineBreak: false
-    });
-  doc
-    .font('Helvetica')
-    .fontSize(7)
-    .fillColor('#4B5563')
-    .text(
-      `NIN INFORMATION SUMMARY (Unofficial Customer Information Preview) · Generated ${issueDateStr}`,
-      marginX + 12,
-      backFooterY + 8,
-      {
-        width: cardW - 24,
-        align: 'right',
-        lineBreak: false
-      }
-    );
+  // Symmetrical light neutral geometric marks preserving visual balance of Section B
+  drawLowerSectionFixedMark(doc, marginX + cardW * 0.30, backY + backH / 2);
+  drawLowerSectionFixedMark(doc, marginX + cardW * 0.70, backY + backH / 2);
 
   doc.end();
   const buffer = await donePromise;

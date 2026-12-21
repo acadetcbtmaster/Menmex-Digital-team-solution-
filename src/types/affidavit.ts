@@ -235,6 +235,7 @@ export interface AffidavitServiceRecord {
   categoryId?: string;
   fulfilmentMethod?: FulfilmentMethod;
   templateId?: string | null;
+  configuredIssueDate?: string | null;
   estimatedMinutes?: number;
   processingInfo?: string;
   iconName?: string;
@@ -250,6 +251,8 @@ export interface AffidavitServiceRecord {
   feeNgn: number;
   paymentRequired: boolean;
   isActive: boolean;
+  allowApplicantRevisionNotes?: boolean;
+  revisionNoteLabel?: string;
   isReady?: boolean;
   readinessReason?: string | null;
   updatedAt: string;
@@ -349,6 +352,22 @@ export interface AffidavitStatusHistoryRecord {
   createdAt: string;
 }
 
+export interface ApplicationNoteExchange {
+  id: string;
+  title?: string;
+  content: string;
+  editableByApplicant: boolean;
+  applicantEditedContent?: string;
+  applicantNote?: string;
+  applicantAttachmentDocId?: string | null;
+  status: 'sent_to_applicant' | 'returned_by_applicant' | 'acknowledged';
+  sentById: string;
+  sentByName: string;
+  sentAt: string;
+  respondedAt?: string | null;
+  updatedAt: string;
+}
+
 export type AffidavitPaymentStatus = 'pending' | 'verified' | 'failed';
 
 export interface AffidavitPaymentRecord {
@@ -385,6 +404,7 @@ export interface AffidavitApplicationRecord {
   adminNotes: string;
   adminTaxId?: string;
   correctionNote?: string | null;
+  noteExchanges?: ApplicationNoteExchange[];
   rejectionReason?: string | null;
   finalDocumentId?: string | null;
   activeManualDeliveryId?: string | null;

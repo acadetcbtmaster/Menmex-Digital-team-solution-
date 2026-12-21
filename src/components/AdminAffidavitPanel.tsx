@@ -17,6 +17,8 @@ import {
 } from '../types/affidavit.ts';
 import type { DocumentCategoryRecord } from '../types/attestation.ts';
 import { ServiceCardVisual } from './ServiceCardVisual.tsx';
+import { DocumentPreviewModal, type PreviewDocumentState } from './DocumentPreviewModal.tsx';
+import { ensureTypedBlob, triggerBlobDownload } from '../utils/fileActions.ts';
 import {
   AlertCircle,
   ArrowDown,
@@ -34,6 +36,7 @@ import {
   Loader2,
   Lock,
   Mail,
+  MessageSquare,
   Plus,
   RefreshCw,
   Save,
@@ -110,9 +113,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
   const [pdfOfficerName, setPdfOfficerName] = useState('');
   const [pdfSigningTitle, setPdfSigningTitle] = useState('');
   const [pdfIssueDate, setPdfIssueDate] = useState('');
-  const [pdfNinTaxId, setPdfNinTaxId] = useState('');
   const [pdfNinNumber, setPdfNinNumber] = useState('');
-  const [pdfNinBackNotes, setPdfNinBackNotes] = useState('');
 
   // Digital product delivery form state
   const [digitalPin, setDigitalPin] = useState('');
@@ -136,8 +137,20 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
   const [savingTaxId, setSavingTaxId] = useState(false);
   const [loadingNinSummaryPdf, setLoadingNinSummaryPdf] = useState(false);
   const [passportPreviewUrl, setPassportPreviewUrl] = useState<string | null>(null);
+  const [signaturePreviewUrl, setSignaturePreviewUrl] = useState<string | null>(null);
+  const [signaturePreviewMime, setSignaturePreviewMime] = useState<string>('');
+  const [busyDocId, setBusyDocId] = useState<string | null>(null);
 
-  const [previewUrl, setPreviewUrl] = useState<{ url: string; mime: string; name: string } | null>(null);
+  // Two-way editable note exchange state
+  const [noteTitle, setNoteTitle] = useState('');
+  const [noteContent, setNoteContent] = useState('');
+  const [noteEditable, setNoteEditable] = useState(true);
+  const [noteMarkAwaitingInfo, setNoteMarkAwaitingInfo] = useState(true);
+  const [noteNotifyCustomer, setNoteNotifyCustomer] = useState(true);
+  const [sendingNote, setSendingNote] = useState(false);
+  const [updatingNoteId, setUpdatingNoteId] = useState<string | null>(null);
+
+  const [previewUrl, setPreviewUrl] = useState<PreviewDocumentState | null>(null);
   const finalFileInputRef = useRef<HTMLInputElement>(null);
 
   // Catalogue & field editor state
@@ -227,19 +240,21 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
     setCorrectionNote(app.correctionNote || '');
     setRejectionReason(app.rejectionReason || '');
     const matchedSvc = services.find((s) => s.id === app.affidavitServiceId);
+    const matchedTpl = templates.find((t) => t.id === (matchedSvc?.templateId || ''));
     setPdfTemplateOverride(matchedSvc?.templateId || '');
     const submittedCouncil = (app.answers || []).find((a) => a.fieldKey === 'council_name')?.fieldValue || '';
-    const submittedTaxRef = (app.answers || []).find((a) => a.fieldKey === 'tax_id_ref')?.fieldValue || '';
     const submittedNin = (app.answers || []).find((a) => a.fieldKey === 'nin_number')?.fieldValue || '';
-    const submittedIssueDate = (app.answers || []).find((a) => a.fieldKey === 'issue_date')?.fieldValue || '';
-    const submittedBackNotes = (app.answers || []).find((a) => a.fieldKey === 'additional_notes')?.fieldValue || '';
+    const submittedIssueDate =
+      matchedSvc?.id === 'svc-nin-information-summary' ||
+      matchedTpl?.id === 'tpl-nin-information-summary' ||
+      matchedTpl?.fieldMappings?.__layout_preset === 'nin_information_summary_exact'
+        ? matchedSvc?.configuredIssueDate || matchedTpl?.fieldMappings?.configuredIssueDate || ''
+        : (app.answers || []).find((a) => a.fieldKey === 'issue_date')?.fieldValue || '';
     setPdfCouncilHeader(submittedCouncil);
     setPdfOfficerName('');
     setPdfSigningTitle('');
     setPdfIssueDate(submittedIssueDate);
-    setPdfNinTaxId(submittedTaxRef || app.referenceNumber || '');
     setPdfNinNumber(submittedNin);
-    setPdfNinBackNotes(submittedBackNotes || app.adminNotes || '');
     setDigitalPin(app.fulfilmentPayload?.pin || '');
     setDigitalSerial(app.fulfilmentPayload?.serialNumber || '');
     setDigitalToken(app.fulfilmentPayload?.token || '');
@@ -312,6 +327,53 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
     };
   }, [selectedApp?.id, selectedApp?.customerInfoSnapshot?.passportPhotoDocId]);
 
+  useEffect(() => {
+    if (!selectedApp) {
+      setSignaturePreviewUrl(null);
+      setSignaturePreviewMime('');
+      return;
+    }
+    const sigDoc =
+      (selectedApp.documents || []).find(
+        (d) =>
+          d.id === selectedApp.customerInfoSnapshot?.signatureDocId ||
+          d.documentCategory === 'signature'
+      ) || null;
+    if (!sigDoc) {
+      setSignaturePreviewUrl(null);
+      setSignaturePreviewMime('');
+      return;
+    }
+    let active = true;
+    let objectUrl: string | null = null;
+    (async () => {
+      try {
+        const res = await authFetch(
+          `/api/affidavits/documents/${sigDoc.id}/download?inline=1`,
+          {},
+          'admin'
+        );
+        if (!res.ok) return;
+        const rawBlob = await res.blob();
+        const { blob, mime } = await ensureTypedBlob(
+          rawBlob,
+          res.headers.get('content-type') || sigDoc.mimeType,
+          sigDoc.originalFileName
+        );
+        if (!active) return;
+        setSignaturePreviewMime(mime);
+        objectUrl = URL.createObjectURL(blob);
+        setSignaturePreviewUrl(objectUrl);
+      } catch {
+        // ignore thumbnail miss
+      }
+    })();
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedApp?.id, selectedApp?.customerInfoSnapshot?.signatureDocId]);
+
   const handleSaveApplicationReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedApp) return;
@@ -370,10 +432,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
             councilHeader: pdfCouncilHeader.trim() || undefined,
             authorisedOfficerName: pdfOfficerName.trim() || undefined,
             signingTitle: pdfSigningTitle.trim() || undefined,
-            issueDate: pdfIssueDate.trim() || undefined,
-            ninTaxId: pdfNinTaxId.trim() || undefined,
-            ninNumber: pdfNinNumber.trim() || undefined,
-            backSectionNotes: pdfNinBackNotes.trim() || undefined
+            issueDate: pdfIssueDate.trim() || undefined
           })
         },
         'admin'
@@ -383,17 +442,42 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
         setBanner({ type: 'error', message: errJson.message || 'Unable to generate PDF preview.' });
         return;
       }
-      const blob = await res.blob();
+      const rawBlob = await res.blob();
+      const fileName = `${selectedApp.referenceNumber}_Preview.pdf`;
+      const { blob, mime } = await ensureTypedBlob(rawBlob, 'application/pdf', fileName);
       const url = URL.createObjectURL(blob);
-      setPreviewUrl({
-        url,
-        mime: 'application/pdf',
-        name: `${selectedApp.referenceNumber}_Preview.pdf`
+      setPreviewUrl((prev) => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return { url, mime, name: fileName, size: blob.size };
       });
     } catch {
       setBanner({ type: 'error', message: 'Network error previewing PDF document.' });
     } finally {
       setPreviewingTemplatePdf(false);
+    }
+  };
+
+  const handleSaveConfiguredServiceIssueDate = async (serviceId: string, nextDate: string) => {
+    setBanner(null);
+    try {
+      const res = await authFetch(
+        `/api/admin/affidavits/services/${encodeURIComponent(serviceId)}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ configuredIssueDate: nextDate.trim() })
+        },
+        'admin'
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setBanner({ type: 'error', message: json.message || 'Failed to save Issue Date configuration.' });
+        return;
+      }
+      setServices((prev) => prev.map((s) => (s.id === serviceId ? json.service : s)));
+      setBanner({ type: 'success', message: `Updated default PDF Issue Date to ${nextDate || 'blank'}.` });
+    } catch {
+      setBanner({ type: 'error', message: 'Network error saving Issue Date configuration.' });
     }
   };
 
@@ -413,9 +497,6 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
             authorisedOfficerName: pdfOfficerName.trim() || undefined,
             signingTitle: pdfSigningTitle.trim() || undefined,
             issueDate: pdfIssueDate.trim() || undefined,
-            ninTaxId: pdfNinTaxId.trim() || undefined,
-            ninNumber: pdfNinNumber.trim() || undefined,
-            backSectionNotes: pdfNinBackNotes.trim() || undefined,
             targetStatus: 'Completed'
           })
         },
@@ -541,12 +622,13 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
         setBanner({ type: 'error', message: errJson.message || 'Unable to generate card preview.' });
         return;
       }
-      const blob = await res.blob();
+      const rawBlob = await res.blob();
+      const fileName = `${selectedApp.referenceNumber}_MenMex_Card_Preview.pdf`;
+      const { blob, mime } = await ensureTypedBlob(rawBlob, 'application/pdf', fileName);
       const url = URL.createObjectURL(blob);
-      setPreviewUrl({
-        url,
-        mime: 'application/pdf',
-        name: `${selectedApp.referenceNumber}_MenMex_Card_Preview.pdf`
+      setPreviewUrl((prev) => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return { url, mime, name: fileName, size: blob.size };
       });
     } catch {
       setBanner({ type: 'error', message: 'Network error generating PDF card preview.' });
@@ -748,21 +830,16 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
         setBanner({ type: 'error', message: errJson.message || 'Unable to generate Application Summary PDF.' });
         return;
       }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
+      const rawBlob = await res.blob();
+      const fileName = `${selectedApp.referenceNumber}_MenMex_Application_Summary.pdf`;
+      const { blob, mime } = await ensureTypedBlob(rawBlob, 'application/pdf', fileName);
       if (download) {
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${selectedApp.referenceNumber}_MenMex_Application_Summary.pdf`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        triggerBlobDownload(blob, fileName, mime);
       } else {
-        setPreviewUrl({
-          url,
-          mime: 'application/pdf',
-          name: `${selectedApp.referenceNumber}_MenMex_Application_Summary.pdf`
+        const url = URL.createObjectURL(blob);
+        setPreviewUrl((prev) => {
+          if (prev?.url) URL.revokeObjectURL(prev.url);
+          return { url, mime, name: fileName, size: blob.size };
         });
       }
     } catch {
@@ -773,6 +850,8 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
   };
 
   const handleAdminDocAccess = async (doc: AffidavitDocumentRecord, preview = false) => {
+    setBanner(null);
+    setBusyDocId(`${doc.id}:${preview ? 'preview' : 'download'}`);
     try {
       const res = await authFetch(
         `/api/affidavits/documents/${doc.id}/download${preview ? '?inline=1' : ''}`,
@@ -780,24 +859,140 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
         'admin'
       );
       if (!res.ok) {
-        setBanner({ type: 'error', message: 'Failed to retrieve document.' });
+        const errJson = await res.json().catch(() => ({}));
+        setBanner({
+          type: 'error',
+          message: errJson.message || `Failed to retrieve "${doc.originalFileName}".`
+        });
         return;
       }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
+      const rawBlob = await res.blob();
+      const fileName = doc.originalFileName || 'document';
+      const { blob, mime } = await ensureTypedBlob(
+        rawBlob,
+        res.headers.get('content-type') || doc.mimeType,
+        fileName
+      );
       if (preview) {
-        setPreviewUrl({ url, mime: doc.mimeType, name: doc.originalFileName });
+        const url = URL.createObjectURL(blob);
+        setPreviewUrl((prev) => {
+          if (prev?.url) URL.revokeObjectURL(prev.url);
+          return { url, mime, name: fileName, size: blob.size || doc.fileSize };
+        });
       } else {
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = doc.originalFileName;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        triggerBlobDownload(blob, fileName, mime);
+        setBanner({ type: 'success', message: `Downloading "${fileName}".` });
       }
     } catch {
       setBanner({ type: 'error', message: 'Network error retrieving document.' });
+    } finally {
+      setBusyDocId(null);
+    }
+  };
+
+  const handleSendApplicantNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedApp) return;
+    if (!noteContent.trim()) {
+      setBanner({ type: 'error', message: 'Please enter the note or information to send to the applicant.' });
+      return;
+    }
+    setSendingNote(true);
+    setBanner(null);
+    try {
+      const matchedSvc = services.find((s) => s.id === selectedApp.affidavitServiceId);
+      const res = await authFetch(
+        `/api/admin/affidavits/applications/${selectedApp.id}/notes`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title:
+              noteTitle.trim() ||
+              matchedSvc?.revisionNoteLabel ||
+              'Information to Review & Edit',
+            content: noteContent.trim(),
+            editableByApplicant: noteEditable,
+            markAwaitingInfo: noteMarkAwaitingInfo,
+            notifyCustomer: noteNotifyCustomer
+          })
+        },
+        'admin'
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setBanner({ type: 'error', message: json.message || 'Failed to send note to applicant.' });
+        return;
+      }
+      setSelectedApp(json.application);
+      setApplications((prev) => prev.map((a) => (a.id === json.application.id ? json.application : a)));
+      setNextStatus(json.application.status);
+      setNoteTitle('');
+      setNoteContent('');
+      setBanner({
+        type: 'success',
+        message: noteEditable
+          ? 'Editable note sent to the applicant. They can now edit it and send it back.'
+          : 'Information note sent to the applicant.'
+      });
+    } catch {
+      setBanner({ type: 'error', message: 'Network error sending note.' });
+    } finally {
+      setSendingNote(false);
+    }
+  };
+
+  const handleAcknowledgeNote = async (noteId: string) => {
+    if (!selectedApp) return;
+    setUpdatingNoteId(noteId);
+    setBanner(null);
+    try {
+      const res = await authFetch(
+        `/api/admin/affidavits/applications/${selectedApp.id}/notes/${noteId}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'acknowledged' })
+        },
+        'admin'
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setBanner({ type: 'error', message: json.message || 'Unable to update note status.' });
+        return;
+      }
+      setSelectedApp(json.application);
+      setApplications((prev) => prev.map((a) => (a.id === json.application.id ? json.application : a)));
+      setBanner({ type: 'success', message: 'Applicant reply marked as reviewed.' });
+    } catch {
+      setBanner({ type: 'error', message: 'Network error updating note.' });
+    } finally {
+      setUpdatingNoteId(null);
+    }
+  };
+
+  const handleDeleteNote = async (noteId: string) => {
+    if (!selectedApp) return;
+    setUpdatingNoteId(noteId);
+    setBanner(null);
+    try {
+      const res = await authFetch(
+        `/api/admin/affidavits/applications/${selectedApp.id}/notes/${noteId}`,
+        { method: 'DELETE' },
+        'admin'
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setBanner({ type: 'error', message: json.message || 'Unable to delete note.' });
+        return;
+      }
+      setSelectedApp(json.application);
+      setApplications((prev) => prev.map((a) => (a.id === json.application.id ? json.application : a)));
+      setBanner({ type: 'success', message: 'Note removed.' });
+    } catch {
+      setBanner({ type: 'error', message: 'Network error deleting note.' });
+    } finally {
+      setUpdatingNoteId(null);
     }
   };
 
@@ -808,18 +1003,18 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
         {},
         'admin'
       );
-      if (!res.ok) return;
+      if (!res.ok) {
+        setBanner({ type: 'error', message: 'Unable to export application summary.' });
+        return;
+      }
       const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${app.referenceNumber}_summary.${format}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      triggerBlobDownload(
+        blob,
+        `${app.referenceNumber}_summary.${format}`,
+        format === 'json' ? 'application/json' : 'text/plain'
+      );
     } catch {
-      // ignore
+      setBanner({ type: 'error', message: 'Network error exporting summary.' });
     }
   };
 
@@ -878,6 +1073,8 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       feeNgn: bulkFeeNgn || 5000,
       paymentRequired: true,
       isActive: true,
+      allowApplicantRevisionNotes: true,
+      revisionNoteLabel: 'Information / Note for Applicant to Review & Edit',
       updatedAt: new Date().toISOString()
     });
     setEditingFields([]);
@@ -1192,7 +1389,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
 
       {banner && (
         <div
-          className={`p-3.5 rounded-2xl border text-xs sm:text-sm flex items-center justify-between gap-2 ${
+          className={`sticky top-3 z-40 shadow-md p-3.5 rounded-2xl border text-xs sm:text-sm flex items-center justify-between gap-2 ${
             banner.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-700'
@@ -1383,6 +1580,12 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                         d.id === selectedApp.customerInfoSnapshot?.passportPhotoDocId ||
                         d.documentCategory === 'passport_photo'
                     ) || null;
+                  const signatureDoc =
+                    (selectedApp.documents || []).find(
+                      (d) =>
+                        d.id === selectedApp.customerInfoSnapshot?.signatureDocId ||
+                        d.documentCategory === 'signature'
+                    ) || null;
                   return (
                     <div className="flex flex-col md:flex-row gap-4">
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs flex-1">
@@ -1403,38 +1606,94 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                           ))}
                       </div>
 
-                      {passportDoc && (
-                        <div className="shrink-0 w-full md:w-44 p-3 rounded-xl bg-[#EFF6FF]/50 border border-sky-200 flex flex-col items-center gap-2 text-center">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB]">
-                            Passport Photograph
-                          </span>
-                          {passportPreviewUrl ? (
-                            <img
-                              src={passportPreviewUrl}
-                              alt="Customer passport photograph"
-                              className="w-24 h-28 object-cover rounded-lg border border-[#111827]/20 bg-white"
-                            />
-                          ) : (
-                            <div className="w-24 h-28 rounded-lg border border-dashed border-slate-300 bg-white flex items-center justify-center text-[11px] text-slate-400">
-                              Loading...
+                      {(passportDoc || signatureDoc) && (
+                        <div className="shrink-0 flex flex-wrap gap-3">
+                          {passportDoc && (
+                            <div className="w-full sm:w-44 p-3 rounded-xl bg-[#EFF6FF]/50 border border-sky-200 flex flex-col items-center gap-2 text-center">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB]">
+                                Passport Photograph
+                              </span>
+                              {passportPreviewUrl ? (
+                                <img
+                                  src={passportPreviewUrl}
+                                  alt="Customer passport photograph"
+                                  className="w-24 h-28 object-cover rounded-lg border border-[#111827]/20 bg-white"
+                                />
+                              ) : (
+                                <div className="w-24 h-28 rounded-lg border border-dashed border-slate-300 bg-white flex items-center justify-center text-[11px] text-slate-400">
+                                  Loading...
+                                </div>
+                              )}
+                              <div className="flex items-center gap-1.5 w-full justify-center">
+                                <button
+                                  type="button"
+                                  disabled={busyDocId === `${passportDoc.id}:preview`}
+                                  onClick={() => handleAdminDocAccess(passportDoc, true)}
+                                  className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] text-[11px] font-semibold text-[#2563EB] inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                                >
+                                  {busyDocId === `${passportDoc.id}:preview` && (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  )}
+                                  <span>Full View</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyDocId === `${passportDoc.id}:download`}
+                                  onClick={() => handleAdminDocAccess(passportDoc, false)}
+                                  className="px-2.5 py-1 rounded-lg bg-[#2563EB] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                                >
+                                  {busyDocId === `${passportDoc.id}:download` && (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  )}
+                                  <span>Save</span>
+                                </button>
+                              </div>
                             </div>
                           )}
-                          <div className="flex items-center gap-1.5 w-full justify-center">
-                            <button
-                              type="button"
-                              onClick={() => handleAdminDocAccess(passportDoc, true)}
-                              className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] text-[11px] font-semibold text-[#2563EB] cursor-pointer"
-                            >
-                              Full View
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleAdminDocAccess(passportDoc, false)}
-                              className="px-2.5 py-1 rounded-lg bg-[#2563EB] text-white text-[11px] font-semibold cursor-pointer"
-                            >
-                              Save
-                            </button>
-                          </div>
+
+                          {signatureDoc && (
+                            <div className="w-full sm:w-44 p-3 rounded-xl bg-slate-50 border border-[#E5E7EB] flex flex-col items-center gap-2 text-center">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-700">
+                                Signature Specimen
+                              </span>
+                              {signaturePreviewUrl && signaturePreviewMime.startsWith('image/') ? (
+                                <img
+                                  src={signaturePreviewUrl}
+                                  alt="Customer signature specimen"
+                                  className="w-28 h-20 object-contain rounded-lg border border-slate-200 bg-white p-1"
+                                />
+                              ) : (
+                                <div className="w-28 h-20 rounded-lg border border-dashed border-slate-300 bg-white flex flex-col items-center justify-center text-[10px] text-slate-500 px-1">
+                                  <FileText className="w-5 h-5 text-[#2563EB] mb-0.5" />
+                                  <span className="truncate max-w-full">{signatureDoc.originalFileName}</span>
+                                </div>
+                              )}
+                              <div className="flex items-center gap-1.5 w-full justify-center">
+                                <button
+                                  type="button"
+                                  disabled={busyDocId === `${signatureDoc.id}:preview`}
+                                  onClick={() => handleAdminDocAccess(signatureDoc, true)}
+                                  className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] text-[11px] font-semibold text-[#2563EB] inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                                >
+                                  {busyDocId === `${signatureDoc.id}:preview` && (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  )}
+                                  <span>Preview</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyDocId === `${signatureDoc.id}:download`}
+                                  onClick={() => handleAdminDocAccess(signatureDoc, false)}
+                                  className="px-2.5 py-1 rounded-lg bg-[#2563EB] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                                >
+                                  {busyDocId === `${signatureDoc.id}:download` && (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  )}
+                                  <span>Save</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1523,12 +1782,12 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                         <div>
                           <strong className="text-[#111827] block">
                             {isNinSummaryExact
-                              ? 'Automated Horizontal NIN Information Summary PDF (Preview & Approve)'
+                              ? 'Automated A4 Portrait NIN Information Summary PDF (Preview & Approve)'
                               : 'Automated A4 PDF Generation (Preserves Submission Date)'}
                           </strong>
                           <span className="text-[11px] text-slate-500">
                             {isNinSummaryExact
-                              ? 'Automatically populates customer details, passport photograph, and Back section. Approving generates the PDF, unlocks Customer Dashboard download, and emails the PDF attachment.'
+                              ? 'Populates Section A from verified customer entries, passport photo, Tracking ID, and the administrator-configured Issue Date. Section B renders strictly as a fixed template panel.'
                               : `Generates a formatted PDF from the Document Template using the applicant's submitted answers and submission date (${new Date(selectedApp.submittedAt || selectedApp.createdAt).toLocaleDateString()}).`}
                           </span>
                         </div>
@@ -1572,53 +1831,31 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                         </div>
                       </div>
                       {isNinSummaryExact && (
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-100">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-100 items-end">
                           <div>
                             <label className="block text-[11px] font-bold text-[#111827] mb-1">
-                              Tax ID / Processing Reference
+                              Administrator-Configured Issue Date *
                             </label>
-                            <input
-                              type="text"
-                              value={pdfNinTaxId}
-                              onChange={(e) => setPdfNinTaxId(e.target.value)}
-                              placeholder="Defaults to application reference"
-                              className="w-full min-h-[38px] px-3 py-1.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden font-mono"
-                            />
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="date"
+                                value={pdfIssueDate}
+                                onChange={(e) => setPdfIssueDate(e.target.value)}
+                                className="flex-1 min-h-[38px] px-3 py-1.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleSaveConfiguredServiceIssueDate(selectedApp.affidavitServiceId, pdfIssueDate)
+                                }
+                                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-[#E5E7EB] text-[11px] font-bold text-[#111827] cursor-pointer whitespace-nowrap"
+                              >
+                                Save Default
+                              </button>
+                            </div>
                           </div>
-                          <div>
-                            <label className="block text-[11px] font-bold text-[#111827] mb-1">
-                              NIN (11-digit National ID)
-                            </label>
-                            <input
-                              type="text"
-                              value={pdfNinNumber}
-                              onChange={(e) => setPdfNinNumber(e.target.value)}
-                              placeholder="Auto-filled from application"
-                              className="w-full min-h-[38px] px-3 py-1.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden font-mono"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-bold text-[#111827] mb-1">
-                              Issue Date (Optional)
-                            </label>
-                            <input
-                              type="date"
-                              value={pdfIssueDate}
-                              onChange={(e) => setPdfIssueDate(e.target.value)}
-                              className="w-full min-h-[38px] px-3 py-1.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
-                            />
-                          </div>
-                          <div className="sm:col-span-3">
-                            <label className="block text-[11px] font-bold text-[#111827] mb-1">
-                              Back Section — Additional Customer Information / Processing Notes
-                            </label>
-                            <textarea
-                              rows={2}
-                              value={pdfNinBackNotes}
-                              onChange={(e) => setPdfNinBackNotes(e.target.value)}
-                              placeholder="Additional remarks or processing notes rendered in the rectangular Back section..."
-                              className="w-full p-2.5 bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
-                            />
+                          <div className="sm:col-span-2 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                            <strong>Admin-Controlled Issue Date &amp; Fixed Layout:</strong> Customers do not enter Issue Date. Tracking ID (<span className="font-mono">{selectedApp.referenceNumber}</span>) and submitted NIN (<span className="font-mono">{pdfNinNumber || 'Missing'}</span>) populate Section A; Section B stays strictly fixed and blank/neutral.
                           </div>
                         </div>
                       )}
@@ -2291,6 +2528,220 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                 )}
               </div>
 
+              {/* TWO-WAY EDITABLE NOTE EXCHANGE: Send Note / Info to Applicant -> Applicant Edits & Resends */}
+              <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 sm:p-5 space-y-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold uppercase tracking-wider text-indigo-800 flex items-center gap-1.5">
+                      <MessageSquare className="w-4 h-4" />
+                      <span>Send Information / Editable Note to Applicant</span>
+                    </h3>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      Send details or a draft note after submission. When editable is enabled, the applicant can edit your note directly and send it back with an optional comment or attachment.
+                    </p>
+                  </div>
+                  {(selectedApp.noteExchanges || []).filter((n) => n.status === 'returned_by_applicant').length > 0 && (
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">
+                      {(selectedApp.noteExchanges || []).filter((n) => n.status === 'returned_by_applicant').length} Reply Received
+                    </span>
+                  )}
+                </div>
+
+                {/* Compose New Note Form */}
+                <form onSubmit={handleSendApplicantNote} className="bg-white rounded-2xl border border-indigo-200 p-4 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="sm:col-span-2">
+                      <label className="block font-semibold text-[#111827] mb-1">Note Heading / Title</label>
+                      <input
+                        type="text"
+                        value={noteTitle}
+                        onChange={(e) => setNoteTitle(e.target.value)}
+                        placeholder={
+                          services.find((s) => s.id === selectedApp.affidavitServiceId)?.revisionNoteLabel ||
+                          'e.g. Confirm Details / Draft Note to Edit'
+                        }
+                        className="w-full min-h-[40px] px-3 py-2 bg-slate-50 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-indigo-500 focus:outline-hidden"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block font-semibold text-[#111827] mb-1">
+                        Message / Information Text (Applicant can edit this exact text if checked below)
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={noteContent}
+                        onChange={(e) => setNoteContent(e.target.value)}
+                        placeholder="Write the note, draft information, or corrections you want the applicant to review, edit, and send back..."
+                        className="w-full p-3 bg-slate-50 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-indigo-500 focus:outline-hidden"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-4 pt-1">
+                    <label className="inline-flex items-center gap-1.5 font-semibold text-[#111827] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={noteEditable}
+                        onChange={(e) => setNoteEditable(e.target.checked)}
+                        className="accent-indigo-600"
+                      />
+                      <span>Allow applicant to edit &amp; send back</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 font-semibold text-[#111827] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={noteMarkAwaitingInfo}
+                        onChange={(e) => setNoteMarkAwaitingInfo(e.target.checked)}
+                        className="accent-indigo-600"
+                      />
+                      <span>Set status to Awaiting Additional Information</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 font-semibold text-[#111827] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={noteNotifyCustomer}
+                        onChange={(e) => setNoteNotifyCustomer(e.target.checked)}
+                        className="accent-indigo-600"
+                      />
+                      <span>Email applicant notification</span>
+                    </label>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={sendingNote}
+                      className="min-h-[38px] px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {sendingNote ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                      <span>Send Note to Applicant</span>
+                    </button>
+                  </div>
+                </form>
+
+                {/* Exchange History */}
+                {(selectedApp.noteExchanges || []).length > 0 && (
+                  <div className="space-y-3">
+                    {(selectedApp.noteExchanges || []).map((item) => {
+                      const attachDoc = item.applicantAttachmentDocId
+                        ? (selectedApp.documents || []).find((d) => d.id === item.applicantAttachmentDocId) || null
+                        : null;
+                      return (
+                        <div
+                          key={item.id}
+                          className={`rounded-2xl border p-4 space-y-2.5 bg-white ${
+                            item.status === 'returned_by_applicant'
+                              ? 'border-emerald-300'
+                              : item.status === 'acknowledged'
+                              ? 'border-slate-200'
+                              : 'border-amber-200'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <strong className="text-[#111827]">{item.title || 'Note to Applicant'}</strong>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  item.status === 'returned_by_applicant'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : item.status === 'acknowledged'
+                                    ? 'bg-slate-100 text-slate-700'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                {item.status === 'returned_by_applicant'
+                                  ? 'Edited & Returned by Applicant'
+                                  : item.status === 'acknowledged'
+                                  ? 'Reviewed'
+                                  : item.editableByApplicant
+                                  ? 'Waiting for Applicant Edit'
+                                  : 'Sent (Read-only)'}
+                              </span>
+                            </div>
+                            <span className="text-[10px] text-slate-500 font-mono-nums">
+                              Sent {new Date(item.sentAt).toLocaleString()}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                              <span className="text-[10px] font-bold uppercase text-slate-500 block mb-1">
+                                Original Sent by Admin ({item.sentByName})
+                              </span>
+                              <p className="whitespace-pre-wrap text-[#111827]">{item.content}</p>
+                            </div>
+
+                            {item.status !== 'sent_to_applicant' && (
+                              <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                                <span className="text-[10px] font-bold uppercase text-emerald-800 block mb-1">
+                                  Edited &amp; Sent Back by Applicant
+                                  {item.respondedAt ? ` (${new Date(item.respondedAt).toLocaleString()})` : ''}
+                                </span>
+                                <p className="whitespace-pre-wrap text-[#111827] font-medium">
+                                  {item.applicantEditedContent || item.content}
+                                </p>
+                                {item.applicantNote && (
+                                  <p className="mt-1.5 pt-1.5 border-t border-emerald-200 text-[11px] text-emerald-900">
+                                    <strong>Applicant comment:</strong> {item.applicantNote}
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          {attachDoc && (
+                            <div className="p-2.5 rounded-xl bg-[#EFF6FF]/60 border border-sky-200 flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-[#111827] truncate">
+                                Attachment: {attachDoc.originalFileName}
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleAdminDocAccess(attachDoc, true)}
+                                  className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] text-[#2563EB] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Eye className="w-3 h-3" />
+                                  <span>Preview</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleAdminDocAccess(attachDoc, false)}
+                                  className="px-2.5 py-1 rounded-lg bg-[#2563EB] text-white font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Download className="w-3 h-3" />
+                                  <span>Save</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                            {item.status === 'returned_by_applicant' && (
+                              <button
+                                type="button"
+                                disabled={updatingNoteId === item.id}
+                                onClick={() => handleAcknowledgeNote(item.id)}
+                                className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Mark Reviewed</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={updatingNoteId === item.id}
+                              onClick={() => handleDeleteNote(item.id)}
+                              className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Delete</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
               {/* Status & Notes Update Form */}
               <form
                 onSubmit={handleSaveApplicationReview}
@@ -2431,6 +2882,17 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                         <h3 className="text-sm font-bold text-[#111827] truncate">
                           {app.affidavitTitleSnapshot}
                         </h3>
+                        {(app.noteExchanges || []).some((n) => n.status === 'returned_by_applicant') && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                            Applicant Reply Received
+                          </span>
+                        )}
+                        {!(app.noteExchanges || []).some((n) => n.status === 'returned_by_applicant') &&
+                          (app.noteExchanges || []).some((n) => n.status === 'sent_to_applicant') && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                              Note Sent
+                            </span>
+                          )}
                       </div>
                       <p className="text-xs text-slate-600">
                         Applicant: <strong className="text-[#111827]">{fullName}</strong> ·{' '}
@@ -2661,29 +3123,47 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                     </div>
 
                     {(editingService.fulfilmentMethod || 'admin_processing') === 'automatic_pdf' && (
-                      <div>
-                        <label className="block font-bold text-[#111827] mb-1">
-                          Assigned Document Template *
-                        </label>
-                        <select
-                          value={editingService.templateId || ''}
-                          onChange={(e) =>
-                            setEditingService({ ...editingService, templateId: e.target.value || null })
-                          }
-                          className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-semibold focus:border-[#2563EB] focus:outline-hidden"
-                        >
-                          <option value="">-- Select a Document Template --</option>
-                          {templates.map((tpl) => (
-                            <option key={tpl.id} value={tpl.id}>
-                              {tpl.name} {!tpl.isActive ? '(Inactive)' : ''}
-                            </option>
-                          ))}
-                        </select>
-                        {!editingService.templateId && (
-                          <p className="text-[11px] text-amber-700 font-semibold mt-1">
-                            Service remains hidden from customers until an active template is assigned. Create templates under Document Templates tab.
+                      <div className="space-y-3">
+                        <div>
+                          <label className="block font-bold text-[#111827] mb-1">
+                            Assigned Document Template *
+                          </label>
+                          <select
+                            value={editingService.templateId || ''}
+                            onChange={(e) =>
+                              setEditingService({ ...editingService, templateId: e.target.value || null })
+                            }
+                            className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-semibold focus:border-[#2563EB] focus:outline-hidden"
+                          >
+                            <option value="">-- Select a Document Template --</option>
+                            {templates.map((tpl) => (
+                              <option key={tpl.id} value={tpl.id}>
+                                {tpl.name} {!tpl.isActive ? '(Inactive)' : ''}
+                              </option>
+                            ))}
+                          </select>
+                          {!editingService.templateId && (
+                            <p className="text-[11px] text-amber-700 font-semibold mt-1">
+                              Service remains hidden from customers until an active template is assigned. Create templates under Document Templates tab.
+                            </p>
+                          )}
+                        </div>
+                        <div>
+                          <label className="block font-bold text-[#111827] mb-1">
+                            Configured Issue Date (Admin-Controlled on Generated PDF)
+                          </label>
+                          <input
+                            type="date"
+                            value={editingService.configuredIssueDate || ''}
+                            onChange={(e) =>
+                              setEditingService({ ...editingService, configuredIssueDate: e.target.value })
+                            }
+                            className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-semibold focus:border-[#2563EB] focus:outline-hidden"
+                          />
+                          <p className="text-[11px] text-slate-600 mt-1">
+                            When set, generated PDFs retrieve this Issue Date directly from backend configuration (customers cannot edit or enter Issue Date).
                           </p>
-                        )}
+                        </div>
                       </div>
                     )}
 
@@ -3133,6 +3613,54 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                     </div>
                   </div>
                 ))}
+              </div>
+
+              {/* Applicant Revision & Editable Note Exchange Option */}
+              <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-bold text-indigo-900 uppercase tracking-wider flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>Applicant Revision &amp; Editable Note Exchange</span>
+                    </h4>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      Enable sending notes or information to applicants after submission so they can edit your note and send it back.
+                    </p>
+                  </div>
+                  <label className="inline-flex items-center gap-2 font-bold text-indigo-900 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editingService.allowApplicantRevisionNotes ?? true}
+                      onChange={(e) =>
+                        setEditingService({
+                          ...editingService,
+                          allowApplicantRevisionNotes: e.target.checked
+                        })
+                      }
+                      className="accent-indigo-600"
+                    />
+                    <span>Enable Editable Notes</span>
+                  </label>
+                </div>
+                {(editingService.allowApplicantRevisionNotes ?? true) && (
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1">
+                      Default Note Heading Shown to Applicants
+                    </label>
+                    <input
+                      type="text"
+                      value={editingService.revisionNoteLabel || ''}
+                      onChange={(e) =>
+                        setEditingService({
+                          ...editingService,
+                          revisionNoteLabel: e.target.value
+                        })
+                      }
+                      placeholder="Information / Note for Applicant to Review & Edit"
+                      className="w-full min-h-[38px] px-3 py-1.5 bg-white border border-indigo-200 rounded-xl focus:border-indigo-500 focus:outline-hidden"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Dynamic Service-Specific Question Builder (13 Types, Ordering, Duplication, Validation Rules) */}
@@ -3644,41 +4172,11 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
         </div>
       )}
 
-      {/* SECURE DOCUMENT PREVIEW MODAL */}
-      {previewUrl && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl border border-[#E5E7EB] max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-[#E5E7EB] flex items-center justify-between">
-              <span className="text-sm font-bold text-[#111827] truncate">{previewUrl.name}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  URL.revokeObjectURL(previewUrl.url);
-                  setPreviewUrl(null);
-                }}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-auto p-4 bg-slate-50 flex items-center justify-center">
-              {previewUrl.mime === 'application/pdf' ? (
-                <iframe
-                  src={previewUrl.url}
-                  title={previewUrl.name}
-                  className="w-full h-[65vh] rounded-xl border border-[#E5E7EB]"
-                />
-              ) : (
-                <img
-                  src={previewUrl.url}
-                  alt={previewUrl.name}
-                  className="max-w-full max-h-[65vh] object-contain rounded-xl"
-                />
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* SECURE DOCUMENT PREVIEW MODAL (PDF Canvas + Image Zoom + Text + Download) */}
+      <DocumentPreviewModal
+        preview={previewUrl}
+        onClose={() => setPreviewUrl(null)}
+      />
 
       {/* DELETE AFFIDAVIT TYPE CONFIRMATION MODAL */}
       {deleteServiceTarget && (
