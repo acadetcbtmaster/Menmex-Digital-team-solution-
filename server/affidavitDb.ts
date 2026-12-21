@@ -93,6 +93,7 @@ export class AffidavitRepository {
   private pool: pg.Pool | null;
   private localFile: string;
   private store: LocalAffidavitStore;
+  private lastInitError: string | null = null;
 
   constructor(pool: pg.Pool | null) {
     this.pool = pool;
@@ -106,6 +107,10 @@ export class AffidavitRepository {
 
   public isPostgres(): boolean {
     return Boolean(this.pool);
+  }
+
+  public getLastInitError(): string | null {
+    return this.lastInitError;
   }
 
   private createEmptySeededStore(): LocalAffidavitStore {
@@ -1107,11 +1112,21 @@ export class AffidavitRepository {
         }
       }
 
+      this.lastInitError = null;
       console.log('[AFFIDAVIT_DB] PostgreSQL tables, Universal Engine & Manual Digital Delivery initialized.');
     } catch (err: any) {
-      console.warn('[AFFIDAVIT_DB] PostgreSQL init error, engaging local JSON fallback:', err?.message || err);
-      this.pool = null;
-      this.saveLocalStore();
+      const code = String(err?.code || '');
+      const msg = String(err?.message || err).slice(0, 220);
+      this.lastInitError = code ? `${code}: ${msg}` : msg;
+      const isConnectionLoss = ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ETIMEDOUT', 'ECONNRESET'].includes(code);
+      if (isConnectionLoss) {
+        console.warn('[AFFIDAVIT_DB] PostgreSQL unreachable during init, engaging local JSON fallback:', this.lastInitError);
+        this.pool = null;
+        this.saveLocalStore();
+      } else {
+        // Keep the live PostgreSQL pool active so a single migration/seed error never masks real live services & images with local fallback defaults.
+        console.error('[AFFIDAVIT_DB] Non-fatal PostgreSQL init warning (keeping live PostgreSQL pool active):', this.lastInitError);
+      }
     }
   }
 
@@ -1671,6 +1686,7 @@ export class AffidavitRepository {
                       icon_name, image_url, external_url, external_instructions,
                       required_customer_fields, optional_customer_fields, required_document_types, delivery_fields,
                       requires_passport_photo, requires_signature, fee_ngn, payment_required,
+                      allow_applicant_revision_notes, revision_note_label,
                       is_active, updated_at
                FROM affidavit_services ORDER BY number_order ASC`
             : `SELECT id, number_order, slug, title, description, instructions, category_group,
@@ -1678,6 +1694,7 @@ export class AffidavitRepository {
                       icon_name, image_url, external_url, external_instructions,
                       required_customer_fields, optional_customer_fields, required_document_types, delivery_fields,
                       requires_passport_photo, requires_signature, fee_ngn, payment_required,
+                      allow_applicant_revision_notes, revision_note_label,
                       is_active, updated_at
                FROM affidavit_services WHERE is_active = TRUE ORDER BY number_order ASC`
         );
@@ -1734,6 +1751,7 @@ export class AffidavitRepository {
                   icon_name, image_url, external_url, external_instructions,
                   required_customer_fields, optional_customer_fields, required_document_types, delivery_fields,
                   requires_passport_photo, requires_signature, fee_ngn, payment_required,
+                  allow_applicant_revision_notes, revision_note_label,
                   is_active, updated_at
            FROM affidavit_services WHERE id = $1 OR slug = $1 LIMIT 1`,
           [clean]

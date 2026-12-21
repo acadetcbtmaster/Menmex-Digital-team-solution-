@@ -471,8 +471,12 @@ app.get('/api/database/status', (_req, res) => {
   res.json({
     success: true,
     isCloudDatabase: Boolean(pgPool),
+    affidavitStoreCloud: affidavitRepo.isPostgres(),
+    affidavitLastInitError: affidavitRepo.getLastInitError(),
     provider: pgPool
-      ? 'Managed Cloud PostgreSQL (Active)'
+      ? affidavitRepo.isPostgres()
+        ? 'Managed Cloud PostgreSQL (Active)'
+        : 'Managed Cloud PostgreSQL (Main DB Active — Services Store Fallback)'
       : DATABASE_URL
       ? 'Local File Store (Cloud PostgreSQL host unreachable from current network)'
       : 'Local File Store (Ready for PostgreSQL)',
