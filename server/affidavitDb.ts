@@ -27,6 +27,7 @@ import {
   NIN_INFO_SUMMARY_SERVICE_SLUG,
   NIN_INFO_SUMMARY_TEMPLATE_ID
 } from './ninInfoSummarySeed.ts';
+import { sanitizeDependentConfig, wouldCreateCycle } from '../src/utils/dependentFields.ts';
 import type {
   AffidavitAnswerRecord,
   AffidavitApplicationRecord,
@@ -2221,24 +2222,43 @@ export class AffidavitRepository {
     serviceId: string,
     fields: Omit<AffidavitFieldConfig, 'affidavitServiceId'>[]
   ): Promise<AffidavitFieldConfig[]> {
-    const cleanFields: AffidavitFieldConfig[] = fields.map((f, index) => ({
-      id: f.id && f.id.trim() ? f.id.trim() : `${serviceId}-fld-${Date.now()}-${index + 1}`,
-      affidavitServiceId: serviceId,
-      fieldKey:
-        (f.fieldKey || f.label || `field_${index + 1}`)
-          .toLowerCase()
-          .replace(/[^a-z0-9_]+/g, '_')
-          .replace(/^_+|_+$/g, '') || `field_${index + 1}`,
-      label: String(f.label || `Field ${index + 1}`).trim(),
-      fieldType: VALID_FIELD_TYPES.includes(f.fieldType) ? f.fieldType : 'text',
-      placeholder: f.placeholder || '',
-      helpText: f.helpText || '',
-      options: Array.isArray(f.options) ? f.options : [],
-      validationRules:
-        f.validationRules && typeof f.validationRules === 'object' ? f.validationRules : {},
-      isRequired: Boolean(f.isRequired),
-      sortOrder: index + 1
-    }));
+    const cleanFields: AffidavitFieldConfig[] = fields.map((f, index) => {
+      const rawRules = f.validationRules && typeof f.validationRules === 'object' ? { ...f.validationRules } : {};
+      const cleanDep = sanitizeDependentConfig(rawRules.dependentConfig);
+      if (cleanDep) {
+        rawRules.dependentConfig = cleanDep;
+      } else {
+        delete rawRules.dependentConfig;
+      }
+      return {
+        id: f.id && f.id.trim() ? f.id.trim() : `${serviceId}-fld-${Date.now()}-${index + 1}`,
+        affidavitServiceId: serviceId,
+        fieldKey:
+          (f.fieldKey || f.label || `field_${index + 1}`)
+            .toLowerCase()
+            .replace(/[^a-z0-9_]+/g, '_')
+            .replace(/^_+|_+$/g, '') || `field_${index + 1}`,
+        label: String(f.label || `Field ${index + 1}`).trim(),
+        fieldType: VALID_FIELD_TYPES.includes(f.fieldType) ? f.fieldType : 'text',
+        placeholder: f.placeholder || '',
+        helpText: f.helpText || '',
+        options: Array.isArray(f.options) ? f.options : [],
+        validationRules: rawRules,
+        isRequired: Boolean(f.isRequired),
+        sortOrder: index + 1
+      };
+    });
+
+    // Guard against circular links saved via API or editor
+    for (const fld of cleanFields) {
+      const dep = fld.validationRules?.dependentConfig;
+      if (dep?.enabled && dep.parentFieldKey && wouldCreateCycle(cleanFields, fld.fieldKey, dep.parentFieldKey)) {
+        fld.validationRules = {
+          ...fld.validationRules,
+          dependentConfig: { ...dep, enabled: false }
+        };
+      }
+    }
 
     if (this.pool) {
       try {

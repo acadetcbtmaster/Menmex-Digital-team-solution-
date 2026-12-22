@@ -89,6 +89,14 @@ export const DYNAMIC_FIELD_TYPE_OPTIONS: { value: DynamicFieldType; label: strin
   { value: 'signature', label: 'Signature Upload', description: 'Signed specimen image or PDF' }
 ];
 
+export interface DependentFieldConfig {
+  enabled: boolean;
+  parentFieldKey: string;
+  inactiveMode?: 'disable' | 'hide';
+  optionsByParentValue?: Record<string, string[]>;
+  showForParentValues?: string[];
+}
+
 export interface FieldValidationRules {
   minLength?: number;
   maxLength?: number;
@@ -96,6 +104,7 @@ export interface FieldValidationRules {
   max?: number;
   pattern?: string;
   patternMessage?: string;
+  dependentConfig?: DependentFieldConfig;
 }
 
 export type FulfilmentMethod =

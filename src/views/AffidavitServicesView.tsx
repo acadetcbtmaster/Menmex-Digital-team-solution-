@@ -2,6 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { openPaystackInline } from '../utils/paystackInline.ts';
 import { ServiceCardVisual } from '../components/ServiceCardVisual.tsx';
+import {
+  collectDescendantKeys,
+  getActiveDependentConfig,
+  getDependentInactiveReason,
+  getEffectiveFieldOptions,
+  hasConfiguredOptionMappings,
+  isDependentFieldActive,
+  isOptionFieldType
+} from '../utils/dependentFields.ts';
 import type {
   AffidavitApplicationRecord,
   AffidavitDocumentRecord,
@@ -641,6 +650,17 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
     setErrorBanner(null);
     const dynamicFields = selectedService?.fields || [];
     for (const fld of dynamicFields) {
+      const depCfg = getActiveDependentConfig(fld);
+      const isActive = isDependentFieldActive(fld, dynamicFields, answersMap);
+      if (depCfg && !isActive) {
+        continue;
+      }
+      const effectiveOptions = depCfg ? getEffectiveFieldOptions(fld, dynamicFields, answersMap) : (fld.options || []);
+      const hasOptionRestrictions = depCfg && hasConfiguredOptionMappings(depCfg) && isOptionFieldType(fld.fieldType);
+      if (hasOptionRestrictions && effectiveOptions.length === 0) {
+        continue;
+      }
+
       const rawVal = String(answersMap[fld.fieldKey] || '').trim();
       if (fld.fieldType === 'checkbox_group') {
         let arr: string[] = [];
@@ -663,6 +683,16 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
             ? `Please upload the required file for "${fld.label}".`
             : `Please fill in "${fld.label}".`
         );
+        return;
+      }
+
+      if (
+        rawVal &&
+        (fld.fieldType === 'select' || fld.fieldType === 'radio') &&
+        effectiveOptions.length > 0 &&
+        !effectiveOptions.includes(rawVal)
+      ) {
+        setErrorBanner(`Please select a valid option for "${fld.label}".`);
         return;
       }
 
@@ -734,11 +764,16 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
 
     setSubmitting(true);
     try {
-      const answersPayload = (selectedService.fields || []).map((f) => ({
-        fieldKey: f.fieldKey,
-        fieldLabel: f.label,
-        fieldValue: answersMap[f.fieldKey] || ''
-      }));
+      const allServiceFields = selectedService.fields || [];
+      const answersPayload = allServiceFields.map((f) => {
+        const depCfg = getActiveDependentConfig(f);
+        const active = !depCfg || isDependentFieldActive(f, allServiceFields, answersMap);
+        return {
+          fieldKey: f.fieldKey,
+          fieldLabel: f.label,
+          fieldValue: active ? answersMap[f.fieldKey] || '' : ''
+        };
+      });
 
       const docIds = uploadedDocs.map((d) => d.id);
       const endpoint = editingAffidavitAppId
@@ -795,24 +830,46 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
   };
 
   const renderDynamicInput = (fld: AffidavitFieldConfig) => {
-    const val = answersMap[fld.fieldKey] || '';
-    const onChange = (nextVal: string) =>
-      setAnswersMap((prev) => ({
-        ...prev,
-        [fld.fieldKey]: nextVal
-      }));
+    const allFields = selectedService?.fields || [];
+    const depCfg = getActiveDependentConfig(fld);
+    const isDepActive = !depCfg || isDependentFieldActive(fld, allFields, answersMap);
+    const inactiveReason = depCfg ? getDependentInactiveReason(fld, allFields, answersMap) : null;
+    const effectiveOptions = depCfg ? getEffectiveFieldOptions(fld, allFields, answersMap) : (fld.options || []);
+    const hasOptionRestrictions = depCfg && hasConfiguredOptionMappings(depCfg) && isOptionFieldType(fld.fieldType);
+    const isDisabled = Boolean(depCfg && (!isDepActive || (hasOptionRestrictions && effectiveOptions.length === 0)));
+    const isEffectivelyRequired = Boolean(fld.isRequired && !isDisabled);
 
-    const baseInputClass =
-      'w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden text-[#111827]';
+    const val = isDisabled ? '' : answersMap[fld.fieldKey] || '';
+    const onChange = (nextVal: string) =>
+      setAnswersMap((prev) => {
+        const updated: Record<string, string> = {
+          ...prev,
+          [fld.fieldKey]: nextVal
+        };
+        if (prev[fld.fieldKey] !== nextVal) {
+          const descendants = collectDescendantKeys(allFields, fld.fieldKey);
+          for (const dKey of descendants) {
+            updated[dKey] = '';
+          }
+        }
+        return updated;
+      });
+
+    const baseInputClass = `w-full min-h-[44px] px-3.5 py-2.5 text-sm border rounded-xl focus:outline-hidden ${
+      isDisabled
+        ? 'bg-slate-100 border-[#E5E7EB] text-slate-400 cursor-not-allowed'
+        : 'bg-[#EFF6FF]/40 border-[#E5E7EB] focus:bg-white focus:border-[#2563EB] text-[#111827]'
+    }`;
 
     if (fld.fieldType === 'textarea') {
       return (
         <textarea
           rows={3}
-          required={fld.isRequired}
+          required={isEffectivelyRequired}
+          disabled={isDisabled}
           minLength={fld.validationRules?.minLength}
           maxLength={fld.validationRules?.maxLength}
-          placeholder={fld.placeholder}
+          placeholder={isDisabled && inactiveReason ? inactiveReason : fld.placeholder}
           value={val}
           onChange={(e) => onChange(e.target.value)}
           className={`${baseInputClass} min-h-[96px]`}
@@ -822,13 +879,16 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
     if (fld.fieldType === 'select') {
       return (
         <select
-          required={fld.isRequired}
+          required={isEffectivelyRequired}
+          disabled={isDisabled}
           value={val}
           onChange={(e) => onChange(e.target.value)}
           className={baseInputClass}
         >
-          <option value="">Select an option...</option>
-          {(fld.options || []).map((opt) => (
+          <option value="">
+            {isDisabled && inactiveReason ? inactiveReason : 'Select an option...'}
+          </option>
+          {effectiveOptions.map((opt) => (
             <option key={opt} value={opt}>
               {opt}
             </option>
@@ -837,9 +897,16 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
       );
     }
     if (fld.fieldType === 'radio') {
+      if (isDisabled) {
+        return (
+          <div className="px-3.5 py-2.5 rounded-xl bg-slate-100 border border-[#E5E7EB] text-xs text-slate-500">
+            {inactiveReason || 'Selection unavailable until parent question is answered.'}
+          </div>
+        );
+      }
       return (
         <div className="flex flex-wrap gap-2">
-          {(fld.options || []).map((opt) => {
+          {effectiveOptions.map((opt) => {
             const active = val === opt;
             return (
               <button
@@ -868,11 +935,14 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
               <button
                 key={opt}
                 type="button"
+                disabled={isDisabled}
                 onClick={() => onChange(opt)}
-                className={`min-h-[42px] px-5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
-                  active
-                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white border-transparent'
-                    : 'bg-[#EFF6FF]/40 text-[#111827] border-[#E5E7EB] hover:border-[#38BDF8]'
+                className={`min-h-[42px] px-5 py-2 rounded-xl border text-xs font-bold transition-colors ${
+                  isDisabled
+                    ? 'bg-slate-100 text-slate-400 border-[#E5E7EB] cursor-not-allowed'
+                    : active
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white border-transparent cursor-pointer'
+                    : 'bg-[#EFF6FF]/40 text-[#111827] border-[#E5E7EB] hover:border-[#38BDF8] cursor-pointer'
                 }`}
               >
                 {opt}
@@ -883,6 +953,13 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
       );
     }
     if (fld.fieldType === 'checkbox_group') {
+      if (isDisabled) {
+        return (
+          <div className="px-3.5 py-2.5 rounded-xl bg-slate-100 border border-[#E5E7EB] text-xs text-slate-500">
+            {inactiveReason || 'Choices unavailable until parent question is answered.'}
+          </div>
+        );
+      }
       let selectedList: string[] = [];
       try {
         const parsed = JSON.parse(val || '[]');
@@ -898,7 +975,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
       };
       return (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {(fld.options || []).map((opt) => {
+          {effectiveOptions.map((opt) => {
             const checked = selectedList.includes(opt);
             return (
               <label
@@ -923,6 +1000,13 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
       );
     }
     if (fld.fieldType === 'file' || fld.fieldType === 'image' || fld.fieldType === 'document' || fld.fieldType === 'signature') {
+      if (isDisabled) {
+        return (
+          <div className="px-3.5 py-3 rounded-2xl bg-slate-100 border border-[#E5E7EB] text-xs text-slate-500">
+            {inactiveReason || 'Upload unavailable until parent question is answered.'}
+          </div>
+        );
+      }
       const catKey = `question_${fld.fieldKey}`;
       const matchedDoc = uploadedDocs.find((d) => d.id === val || d.documentCategory === catKey);
       const acceptAttr = fld.fieldType === 'image' ? 'image/jpeg,image/png' : 'image/jpeg,image/png,application/pdf';
@@ -986,12 +1070,13 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
     return (
       <input
         type={fld.fieldType}
-        required={fld.isRequired}
+        required={isEffectivelyRequired}
+        disabled={isDisabled}
         min={fld.fieldType === 'number' ? fld.validationRules?.min : undefined}
         max={fld.fieldType === 'number' ? fld.validationRules?.max : undefined}
         minLength={fld.validationRules?.minLength}
         maxLength={fld.validationRules?.maxLength}
-        placeholder={fld.placeholder}
+        placeholder={isDisabled && inactiveReason ? inactiveReason : fld.placeholder}
         value={val}
         onChange={(e) => onChange(e.target.value)}
         className={baseInputClass}
@@ -1552,17 +1637,34 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                   </div>
 
                   <div className="space-y-4">
-                    {(selectedService.fields || []).map((fld) => (
-                      <div key={fld.id}>
-                        <label className="block text-xs font-semibold text-[#111827] mb-1">
-                          {fld.label} {fld.isRequired && <span className="text-rose-500">*</span>}
-                        </label>
-                        {renderDynamicInput(fld)}
-                        {fld.helpText && (
-                          <p className="text-[11px] text-slate-500 mt-1">{fld.helpText}</p>
-                        )}
-                      </div>
-                    ))}
+                    {(selectedService.fields || []).map((fld) => {
+                      const allFields = selectedService.fields || [];
+                      const depCfg = getActiveDependentConfig(fld);
+                      const isActive = !depCfg || isDependentFieldActive(fld, allFields, answersMap);
+                      if (depCfg && depCfg.inactiveMode === 'hide' && !isActive) {
+                        return null;
+                      }
+                      const parentLabel = depCfg
+                        ? allFields.find((f) => f.fieldKey === depCfg.parentFieldKey)?.label
+                        : null;
+                      return (
+                        <div key={fld.id}>
+                          <label className="block text-xs font-semibold text-[#111827] mb-1">
+                            {fld.label}{' '}
+                            {fld.isRequired && isActive && <span className="text-rose-500">*</span>}
+                            {parentLabel && isActive && (
+                              <span className="ml-1.5 text-[10px] font-medium text-slate-500">
+                                (filtered by {parentLabel})
+                              </span>
+                            )}
+                          </label>
+                          {renderDynamicInput(fld)}
+                          {fld.helpText && (
+                            <p className="text-[11px] text-slate-500 mt-1">{fld.helpText}</p>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
 
                   <div className="flex items-center justify-between pt-3 border-t border-[#E5E7EB]">
@@ -1866,14 +1968,22 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                       </button>
                     </div>
                     <div className="space-y-2 text-xs">
-                      {(selectedService.fields || []).map((fld) => (
-                        <div key={fld.id} className="border-b border-sky-100 last:border-0 pb-1.5 last:pb-0">
-                          <span className="text-slate-500 block">{fld.label}</span>
-                          <span className="font-semibold text-[#111827] whitespace-pre-wrap">
-                            {formatAnswerDisplay(fld, answersMap[fld.fieldKey] || '')}
-                          </span>
-                        </div>
-                      ))}
+                      {(selectedService.fields || []).map((fld) => {
+                        const allFields = selectedService.fields || [];
+                        const depCfg = getActiveDependentConfig(fld);
+                        const isActive = !depCfg || isDependentFieldActive(fld, allFields, answersMap);
+                        if (depCfg && depCfg.inactiveMode === 'hide' && !isActive) {
+                          return null;
+                        }
+                        return (
+                          <div key={fld.id} className="border-b border-sky-100 last:border-0 pb-1.5 last:pb-0">
+                            <span className="text-slate-500 block">{fld.label}</span>
+                            <span className="font-semibold text-[#111827] whitespace-pre-wrap">
+                              {formatAnswerDisplay(fld, isActive ? answersMap[fld.fieldKey] || '' : '')}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
 

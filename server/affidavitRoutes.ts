@@ -32,6 +32,12 @@ import {
   type CustomerAffidavitProfile,
   type FulfilmentPayload
 } from '../src/types/affidavit.ts';
+import {
+  getActiveDependentConfig,
+  getEffectiveFieldOptions,
+  hasConfiguredOptionMappings,
+  isDependentFieldActive
+} from '../src/utils/dependentFields.ts';
 
 function resolveResponseMime(mimeType?: string | null, fileName?: string | null): string {
   const clean = String(mimeType || '').split(';')[0].trim().toLowerCase();
@@ -254,8 +260,29 @@ async function validateDynamicApplicationSubmission(params: {
 
   const extraAnswerDocIds: string[] = [];
 
-  for (const field of service.fields || []) {
+  const allFields = service.fields || [];
+  const answersRecord: Record<string, string> = {};
+  for (const [k, v] of answerLookup.entries()) {
+    answersRecord[k] = v;
+  }
+
+  for (const field of allFields) {
+    const depCfg = getActiveDependentConfig(field);
+    const isActive = isDependentFieldActive(field, allFields, answersRecord);
+    if (depCfg && !isActive) {
+      // Inactive dependent field (parent not selected or condition not met): skip required/option validation
+      continue;
+    }
+
     const rawVal = answerLookup.get(field.fieldKey) ?? '';
+    const effectiveOptions = depCfg ? getEffectiveFieldOptions(field, allFields, answersRecord) : (field.options || []);
+    const hasOptionRestrictions =
+      depCfg && hasConfiguredOptionMappings(depCfg) && (field.fieldType === 'select' || field.fieldType === 'radio' || field.fieldType === 'checkbox_group');
+
+    // If parent value has zero configured child options, don't block submission on an unanswerable dropdown
+    if (hasOptionRestrictions && effectiveOptions.length === 0) {
+      continue;
+    }
 
     if (field.isRequired) {
       if (field.fieldType === 'checkbox_group') {
@@ -301,9 +328,23 @@ async function validateDynamicApplicationSubmission(params: {
       }
     }
 
-    if ((field.fieldType === 'select' || field.fieldType === 'radio') && Array.isArray(field.options) && field.options.length > 0) {
-      if (!field.options.includes(rawVal)) {
+    if ((field.fieldType === 'select' || field.fieldType === 'radio') && Array.isArray(effectiveOptions) && effectiveOptions.length > 0) {
+      if (!effectiveOptions.includes(rawVal)) {
         return { ok: false, message: `Invalid selection for ${field.label}.` };
+      }
+    }
+
+    if (field.fieldType === 'checkbox_group' && hasOptionRestrictions && Array.isArray(effectiveOptions) && effectiveOptions.length > 0) {
+      let selected: string[] = [];
+      try {
+        const parsed = JSON.parse(rawVal);
+        selected = Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
+      } catch {
+        selected = rawVal ? rawVal.split(',').map((s) => s.trim()).filter(Boolean) : [];
+      }
+      const allowedSet = new Set(effectiveOptions);
+      if (selected.some((item) => !allowedSet.has(item))) {
+        return { ok: false, message: `One or more selected options for ${field.label} are not valid for the chosen parent value.` };
       }
     }
 

@@ -18,6 +18,8 @@ import {
 import type { DocumentCategoryRecord } from '../types/attestation.ts';
 import { ServiceCardVisual } from './ServiceCardVisual.tsx';
 import { DocumentPreviewModal, type PreviewDocumentState } from './DocumentPreviewModal.tsx';
+import { DependentQuestionEditor } from './DependentQuestionEditor.tsx';
+import { getActiveDependentConfig, hasConfiguredOptionMappings } from '../utils/dependentFields.ts';
 import { ensureTypedBlob, triggerBlobDownload } from '../utils/fileActions.ts';
 import {
   AlertCircle,
@@ -1037,7 +1039,29 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
     setEditingFields(
       (svc.fields || []).map((f) => ({
         ...f,
-        validationRules: f.validationRules ? { ...f.validationRules } : {}
+        validationRules: f.validationRules
+          ? {
+              ...f.validationRules,
+              ...(f.validationRules.dependentConfig
+                ? {
+                    dependentConfig: {
+                      ...f.validationRules.dependentConfig,
+                      optionsByParentValue: f.validationRules.dependentConfig.optionsByParentValue
+                        ? Object.fromEntries(
+                            Object.entries(f.validationRules.dependentConfig.optionsByParentValue).map(([k, v]) => [
+                              k,
+                              Array.isArray(v) ? [...v] : []
+                            ])
+                          )
+                        : {},
+                      showForParentValues: Array.isArray(f.validationRules.dependentConfig.showForParentValues)
+                        ? [...f.validationRules.dependentConfig.showForParentValues]
+                        : undefined
+                    }
+                  }
+                : {})
+            }
+          : {}
       }))
     );
   };
@@ -3723,11 +3747,30 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                               type="text"
                               value={fld.fieldKey}
                               onChange={(e) => {
-                                const copy = [...editingFields];
-                                copy[idx] = {
-                                  ...fld,
-                                  fieldKey: e.target.value.toLowerCase().replace(/[^a-z0-9_]+/g, '_')
-                                };
+                                const oldKey = fld.fieldKey;
+                                const newKey = e.target.value.toLowerCase().replace(/[^a-z0-9_]+/g, '_');
+                                const copy = editingFields.map((item, i) => {
+                                  if (i === idx) {
+                                    return { ...item, fieldKey: newKey };
+                                  }
+                                  if (
+                                    oldKey &&
+                                    newKey &&
+                                    item.validationRules?.dependentConfig?.parentFieldKey === oldKey
+                                  ) {
+                                    return {
+                                      ...item,
+                                      validationRules: {
+                                        ...item.validationRules,
+                                        dependentConfig: {
+                                          ...item.validationRules.dependentConfig,
+                                          parentFieldKey: newKey
+                                        }
+                                      }
+                                    };
+                                  }
+                                  return item;
+                                });
                                 setEditingFields(copy);
                               }}
                               className="w-full px-2.5 py-1.5 bg-white border border-[#E5E7EB] rounded-lg font-mono"
@@ -3848,26 +3891,40 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
 
                         {needsOptions && (
                           <div>
-                            <label className="text-[11px] text-slate-500 block">
-                              Choices / Options (comma separated)
-                            </label>
-                            <input
-                              type="text"
-                              value={(fld.options || []).join(', ')}
-                              onChange={(e) => {
-                                const copy = [...editingFields];
-                                copy[idx] = {
-                                  ...fld,
-                                  options: e.target.value
-                                    .split(',')
-                                    .map((o) => o.trim())
-                                    .filter(Boolean)
-                                };
-                                setEditingFields(copy);
-                              }}
-                              placeholder="Option 1, Option 2, Option 3"
-                              className="w-full px-2.5 py-1.5 bg-white border border-[#E5E7EB] rounded-lg"
-                            />
+                            {(() => {
+                              const activeDep = getActiveDependentConfig(fld);
+                              const usesMapped = activeDep && hasConfiguredOptionMappings(activeDep);
+                              return (
+                                <>
+                                  <label className="text-[11px] text-slate-500 block">
+                                    {usesMapped
+                                      ? 'Default / Fallback Choices (optional — linked options below take priority)'
+                                      : 'Choices / Options (comma separated)'}
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={(fld.options || []).join(', ')}
+                                    onChange={(e) => {
+                                      const copy = [...editingFields];
+                                      copy[idx] = {
+                                        ...fld,
+                                        options: e.target.value
+                                          .split(',')
+                                          .map((o) => o.trim())
+                                          .filter(Boolean)
+                                      };
+                                      setEditingFields(copy);
+                                    }}
+                                    placeholder={
+                                      usesMapped
+                                        ? 'Managed by "Link to Another Question" mappings below'
+                                        : 'Option 1, Option 2, Option 3'
+                                    }
+                                    className="w-full px-2.5 py-1.5 bg-white border border-[#E5E7EB] rounded-lg"
+                                  />
+                                </>
+                              );
+                            })()}
                           </div>
                         )}
 
@@ -3987,6 +4044,16 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                             )}
                           </div>
                         )}
+                        <DependentQuestionEditor
+                          field={fld}
+                          fieldIndex={idx}
+                          allFields={editingFields}
+                          onChange={(nextFld) => {
+                            const copy = [...editingFields];
+                            copy[idx] = nextFld;
+                            setEditingFields(copy);
+                          }}
+                        />
                       </div>
                     );
                   })}
