@@ -38,6 +38,10 @@ import {
   hasConfiguredOptionMappings,
   isDependentFieldActive
 } from '../src/utils/dependentFields.ts';
+import {
+  formatWhatsAppForStorage,
+  isValidWhatsAppNumber
+} from '../src/utils/whatsapp.ts';
 
 function resolveResponseMime(mimeType?: string | null, fileName?: string | null): string {
   const clean = String(mimeType || '').split(';')[0].trim().toLowerCase();
@@ -247,6 +251,25 @@ async function validateDynamicApplicationSubmission(params: {
       return {
         ok: false,
         message: `Required profile field missing: ${customerFieldLabels[fieldKey] || fieldKey}`
+      };
+    }
+  }
+
+  // Dedicated global WhatsApp Contact system field validation
+  const whatsappEnabled = service.whatsappContactEnabled ?? true;
+  const whatsappRequired = Boolean(service.whatsappContactRequired);
+  const rawWhatsapp = String(customerInfo?.whatsappNumber ?? '').trim();
+  if (whatsappEnabled) {
+    if (whatsappRequired && !rawWhatsapp) {
+      return {
+        ok: false,
+        message: 'WhatsApp Number is required for this service.'
+      };
+    }
+    if (rawWhatsapp && !isValidWhatsAppNumber(rawWhatsapp)) {
+      return {
+        ok: false,
+        message: 'Please enter a valid WhatsApp Number including country code (e.g., +2348012345678).'
       };
     }
   }
@@ -1158,7 +1181,16 @@ export function registerAffidavitRoutes(
       activeSubmissionsInFlight.add(submissionLockKey);
 
       try {
-        const customerSnapshot = customerInfo || {};
+        const rawWhatsappInput = String(
+          req.body?.whatsappNumber ?? customerInfo?.whatsappNumber ?? ''
+        ).trim();
+        const whatsappEnabled = service.whatsappContactEnabled ?? true;
+        const normalizedWhatsapp =
+          whatsappEnabled && rawWhatsappInput ? formatWhatsAppForStorage(rawWhatsappInput) : '';
+        const customerSnapshot: Partial<CustomerAffidavitProfile> = {
+          ...(customerInfo || {}),
+          ...(whatsappEnabled ? { whatsappNumber: normalizedWhatsapp } : {})
+        };
         const submittedAnswers = Array.isArray(answers) ? answers : [];
         const validation = await validateDynamicApplicationSubmission({
           service,
@@ -1199,6 +1231,7 @@ export function registerAffidavitRoutes(
           service,
           categoryName: catRecord?.title || service.categoryGroup,
           customerInfoSnapshot: customerSnapshot,
+          whatsappNumber: normalizedWhatsapp || null,
           answers: normalizedAnswers,
           documentIds: validation.linkedDocIds,
           declarationConfirmed: Boolean(declarationConfirmed),
@@ -1267,7 +1300,17 @@ export function registerAffidavitRoutes(
       const { customerInfo, answers, documentIds, declarationConfirmed } = req.body || {};
       const service = await affidavitRepo.getServiceByIdOrSlug(existing.affidavitServiceId);
       const submittedAnswers = Array.isArray(answers) ? answers : [];
-      const mergedCustomerInfo = customerInfo || existing.customerInfoSnapshot || {};
+      const whatsappEnabledOnEdit = service ? (service.whatsappContactEnabled ?? true) : true;
+      const incomingWhatsappRaw = String(
+        req.body?.whatsappNumber ?? customerInfo?.whatsappNumber ?? existing.whatsappNumber ?? existing.customerInfoSnapshot?.whatsappNumber ?? ''
+      ).trim();
+      const normalizedEditWhatsapp = whatsappEnabledOnEdit
+        ? (incomingWhatsappRaw ? formatWhatsAppForStorage(incomingWhatsappRaw) : '')
+        : String(existing.whatsappNumber ?? existing.customerInfoSnapshot?.whatsappNumber ?? '').trim();
+      const mergedCustomerInfo: Partial<CustomerAffidavitProfile> = {
+        ...(customerInfo || existing.customerInfoSnapshot || {}),
+        ...(normalizedEditWhatsapp ? { whatsappNumber: normalizedEditWhatsapp } : whatsappEnabledOnEdit ? { whatsappNumber: '' } : {})
+      };
 
       if (service) {
         const validation = await validateDynamicApplicationSubmission({
@@ -1298,7 +1341,7 @@ export function registerAffidavitRoutes(
 
       const user = await attestationRepo.findUserById(req.auth!.userId);
       if (customerInfo) {
-        await affidavitRepo.upsertCustomerProfile(req.auth!.userId, customerInfo, {
+        await affidavitRepo.upsertCustomerProfile(req.auth!.userId, mergedCustomerInfo, {
           fullName: user?.fullName || req.auth!.name,
           email: user?.email || req.auth!.email,
           phoneNumber: user?.phoneNumber || ''
@@ -1307,6 +1350,7 @@ export function registerAffidavitRoutes(
 
       const updated = await affidavitRepo.updateApplicationByCustomer(existing.id, req.auth!.userId, {
         customerInfoSnapshot: mergedCustomerInfo,
+        whatsappNumber: normalizedEditWhatsapp || null,
         answers: normalizedAnswers,
         documentIds: Array.isArray(documentIds) ? documentIds.map(String) : [],
         declarationConfirmed: declarationConfirmed ?? existing.declarationConfirmed,

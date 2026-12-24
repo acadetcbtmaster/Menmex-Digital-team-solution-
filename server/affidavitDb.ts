@@ -905,6 +905,23 @@ export class AffidavitRepository {
         `ALTER TABLE affidavit_applications
            ADD COLUMN IF NOT EXISTS note_exchanges JSONB NOT NULL DEFAULT '[]'::jsonb;`
       );
+      // Dedicated global WhatsApp Contact system field (non-destructive, preserves all existing services & records)
+      await this.pool.query(
+        `ALTER TABLE affidavit_services
+           ADD COLUMN IF NOT EXISTS whatsapp_contact_enabled BOOLEAN NOT NULL DEFAULT TRUE;`
+      );
+      await this.pool.query(
+        `ALTER TABLE affidavit_services
+           ADD COLUMN IF NOT EXISTS whatsapp_contact_required BOOLEAN NOT NULL DEFAULT FALSE;`
+      );
+      await this.pool.query(
+        `ALTER TABLE affidavit_applications
+           ADD COLUMN IF NOT EXISTS whatsapp_number TEXT NOT NULL DEFAULT '';`
+      );
+      await this.pool.query(
+        `ALTER TABLE affidavit_customer_profiles
+           ADD COLUMN IF NOT EXISTS whatsapp_number TEXT NOT NULL DEFAULT '';`
+      );
 
       // Idempotently seed NIN Information Summary template & automated PDF service
       const ninInfoTpl = buildNinInfoSummaryTemplateSeed();
@@ -1258,6 +1275,14 @@ export class AffidavitRepository {
           row.revisionNoteLabel ??
           'Information / Note for Applicant to Review & Edit'
       ),
+      whatsappContactEnabled:
+        row.whatsapp_contact_enabled === undefined && row.whatsappContactEnabled === undefined
+          ? true
+          : Boolean(row.whatsapp_contact_enabled ?? row.whatsappContactEnabled),
+      whatsappContactRequired:
+        row.whatsapp_contact_required === undefined && row.whatsappContactRequired === undefined
+          ? false
+          : Boolean(row.whatsapp_contact_required ?? row.whatsappContactRequired),
       updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at || ''),
       fields
     };
@@ -1333,6 +1358,7 @@ export class AffidavitRepository {
       maritalStatus: row.marital_status || '',
       occupation: row.occupation || '',
       phoneNumber: row.phone_number || '',
+      whatsappNumber: row.whatsapp_number || '',
       email: row.email || '',
       residentialAddress: row.residential_address || '',
       nationality: row.nationality || 'Nigerian',
@@ -1688,6 +1714,7 @@ export class AffidavitRepository {
                       required_customer_fields, optional_customer_fields, required_document_types, delivery_fields,
                       requires_passport_photo, requires_signature, fee_ngn, payment_required,
                       allow_applicant_revision_notes, revision_note_label,
+                      whatsapp_contact_enabled, whatsapp_contact_required,
                       is_active, updated_at
                FROM affidavit_services ORDER BY number_order ASC`
             : `SELECT id, number_order, slug, title, description, instructions, category_group,
@@ -1696,6 +1723,7 @@ export class AffidavitRepository {
                       required_customer_fields, optional_customer_fields, required_document_types, delivery_fields,
                       requires_passport_photo, requires_signature, fee_ngn, payment_required,
                       allow_applicant_revision_notes, revision_note_label,
+                      whatsapp_contact_enabled, whatsapp_contact_required,
                       is_active, updated_at
                FROM affidavit_services WHERE is_active = TRUE ORDER BY number_order ASC`
         );
@@ -1728,6 +1756,8 @@ export class AffidavitRepository {
           iconName: s.iconName || 'FileText',
           imageUrl: this.store.serviceImages?.[s.id]?.imageUrl || s.imageUrl || null,
           deliveryFields: this.normalizeDeliveryFields(s.deliveryFields),
+          whatsappContactEnabled: s.whatsappContactEnabled ?? true,
+          whatsappContactRequired: Boolean(s.whatsappContactRequired),
           fields
         };
         const readiness = this.evaluateServiceReadiness(base, templatesMap);
@@ -1753,6 +1783,7 @@ export class AffidavitRepository {
                   required_customer_fields, optional_customer_fields, required_document_types, delivery_fields,
                   requires_passport_photo, requires_signature, fee_ngn, payment_required,
                   allow_applicant_revision_notes, revision_note_label,
+                  whatsapp_contact_enabled, whatsapp_contact_required,
                   is_active, updated_at
            FROM affidavit_services WHERE id = $1 OR slug = $1 LIMIT 1`,
           [clean]
@@ -1782,6 +1813,8 @@ export class AffidavitRepository {
       iconName: svc.iconName || 'FileText',
       imageUrl: this.store.serviceImages?.[svc.id]?.imageUrl || svc.imageUrl || null,
       deliveryFields: this.normalizeDeliveryFields(svc.deliveryFields),
+      whatsappContactEnabled: svc.whatsappContactEnabled ?? true,
+      whatsappContactRequired: Boolean(svc.whatsappContactRequired),
       fields
     };
     const readiness = this.evaluateServiceReadiness(base, templatesMap);
@@ -1859,6 +1892,14 @@ export class AffidavitRepository {
           ? String(updates.revisionNoteLabel || '').trim().slice(0, 140) ||
             'Information / Note for Applicant to Review & Edit'
           : (existing.revisionNoteLabel || 'Information / Note for Applicant to Review & Edit'),
+      whatsappContactEnabled:
+        updates.whatsappContactEnabled !== undefined
+          ? Boolean(updates.whatsappContactEnabled)
+          : (existing.whatsappContactEnabled ?? true),
+      whatsappContactRequired:
+        updates.whatsappContactRequired !== undefined
+          ? Boolean(updates.whatsappContactRequired)
+          : Boolean(existing.whatsappContactRequired),
       updatedAt: new Date().toISOString()
     };
 
@@ -1875,6 +1916,7 @@ export class AffidavitRepository {
             external_url = $19, external_instructions = $20, delivery_fields = $21::jsonb,
             optional_customer_fields = $22::jsonb, configured_issue_date = $23,
             allow_applicant_revision_notes = $24, revision_note_label = $25,
+            whatsapp_contact_enabled = $26, whatsapp_contact_required = $27,
             updated_at = CURRENT_TIMESTAMP
           WHERE id = $1`,
           [
@@ -1902,7 +1944,9 @@ export class AffidavitRepository {
             JSON.stringify(merged.optionalCustomerFields || []),
             merged.configuredIssueDate || '',
             merged.allowApplicantRevisionNotes ?? true,
-            merged.revisionNoteLabel || 'Information / Note for Applicant to Review & Edit'
+            merged.revisionNoteLabel || 'Information / Note for Applicant to Review & Edit',
+            merged.whatsappContactEnabled ?? true,
+            Boolean(merged.whatsappContactRequired)
           ]
         );
         return await this.getServiceByIdOrSlug(id);
@@ -2102,6 +2146,10 @@ export class AffidavitRepository {
       revisionNoteLabel:
         String(input.revisionNoteLabel || '').trim().slice(0, 140) ||
         'Information / Note for Applicant to Review & Edit',
+      whatsappContactEnabled:
+        input.whatsappContactEnabled !== undefined ? Boolean(input.whatsappContactEnabled) : true,
+      whatsappContactRequired:
+        input.whatsappContactRequired !== undefined ? Boolean(input.whatsappContactRequired) : false,
       updatedAt: now
     };
 
@@ -2114,8 +2162,9 @@ export class AffidavitRepository {
             requires_passport_photo, requires_signature, fee_ngn, payment_required, is_active,
             category_id, fulfilment_method, template_id, configured_issue_date, estimated_minutes, processing_info,
             icon_name, external_url, external_instructions, delivery_fields,
-            allow_applicant_revision_notes, revision_note_label
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25::jsonb,$26,$27)`,
+            allow_applicant_revision_notes, revision_note_label,
+            whatsapp_contact_enabled, whatsapp_contact_required
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25::jsonb,$26,$27,$28,$29)`,
           [
             newService.id,
             newService.numberOrder,
@@ -2143,7 +2192,9 @@ export class AffidavitRepository {
             newService.externalInstructions || '',
             JSON.stringify(newService.deliveryFields || []),
             newService.allowApplicantRevisionNotes ?? true,
-            newService.revisionNoteLabel || 'Information / Note for Applicant to Review & Edit'
+            newService.revisionNoteLabel || 'Information / Note for Applicant to Review & Edit',
+            newService.whatsappContactEnabled ?? true,
+            Boolean(newService.whatsappContactRequired)
           ]
         );
         if (Array.isArray(input.fields) && input.fields.length > 0) {
@@ -2333,6 +2384,7 @@ export class AffidavitRepository {
       maritalStatus: '',
       occupation: '',
       phoneNumber: fallbackUser?.phoneNumber || '',
+      whatsappNumber: '',
       email: fallbackUser?.email || '',
       residentialAddress: '',
       nationality: 'Nigerian',
@@ -2364,6 +2416,10 @@ export class AffidavitRepository {
         incoming.maritalStatus !== undefined ? String(incoming.maritalStatus).trim() : existing.maritalStatus,
       occupation: incoming.occupation !== undefined ? String(incoming.occupation).trim() : existing.occupation,
       phoneNumber: incoming.phoneNumber !== undefined ? String(incoming.phoneNumber).trim() : existing.phoneNumber,
+      whatsappNumber:
+        incoming.whatsappNumber !== undefined
+          ? String(incoming.whatsappNumber).trim()
+          : (existing.whatsappNumber || ''),
       email: incoming.email !== undefined ? String(incoming.email).trim() : existing.email,
       residentialAddress:
         incoming.residentialAddress !== undefined
@@ -2388,9 +2444,9 @@ export class AffidavitRepository {
         await this.pool.query(
           `INSERT INTO affidavit_customer_profiles (
             user_id, first_name, middle_name, surname, date_of_birth, gender, marital_status,
-            occupation, phone_number, email, residential_address, nationality, state_of_origin,
+            occupation, phone_number, whatsapp_number, email, residential_address, nationality, state_of_origin,
             lga, town_of_origin, id_type, id_number, passport_photo_doc_id, signature_doc_id, updated_at
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,CURRENT_TIMESTAMP)
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,CURRENT_TIMESTAMP)
           ON CONFLICT (user_id) DO UPDATE SET
             first_name = EXCLUDED.first_name,
             middle_name = EXCLUDED.middle_name,
@@ -2400,6 +2456,7 @@ export class AffidavitRepository {
             marital_status = EXCLUDED.marital_status,
             occupation = EXCLUDED.occupation,
             phone_number = EXCLUDED.phone_number,
+            whatsapp_number = EXCLUDED.whatsapp_number,
             email = EXCLUDED.email,
             residential_address = EXCLUDED.residential_address,
             nationality = EXCLUDED.nationality,
@@ -2421,6 +2478,7 @@ export class AffidavitRepository {
             merged.maritalStatus,
             merged.occupation,
             merged.phoneNumber,
+            merged.whatsappNumber || '',
             merged.email,
             merged.residentialAddress,
             merged.nationality,
@@ -2909,6 +2967,7 @@ export class AffidavitRepository {
     actorName: string;
     paymentId?: string | null;
     paymentReference?: string | null;
+    whatsappNumber?: string | null;
   }): Promise<AffidavitApplicationRecord> {
     const id = `aff-app-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
     const year = new Date().getFullYear();
@@ -2938,6 +2997,10 @@ export class AffidavitRepository {
       createdAt: now
     };
 
+    const savedWhatsapp = String(
+      params.whatsappNumber ?? params.customerInfoSnapshot?.whatsappNumber ?? ''
+    ).trim();
+
     if (this.pool) {
       try {
         await this.pool.query(
@@ -2945,8 +3008,8 @@ export class AffidavitRepository {
             id, reference_number, user_id, affidavit_service_id, affidavit_title_snapshot,
             category_id_snapshot, category_name_snapshot, fulfilment_method_snapshot,
             status, customer_info_snapshot, declaration_confirmed, admin_notes,
-            payment_id, payment_reference, submitted_at, created_at, updated_at
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'',$12,$13,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+            payment_id, payment_reference, whatsapp_number, submitted_at, created_at, updated_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'',$12,$13,$14,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
           [
             id,
             referenceNumber,
@@ -2960,7 +3023,8 @@ export class AffidavitRepository {
             JSON.stringify(params.customerInfoSnapshot),
             params.declarationConfirmed,
             params.paymentId || null,
-            params.paymentReference || null
+            params.paymentReference || null,
+            savedWhatsapp
           ]
         );
 
@@ -3003,6 +3067,7 @@ export class AffidavitRepository {
       paymentId: params.paymentId || null,
       paymentReference: params.paymentReference || null,
       customerInfoSnapshot: params.customerInfoSnapshot,
+      whatsappNumber: savedWhatsapp || null,
       declarationConfirmed: params.declarationConfirmed,
       adminNotes: '',
       adminTaxId: '',
@@ -3038,6 +3103,7 @@ export class AffidavitRepository {
       documentIds: string[];
       declarationConfirmed: boolean;
       actorName: string;
+      whatsappNumber?: string | null;
     }
   ): Promise<AffidavitApplicationRecord | null> {
     const existing = await this.getApplicationById(applicationId);
@@ -3062,6 +3128,11 @@ export class AffidavitRepository {
       createdAt: now
     };
 
+    const updatedWhatsapp =
+      params.whatsappNumber !== undefined
+        ? String(params.whatsappNumber || '').trim()
+        : String(params.customerInfoSnapshot?.whatsappNumber ?? existing.whatsappNumber ?? '').trim();
+
     if (this.pool) {
       try {
         await this.pool.query(
@@ -3069,10 +3140,11 @@ export class AffidavitRepository {
             status = 'Pending Review',
             customer_info_snapshot = $2,
             declaration_confirmed = $3,
+            whatsapp_number = $4,
             correction_note = NULL,
             updated_at = CURRENT_TIMESTAMP
           WHERE id = $1`,
-          [applicationId, JSON.stringify(params.customerInfoSnapshot), params.declarationConfirmed]
+          [applicationId, JSON.stringify(params.customerInfoSnapshot), params.declarationConfirmed, updatedWhatsapp]
         );
 
         await this.pool.query('DELETE FROM affidavit_application_answers WHERE application_id = $1', [applicationId]);
@@ -3104,6 +3176,7 @@ export class AffidavitRepository {
         ...this.store.applications[idx],
         status: 'Pending Review',
         customerInfoSnapshot: params.customerInfoSnapshot,
+        whatsappNumber: updatedWhatsapp || null,
         declarationConfirmed: params.declarationConfirmed,
         correctionNote: null,
         updatedAt: now
@@ -3170,6 +3243,13 @@ export class AffidavitRepository {
       paymentId: row.payment_id ?? row.paymentId ?? null,
       paymentReference: row.payment_reference ?? row.paymentReference ?? null,
       customerInfoSnapshot: row.customer_info_snapshot ?? row.customerInfoSnapshot ?? {},
+      whatsappNumber:
+        String(
+          row.whatsapp_number ??
+            row.whatsappNumber ??
+            (row.customer_info_snapshot ?? row.customerInfoSnapshot)?.whatsappNumber ??
+            ''
+        ).trim() || null,
       declarationConfirmed: Boolean(row.declaration_confirmed ?? row.declarationConfirmed),
       adminNotes: forCustomer ? '' : (row.admin_notes ?? row.adminNotes ?? ''),
       adminTaxId: forCustomer ? undefined : (row.admin_tax_id ?? row.adminTaxId ?? ''),

@@ -11,6 +11,7 @@ import {
   isDependentFieldActive,
   isOptionFieldType
 } from '../utils/dependentFields.ts';
+import { formatWhatsAppForStorage, isValidWhatsAppNumber } from '../utils/whatsapp.ts';
 import type {
   AffidavitApplicationRecord,
   AffidavitDocumentRecord,
@@ -34,6 +35,7 @@ import {
   Info,
   Loader2,
   Lock,
+  MessageCircle,
   Search,
   ShieldCheck,
   Trash2,
@@ -232,7 +234,10 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
             const svc = services.find((s) => s.id === app.affidavitServiceId) || null;
             if (svc) {
               setSelectedService(svc);
-              setCustomerInfo(app.customerInfoSnapshot || {});
+              setCustomerInfo({
+                ...(app.customerInfoSnapshot || {}),
+                whatsappNumber: app.whatsappNumber || app.customerInfoSnapshot?.whatsappNumber || ''
+              });
               const nextAns: Record<string, string> = {};
               for (const a of app.answers || []) {
                 nextAns[a.fieldKey] = a.fieldValue;
@@ -620,6 +625,18 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
       }
     }
 
+    if (selectedService && (selectedService.whatsappContactEnabled ?? true)) {
+      const rawWa = String(customerInfo.whatsappNumber || '').trim();
+      if (selectedService.whatsappContactRequired && !rawWa) {
+        setErrorBanner('Please enter your WhatsApp Number before continuing.');
+        return;
+      }
+      if (rawWa && !isValidWhatsAppNumber(rawWa)) {
+        setErrorBanner('Please enter a valid WhatsApp Number including country code (e.g., +2348012345678).');
+        return;
+      }
+    }
+
     if (isPassportRequired && !customerInfo.passportPhotoDocId) {
       setErrorBanner('Please upload your Passport Photograph (JPG or PNG) before continuing.');
       return;
@@ -781,12 +798,21 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
         : '/api/affidavits/applications';
       const method = editingAffidavitAppId ? 'PUT' : 'POST';
 
+      const waEnabled = selectedService.whatsappContactEnabled ?? true;
+      const rawWaSubmit = String(customerInfo.whatsappNumber || '').trim();
+      const normalizedWaSubmit = waEnabled && rawWaSubmit ? formatWhatsAppForStorage(rawWaSubmit) : '';
+      const customerInfoPayload: Partial<CustomerAffidavitProfile> = {
+        ...customerInfo,
+        ...(waEnabled ? { whatsappNumber: normalizedWaSubmit } : {})
+      };
+
       const res = await authFetch(endpoint, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           affidavitServiceId: selectedService.id,
-          customerInfo,
+          customerInfo: customerInfoPayload,
+          whatsappNumber: normalizedWaSubmit,
           answers: answersPayload,
           documentIds: docIds,
           declarationConfirmed,
@@ -1509,6 +1535,43 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                     </div>
                   )}
 
+                  {/* Dedicated Global System Field: WhatsApp Number */}
+                  {(selectedService.whatsappContactEnabled ?? true) && (
+                    <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-1.5">
+                      <label
+                        htmlFor="system-whatsapp-number"
+                        className="flex items-center gap-1.5 text-xs font-bold text-[#111827]"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>WhatsApp Number</span>
+                        {selectedService.whatsappContactRequired ? (
+                          <span className="text-rose-500">*</span>
+                        ) : (
+                          <span className="text-[11px] font-medium text-slate-500">(Optional)</span>
+                        )}
+                      </label>
+                      <input
+                        id="system-whatsapp-number"
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        required={Boolean(selectedService.whatsappContactRequired)}
+                        placeholder="Enter your WhatsApp number"
+                        value={customerInfo.whatsappNumber || ''}
+                        onChange={(e) =>
+                          setCustomerInfo((prev) => ({
+                            ...prev,
+                            whatsappNumber: e.target.value
+                          }))
+                        }
+                        className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-white border border-emerald-200 rounded-xl focus:border-emerald-500 focus:outline-hidden text-[#111827]"
+                      />
+                      <p className="text-[11px] text-slate-600">
+                        Include your country code (e.g., +2348012345678) to receive application updates on WhatsApp.
+                      </p>
+                    </div>
+                  )}
+
                   {/* Passport Photo / Signature optional uploads when applicable */}
                   {(showPassportUploader || showSignatureUploader) && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#E5E7EB]">
@@ -1932,6 +1995,16 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                             </span>
                           </div>
                         ))}
+                        {(selectedService.whatsappContactEnabled ?? true) && (
+                          <div>
+                            <span className="text-slate-500">WhatsApp Number: </span>
+                            <span className="font-semibold text-[#111827]">
+                              {customerInfo.whatsappNumber
+                                ? formatWhatsAppForStorage(customerInfo.whatsappNumber)
+                                : '—'}
+                            </span>
+                          </div>
+                        )}
                       </div>
                       {showPassportUploader && (
                         <div className="shrink-0 flex flex-col items-start sm:items-center gap-1.5">

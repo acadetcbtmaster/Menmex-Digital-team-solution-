@@ -197,6 +197,7 @@ export interface CustomerAffidavitProfile {
   maritalStatus: string;
   occupation: string;
   phoneNumber: string;
+  whatsappNumber?: string;
   email: string;
   residentialAddress: string;
   nationality: string;
@@ -262,6 +263,8 @@ export interface AffidavitServiceRecord {
   isActive: boolean;
   allowApplicantRevisionNotes?: boolean;
   revisionNoteLabel?: string;
+  whatsappContactEnabled?: boolean;
+  whatsappContactRequired?: boolean;
   isReady?: boolean;
   readinessReason?: string | null;
   updatedAt: string;
@@ -432,4 +435,5 @@ export interface AffidavitApplicationRecord {
   userFullName?: string;
   userEmail?: string;
   userPhone?: string;
+  whatsappNumber?: string | null;
 }

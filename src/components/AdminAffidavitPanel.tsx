@@ -20,6 +20,11 @@ import { ServiceCardVisual } from './ServiceCardVisual.tsx';
 import { DocumentPreviewModal, type PreviewDocumentState } from './DocumentPreviewModal.tsx';
 import { DependentQuestionEditor } from './DependentQuestionEditor.tsx';
 import { getActiveDependentConfig, hasConfiguredOptionMappings } from '../utils/dependentFields.ts';
+import {
+  buildApplicationReceivedWhatsAppMessage,
+  buildWhatsAppChatUrl,
+  formatWhatsAppForStorage
+} from '../utils/whatsapp.ts';
 import { ensureTypedBlob, triggerBlobDownload } from '../utils/fileActions.ts';
 import {
   AlertCircle,
@@ -38,6 +43,7 @@ import {
   Loader2,
   Lock,
   Mail,
+  MessageCircle,
   MessageSquare,
   Plus,
   RefreshCw,
@@ -1034,7 +1040,9 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       externalInstructions: svc.externalInstructions || '',
       optionalCustomerFields: Array.isArray(svc.optionalCustomerFields) ? [...svc.optionalCustomerFields] : [],
       requiredDocumentTypes: (svc.requiredDocumentTypes || []).map((d) => ({ ...d })),
-      deliveryFields: (svc.deliveryFields || []).map((df) => ({ ...df }))
+      deliveryFields: (svc.deliveryFields || []).map((df) => ({ ...df })),
+      whatsappContactEnabled: svc.whatsappContactEnabled ?? true,
+      whatsappContactRequired: Boolean(svc.whatsappContactRequired)
     });
     setEditingFields(
       (svc.fields || []).map((f) => ({
@@ -1099,6 +1107,8 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
       isActive: true,
       allowApplicantRevisionNotes: true,
       revisionNoteLabel: 'Information / Note for Applicant to Review & Edit',
+      whatsappContactEnabled: true,
+      whatsappContactRequired: false,
       updatedAt: new Date().toISOString()
     });
     setEditingFields([]);
@@ -1598,37 +1608,92 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                 </div>
 
                 {(() => {
+                  const snap = selectedApp.customerInfoSnapshot || {};
                   const passportDoc =
                     (selectedApp.documents || []).find(
                       (d) =>
-                        d.id === selectedApp.customerInfoSnapshot?.passportPhotoDocId ||
+                        d.id === snap.passportPhotoDocId ||
                         d.documentCategory === 'passport_photo'
                     ) || null;
                   const signatureDoc =
                     (selectedApp.documents || []).find(
                       (d) =>
-                        d.id === selectedApp.customerInfoSnapshot?.signatureDocId ||
+                        d.id === snap.signatureDocId ||
                         d.documentCategory === 'signature'
                     ) || null;
+                  const rawWaNumber = String(selectedApp.whatsappNumber || snap.whatsappNumber || '').trim();
+                  const formattedWaNumber = rawWaNumber ? formatWhatsAppForStorage(rawWaNumber) : '';
+                  const customerFullName =
+                    [snap.firstName, snap.middleName, snap.surname].filter(Boolean).join(' ').trim() ||
+                    selectedApp.userFullName ||
+                    'Applicant';
+                  const waMessage = buildApplicationReceivedWhatsAppMessage(
+                    customerFullName,
+                    selectedApp.affidavitTitleSnapshot
+                  );
+                  const waChatUrl = rawWaNumber ? buildWhatsAppChatUrl(rawWaNumber, waMessage) : null;
+
                   return (
-                    <div className="flex flex-col md:flex-row gap-4">
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs flex-1">
-                        {Object.entries(selectedApp.customerInfoSnapshot || {})
-                          .filter(
-                            ([k, v]) =>
-                              v &&
-                              k !== 'userId' &&
-                              k !== 'updatedAt' &&
-                              k !== 'passportPhotoDocId' &&
-                              k !== 'signatureDocId'
-                          )
-                          .map(([k, v]) => (
-                            <div key={k}>
-                              <span className="text-slate-500 capitalize block">{k.replace(/([A-Z])/g, ' $1')}</span>
-                              <span className="font-semibold text-[#111827] break-words">{String(v)}</span>
+                    <div className="space-y-4">
+                      {/* Dedicated Applicant WhatsApp Contact & Quick Response */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <span className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                            <MessageCircle className="w-4 h-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+                              WhatsApp Number
                             </div>
-                          ))}
+                            {rawWaNumber ? (
+                              <div className="text-sm font-bold text-[#111827] font-mono break-all">
+                                {formattedWaNumber || rawWaNumber}
+                              </div>
+                            ) : (
+                              <div className="text-xs font-medium text-slate-600">
+                                No WhatsApp number provided by applicant.
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {waChatUrl ? (
+                          <a
+                            href={waChatUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors shrink-0"
+                          >
+                            <MessageCircle className="w-4 h-4" />
+                            <span>Chat on WhatsApp</span>
+                          </a>
+                        ) : (
+                          <span className="min-h-[34px] px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-[11px] font-semibold text-slate-500 inline-flex items-center justify-center gap-1.5 shrink-0">
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>{rawWaNumber ? 'Invalid WhatsApp Number' : 'Unavailable'}</span>
+                          </span>
+                        )}
                       </div>
+
+                      <div className="flex flex-col md:flex-row gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs flex-1">
+                          {Object.entries(snap)
+                            .filter(
+                              ([k, v]) =>
+                                v &&
+                                k !== 'userId' &&
+                                k !== 'updatedAt' &&
+                                k !== 'passportPhotoDocId' &&
+                                k !== 'signatureDocId' &&
+                                k !== 'whatsappNumber'
+                            )
+                            .map(([k, v]) => (
+                              <div key={k}>
+                                <span className="text-slate-500 capitalize block">{k.replace(/([A-Z])/g, ' $1')}</span>
+                                <span className="font-semibold text-[#111827] break-words">{String(v)}</span>
+                              </div>
+                            ))}
+                        </div>
 
                       {(passportDoc || signatureDoc) && (
                         <div className="shrink-0 flex flex-wrap gap-3">
@@ -1720,6 +1785,7 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                           )}
                         </div>
                       )}
+                      </div>
                     </div>
                   );
                 })()}
@@ -3637,6 +3703,79 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                     </div>
                   </div>
                 ))}
+              </div>
+
+              {/* Dedicated System Field: WhatsApp Contact Configuration */}
+              <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-bold text-emerald-900 uppercase tracking-wider flex items-center gap-1.5">
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>WhatsApp Contact</span>
+                    </h4>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      Display the dedicated WhatsApp Number system field on this service&apos;s application form.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={editingService.whatsappContactEnabled ?? true}
+                    aria-label="Toggle WhatsApp Contact field"
+                    onClick={() =>
+                      setEditingService({
+                        ...editingService,
+                        whatsappContactEnabled: !(editingService.whatsappContactEnabled ?? true)
+                      })
+                    }
+                    className={`min-h-[34px] px-3.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-2 border transition-colors cursor-pointer shrink-0 ${
+                      (editingService.whatsappContactEnabled ?? true)
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-white text-slate-600 border-[#E5E7EB] hover:border-slate-300'
+                    }`}
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        (editingService.whatsappContactEnabled ?? true) ? 'bg-white' : 'bg-slate-400'
+                      }`}
+                    />
+                    <span>{(editingService.whatsappContactEnabled ?? true) ? 'ON' : 'OFF'}</span>
+                  </button>
+                </div>
+
+                {(editingService.whatsappContactEnabled ?? true) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-200/80">
+                    <span className="text-xs font-semibold text-[#111827]">Field Requirement</span>
+                    <div className="inline-flex rounded-xl border border-emerald-200 bg-white p-0.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingService({ ...editingService, whatsappContactRequired: false })
+                        }
+                        className={`min-h-[32px] px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                          !editingService.whatsappContactRequired
+                            ? 'bg-emerald-600 text-white'
+                            : 'text-slate-600 hover:text-[#111827]'
+                        }`}
+                      >
+                        Optional
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingService({ ...editingService, whatsappContactRequired: true })
+                        }
+                        className={`min-h-[32px] px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                          editingService.whatsappContactRequired
+                            ? 'bg-emerald-600 text-white'
+                            : 'text-slate-600 hover:text-[#111827]'
+                        }`}
+                      >
+                        Required
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Applicant Revision & Editable Note Exchange Option */}
