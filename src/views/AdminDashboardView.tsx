@@ -12,6 +12,7 @@ import { AdminLiveAlarmWatcher } from '../components/AdminLiveAlarmWatcher.tsx';
 import { AdminUnifiedApplicationsPanel } from '../components/AdminUnifiedApplicationsPanel.tsx';
 import { AdminAccountsPanel } from '../components/AdminAccountsPanel.tsx';
 import { EmailSetupPanel } from '../components/EmailSetupPanel.tsx';
+import { AdminWelcomeNoticePanel } from '../components/AdminWelcomeNoticePanel.tsx';
 import { 
   ShieldCheck, 
   Lock, 
@@ -51,7 +52,8 @@ import {
   Users,
   FileCheck2,
   Home,
-  ArrowRight
+  ArrowRight,
+  Megaphone
 } from 'lucide-react';
 
 export const AdminDashboardView: React.FC = () => {
@@ -94,12 +96,12 @@ export const AdminDashboardView: React.FC = () => {
   const [passwordChangeStatus, setPasswordChangeStatus] = useState<{ type: 'idle' | 'loading' | 'success' | 'error'; message?: string }>({ type: 'idle' });
 
   // Organized Admin Navigation (RBAC-filtered per admin account)
-  type AdminSection = 'overview' | 'applications' | 'users' | 'services' | 'payments' | 'documents' | 'settings' | 'admins';
+  type AdminSection = 'overview' | 'applications' | 'users' | 'services' | 'payments' | 'documents' | 'welcome-notice' | 'settings' | 'admins';
   const [adminSection, setAdminSection] = useState<AdminSection>('overview');
 
   // Active Admin Sub-Section
   const [activeAdminTab, setActiveAdminTab] = useState<
-    'overview' | 'all-applications' | 'enquiries' | 'attestation' | 'affidavits' | 'articles' | 'projects' | 'services' | 'founder' | 'announcements' | 'contacts' | 'settings' | 'automation' | 'security' | 'attestation-users' | 'attestation-service' | 'attestation-payments' | 'attestation-documents' | 'document-catalog' | 'affidavit-catalog' | 'document-templates' | 'admin-accounts'
+    'overview' | 'all-applications' | 'enquiries' | 'attestation' | 'affidavits' | 'articles' | 'projects' | 'services' | 'founder' | 'announcements' | 'contacts' | 'settings' | 'automation' | 'welcome-notice' | 'security' | 'attestation-users' | 'attestation-service' | 'attestation-payments' | 'attestation-documents' | 'document-catalog' | 'affidavit-catalog' | 'document-templates' | 'admin-accounts'
   >('overview');
 
   const isSuperAdmin = Boolean(
@@ -127,6 +129,8 @@ export const AdminDashboardView: React.FC = () => {
     else if (section === 'documents') {
       if (hasPerm('manage_documents')) setActiveAdminTab('attestation-documents');
       else setActiveAdminTab('announcements');
+    } else if (section === 'welcome-notice') {
+      setActiveAdminTab('welcome-notice');
     } else if (section === 'settings') {
       if (hasPerm('site_settings')) setActiveAdminTab('settings');
       else if (hasPerm('manage_content')) setActiveAdminTab('founder');
@@ -250,6 +254,7 @@ export const AdminDashboardView: React.FC = () => {
       enquiries: { section: 'applications', tab: 'enquiries' },
       contacts: { section: 'applications', tab: 'contacts' },
       automation: { section: 'settings', tab: 'automation' },
+      'welcome-notice': { section: 'welcome-notice', tab: 'welcome-notice' },
       settings: { section: 'settings', tab: 'settings' }
     };
     const match = allowed[targetTab];
@@ -587,6 +592,7 @@ export const AdminDashboardView: React.FC = () => {
     { id: 'services', label: 'Services', icon: Briefcase, visible: hasPerm('manage_services') || hasPerm('manage_documents') || hasPerm('manage_content') },
     { id: 'payments', label: 'Payments', icon: CreditCard, visible: hasPerm('manage_payments') },
     { id: 'documents', label: 'Documents', icon: FileCheck2, visible: hasPerm('manage_documents') },
+    { id: 'welcome-notice', label: 'Welcome Notice', icon: Megaphone, visible: hasPerm('site_settings') || hasPerm('manage_content') },
     { id: 'settings', label: 'Settings', icon: Settings, visible: hasPerm('site_settings') || hasPerm('manage_content') || hasPerm('manage_automation') },
     { id: 'admins', label: 'Admins', icon: ShieldCheck, visible: isSuperAdmin }
   ];
@@ -1019,7 +1025,27 @@ export const AdminDashboardView: React.FC = () => {
                   Email Automation &amp; Alerts
                 </button>
               )}
+              {(hasPerm('site_settings') || hasPerm('manage_content')) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminSection('welcome-notice');
+                    setActiveAdminTab('welcome-notice');
+                  }}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                    activeAdminTab === 'welcome-notice'
+                      ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
+                      : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
+                  }`}
+                >
+                  Welcome Notice Management
+                </button>
+              )}
             </div>
+          )}
+
+          {activeAdminTab === 'welcome-notice' && (hasPerm('site_settings') || hasPerm('manage_content')) && (
+            <AdminWelcomeNoticePanel />
           )}
 
           {adminSection === 'admins' && isSuperAdmin && <AdminAccountsPanel />}

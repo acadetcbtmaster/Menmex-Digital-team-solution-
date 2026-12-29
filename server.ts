@@ -37,6 +37,7 @@ import {
 } from './server/adminNotificationService.ts';
 import { AdminAccountsStore } from './server/adminAccountsStore.ts';
 import { PasswordResetStore } from './server/passwordResetStore.ts';
+import { WelcomeNoticeStore } from './server/welcomeNoticeStore.ts';
 import {
   buildPasswordResetEmailHtml,
   getEmailSetupStatus,
@@ -262,12 +263,14 @@ async function tryReconnectPostgres(options: { manual?: boolean } = {}): Promise
     affidavitRepo.setPool(pgPool);
     adminAccountsStore.setPool(pgPool);
     passwordResetStore.setPool(pgPool);
+    welcomeNoticeStore.setPool(pgPool);
 
     await attestationRepo.initialize();
     await affidavitRepo.initialize();
     await adminNotificationService.initialize();
     await adminAccountsStore.initialize();
     await passwordResetStore.initialize();
+    await welcomeNoticeStore.initialize();
 
     clearBackgroundDbReconnect();
     console.log('[DATABASE] Reconnected to Cloud PostgreSQL and reloaded live data.');
@@ -330,6 +333,7 @@ async function initDatabase(): Promise<void> {
       affidavitRepo.setPool(null);
       adminAccountsStore.setPool(null);
       passwordResetStore.setPool(null);
+      welcomeNoticeStore.setPool(null);
       activePool.end().catch(() => {});
       if (!unresolvable) {
         scheduleBackgroundDbReconnect();
@@ -364,6 +368,7 @@ async function saveDatabase(data: AppDatabase): Promise<void> {
         affidavitRepo.setPool(null);
         adminAccountsStore.setPool(null);
         passwordResetStore.setPool(null);
+        welcomeNoticeStore.setPool(null);
         unreachablePool.end().catch(() => {});
       } else {
         console.error('[DATABASE] Error writing to Cloud PostgreSQL:', err);
@@ -378,6 +383,7 @@ const affidavitRepo = new AffidavitRepository(pgPool);
 const adminNotificationService = new AdminNotificationService(pgPool);
 const adminAccountsStore = new AdminAccountsStore(pgPool);
 const passwordResetStore = new PasswordResetStore(pgPool);
+const welcomeNoticeStore = new WelcomeNoticeStore(pgPool);
 
 // Resolve live sub-admin active state & permissions on every protected request
 setAdminSessionResolver(async (userId: string) => {
@@ -420,6 +426,7 @@ const dbInitPromise = initDatabase()
   .then(() => adminNotificationService.initialize())
   .then(() => adminAccountsStore.initialize())
   .then(() => passwordResetStore.initialize())
+  .then(() => welcomeNoticeStore.initialize())
   .catch(err => console.warn('[DATABASE] Init fallback engaged:', err?.message || err));
 
 app.use(
@@ -458,6 +465,89 @@ app.get('/api/views', (_req, res) => {
   const current = typeof db.settings?.websiteViews === 'number' ? db.settings.websiteViews : 1428;
   res.json({ success: true, websiteViews: current });
 });
+
+// Public Welcome & Instruction Notice (serves published notice only)
+app.get('/api/welcome-notice/public', async (_req, res) => {
+  try {
+    const payload = await welcomeNoticeStore.getPublicNotice();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, ...payload });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: 'Failed to load welcome notice.' });
+  }
+});
+
+// Admin Welcome Notice Management (protected by site_settings or manage_content permission)
+app.get(
+  '/api/admin/welcome-notice',
+  requirePermission(['site_settings', 'manage_content']),
+  async (_req, res) => {
+    try {
+      const record = await welcomeNoticeStore.getRecord();
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ success: true, record });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to load welcome notice settings.' });
+    }
+  }
+);
+
+app.put(
+  '/api/admin/welcome-notice/draft',
+  requirePermission(['site_settings', 'manage_content']),
+  async (req: any, res) => {
+    try {
+      const adminName = req.auth?.name || req.auth?.email || 'Administrator';
+      const payload = req.body?.content ?? req.body;
+      const record = await welcomeNoticeStore.saveDraft(payload, adminName);
+      res.json({ success: true, message: 'Draft saved without replacing the live notice.', record });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err?.message || 'Failed to save draft.' });
+    }
+  }
+);
+
+app.post(
+  '/api/admin/welcome-notice/publish',
+  requirePermission(['site_settings', 'manage_content']),
+  async (req: any, res) => {
+    try {
+      const adminName = req.auth?.name || req.auth?.email || 'Administrator';
+      const payload = req.body?.content ?? req.body;
+      const record = await welcomeNoticeStore.publishNotice(payload, adminName);
+      res.json({
+        success: true,
+        message: `Welcome notice published as version ${record.publishedVersion}.`,
+        record
+      });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err?.message || 'Failed to publish welcome notice.' });
+    }
+  }
+);
+
+app.put(
+  '/api/admin/welcome-notice/enabled',
+  requirePermission(['site_settings', 'manage_content']),
+  async (req: any, res) => {
+    try {
+      if (typeof req.body?.enabled !== 'boolean') {
+        return res.status(400).json({ success: false, message: 'Enabled flag must be a boolean.' });
+      }
+      const adminName = req.auth?.name || req.auth?.email || 'Administrator';
+      const record = await welcomeNoticeStore.setEnabledLive(req.body.enabled, adminName);
+      res.json({
+        success: true,
+        message: record.published.enabled
+          ? 'Welcome notice is now enabled for visitors.'
+          : 'Welcome notice is now disabled for visitors.',
+        record
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to update notice status.' });
+    }
+  }
+);
 
 app.get('/api/health', (_req, res) => {
   res.json({

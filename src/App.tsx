@@ -8,6 +8,7 @@ import { AppProvider, useApp } from './context/AppContext.tsx';
 import { Header } from './components/Header.tsx';
 import { Footer } from './components/Footer.tsx';
 import { ArticleModal } from './components/ArticleModal.tsx';
+import { WelcomeNoticeGate } from './components/WelcomeNoticeGate.tsx';
 import { HomeView } from './views/HomeView.tsx';
 import { AboutView } from './views/AboutView.tsx';
 import { ServicesView } from './views/ServicesView.tsx';
@@ -80,6 +81,9 @@ const AppContent: React.FC = () => {
 
       {/* Global Article Reading Modal */}
       <ArticleModal />
+
+      {/* Admin-Controlled Full-Screen Welcome & Instruction Notice */}
+      <WelcomeNoticeGate />
 
       {/* Direct WhatsApp Support Shortcut on Public Views */}
       {!hidePublicChrome && (
