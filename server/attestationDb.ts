@@ -76,6 +76,10 @@ const DEFAULT_SERVICE: AttestationServiceConfig = {
   availabilityStatus: 'available',
   sortOrder: 1,
   isActive: true,
+  whatsappContactEnabled: true,
+  whatsappContactRequired: false,
+  autoApproveEnabled: false,
+  autoApproveDelayMinutes: 2,
   updatedAt: new Date().toISOString()
 };
 
@@ -356,6 +360,25 @@ export class AttestationRepository {
           DEFAULT_TEMPLATE.closingText
         ]
       );
+
+      // Self-healing schema extensions for WhatsApp Contact & Auto-Approve / Email Delivery
+      await this.pgPool.query(`
+        ALTER TABLE services
+          ADD COLUMN IF NOT EXISTS whatsapp_contact_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+          ADD COLUMN IF NOT EXISTS whatsapp_contact_required BOOLEAN NOT NULL DEFAULT FALSE,
+          ADD COLUMN IF NOT EXISTS auto_approve_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+          ADD COLUMN IF NOT EXISTS auto_approve_delay_minutes INTEGER NOT NULL DEFAULT 2;
+      `);
+      await this.pgPool.query(`
+        ALTER TABLE attestation_applications
+          ADD COLUMN IF NOT EXISTS whatsapp_number TEXT NOT NULL DEFAULT '',
+          ADD COLUMN IF NOT EXISTS auto_approve_due_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS auto_approved BOOLEAN NOT NULL DEFAULT FALSE,
+          ADD COLUMN IF NOT EXISTS auto_email_status TEXT,
+          ADD COLUMN IF NOT EXISTS auto_email_sent_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS auto_email_recipient TEXT,
+          ADD COLUMN IF NOT EXISTS auto_email_error TEXT;
+      `);
 
       console.log('[ATTESTATION DB] PostgreSQL relational schema & seeds verified.');
     } catch (err: any) {
@@ -934,13 +957,43 @@ export class AttestationRepository {
   }
 
   public async updateAttestationService(
-    updates: Partial<Pick<AttestationServiceConfig, 'feeNgn' | 'description' | 'processingInfo' | 'estimatedMinutes' | 'isActive' | 'requirements'>>
+    updates: Partial<
+      Pick<
+        AttestationServiceConfig,
+        | 'feeNgn'
+        | 'description'
+        | 'processingInfo'
+        | 'estimatedMinutes'
+        | 'isActive'
+        | 'requirements'
+        | 'whatsappContactEnabled'
+        | 'whatsappContactRequired'
+        | 'autoApproveEnabled'
+        | 'autoApproveDelayMinutes'
+      >
+    >
   ): Promise<AttestationServiceConfig> {
     const existing = await this.getAttestationService();
     const now = new Date().toISOString();
     const next: AttestationServiceConfig = {
       ...existing,
       ...updates,
+      whatsappContactEnabled:
+        updates.whatsappContactEnabled !== undefined
+          ? Boolean(updates.whatsappContactEnabled)
+          : (existing.whatsappContactEnabled ?? true),
+      whatsappContactRequired:
+        updates.whatsappContactRequired !== undefined
+          ? Boolean(updates.whatsappContactRequired)
+          : Boolean(existing.whatsappContactRequired),
+      autoApproveEnabled:
+        updates.autoApproveEnabled !== undefined
+          ? Boolean(updates.autoApproveEnabled)
+          : Boolean(existing.autoApproveEnabled),
+      autoApproveDelayMinutes:
+        updates.autoApproveDelayMinutes !== undefined
+          ? Math.max(0, Math.min(1440, Math.round(Number(updates.autoApproveDelayMinutes))))
+          : Math.max(0, Math.min(1440, Math.round(Number(existing.autoApproveDelayMinutes ?? 2)))),
       updatedAt: now
     };
 
@@ -953,7 +1006,11 @@ export class AttestationRepository {
           estimated_minutes = $5,
           fee_ngn = $6,
           is_active = $7,
-          updated_at = $8
+          whatsapp_contact_enabled = $8,
+          whatsapp_contact_required = $9,
+          auto_approve_enabled = $10,
+          auto_approve_delay_minutes = $11,
+          updated_at = $12
          WHERE slug = $1
          RETURNING *`,
         [
@@ -964,6 +1021,10 @@ export class AttestationRepository {
           next.estimatedMinutes,
           next.feeNgn,
           next.isActive,
+          next.whatsappContactEnabled ?? true,
+          Boolean(next.whatsappContactRequired),
+          Boolean(next.autoApproveEnabled),
+          next.autoApproveDelayMinutes ?? 2,
           now
         ]
       );
@@ -1304,16 +1365,20 @@ export class AttestationRepository {
           id, reference_number, user_id, service_id, payment_id, status,
           institution_name, recipient_designation, institution_address, institution_city, institution_state,
           student_full_name, registration_number,
-          parent_full_name, relationship_type, parent_phone, parent_address,
+          parent_full_name, relationship_type, parent_phone, whatsapp_number, parent_address,
           declaration_confirmed, validation_report, correction_note, rejection_reason,
-          submitted_at, reviewed_at, approved_at, created_at, updated_at
+          submitted_at, reviewed_at, approved_at,
+          auto_approve_due_at, auto_approved, auto_email_status, auto_email_sent_at, auto_email_recipient, auto_email_error,
+          created_at, updated_at
         ) VALUES (
           $1, $2, $3, $4, $5, $6,
           $7, $8, $9, $10, $11,
           $12, $13,
-          $14, $15, $16, $17,
-          $18, $19::jsonb, $20, $21,
-          $22, $23, $24, $25, $26
+          $14, $15, $16, $17, $18,
+          $19, $20::jsonb, $21, $22,
+          $23, $24, $25,
+          $26, $27, $28, $29, $30, $31,
+          $32, $33
         ) RETURNING *`,
         [
           app.id,
@@ -1332,6 +1397,7 @@ export class AttestationRepository {
           app.parentFullName,
           app.relationshipType,
           app.parentPhone,
+          app.whatsappNumber || '',
           app.parentAddress,
           app.declarationConfirmed,
           app.validationReport ? JSON.stringify(app.validationReport) : null,
@@ -1340,6 +1406,12 @@ export class AttestationRepository {
           app.submittedAt || null,
           app.reviewedAt || null,
           app.approvedAt || null,
+          app.autoApproveDueAt || null,
+          Boolean(app.autoApproved),
+          app.autoEmailStatus || null,
+          app.autoEmailSentAt || null,
+          app.autoEmailRecipient || null,
+          app.autoEmailError || null,
           app.createdAt,
           app.updatedAt
         ]
@@ -1383,15 +1455,22 @@ export class AttestationRepository {
           parent_full_name = $10,
           relationship_type = $11,
           parent_phone = $12,
-          parent_address = $13,
-          declaration_confirmed = $14,
-          validation_report = $15::jsonb,
-          correction_note = $16,
-          rejection_reason = $17,
-          submitted_at = $18,
-          reviewed_at = $19,
-          approved_at = $20,
-          updated_at = $21
+          whatsapp_number = $13,
+          parent_address = $14,
+          declaration_confirmed = $15,
+          validation_report = $16::jsonb,
+          correction_note = $17,
+          rejection_reason = $18,
+          submitted_at = $19,
+          reviewed_at = $20,
+          approved_at = $21,
+          auto_approve_due_at = $22,
+          auto_approved = $23,
+          auto_email_status = $24,
+          auto_email_sent_at = $25,
+          auto_email_recipient = $26,
+          auto_email_error = $27,
+          updated_at = $28
          WHERE id = $1
          RETURNING *`,
         [
@@ -1407,6 +1486,7 @@ export class AttestationRepository {
           merged.parentFullName,
           merged.relationshipType,
           merged.parentPhone,
+          merged.whatsappNumber || '',
           merged.parentAddress,
           merged.declarationConfirmed,
           merged.validationReport ? JSON.stringify(merged.validationReport) : null,
@@ -1415,6 +1495,12 @@ export class AttestationRepository {
           merged.submittedAt ?? null,
           merged.reviewedAt ?? null,
           merged.approvedAt ?? null,
+          merged.autoApproveDueAt ?? null,
+          Boolean(merged.autoApproved),
+          merged.autoEmailStatus ?? null,
+          merged.autoEmailSentAt ?? null,
+          merged.autoEmailRecipient ?? null,
+          merged.autoEmailError ?? null,
           now
         ]
       );
@@ -1426,6 +1512,38 @@ export class AttestationRepository {
     this.localStore.applications[idx] = merged;
     writeLocalFile(this.localStore);
     return this.enrichLocalApplication(merged);
+  }
+
+  public async listDueAutoApproveApplications(nowIso: string): Promise<AttestationApplicationRecord[]> {
+    if (this.pgPool) {
+      const res = await this.pgPool.query(
+        `SELECT a.*, up.email AS student_email, up.phone_number AS student_phone,
+                sp.reference AS payment_reference, sp.status AS payment_status, sp.amount_ngn AS payment_amount_ngn
+         FROM attestation_applications a
+         LEFT JOIN user_profiles up ON a.user_id = up.id
+         LEFT JOIN service_payments sp ON a.payment_id = sp.id
+         WHERE a.auto_approve_due_at IS NOT NULL
+           AND a.auto_approve_due_at <= $1::timestamptz
+           AND a.status IN ('Submitted', 'Processing', 'Under Review')
+           AND sp.status = 'verified'
+         ORDER BY a.auto_approve_due_at ASC
+         LIMIT 20`,
+        [nowIso]
+      );
+      return res.rows.map(r => this.mapApplication(r));
+    }
+
+    const nowMs = new Date(nowIso).getTime();
+    return this.localStore.applications
+      .filter(a => {
+        if (!a.autoApproveDueAt) return false;
+        if (!['Submitted', 'Processing', 'Under Review'].includes(a.status)) return false;
+        const payment = this.localStore.servicePayments.find(p => p.id === a.paymentId);
+        if (!payment || payment.status !== 'verified') return false;
+        const dueMs = new Date(a.autoApproveDueAt).getTime();
+        return !Number.isNaN(dueMs) && dueMs <= nowMs;
+      })
+      .map(a => this.enrichLocalApplication(a));
   }
 
   public async listApplicationsByUser(userId: string): Promise<AttestationApplicationRecord[]> {
@@ -1802,6 +1920,16 @@ export class AttestationRepository {
       availabilityStatus: row.availability_status || 'available',
       sortOrder: Number(row.sort_order ?? 1),
       isActive: Boolean(row.is_active),
+      whatsappContactEnabled:
+        row.whatsapp_contact_enabled === undefined ? true : Boolean(row.whatsapp_contact_enabled),
+      whatsappContactRequired:
+        row.whatsapp_contact_required === undefined ? false : Boolean(row.whatsapp_contact_required),
+      autoApproveEnabled:
+        row.auto_approve_enabled === undefined ? false : Boolean(row.auto_approve_enabled),
+      autoApproveDelayMinutes:
+        row.auto_approve_delay_minutes === undefined || row.auto_approve_delay_minutes === null
+          ? 2
+          : Math.max(0, Number(row.auto_approve_delay_minutes)),
       updatedAt: new Date(row.updated_at).toISOString()
     };
   }
@@ -1856,6 +1984,7 @@ export class AttestationRepository {
       parentFullName: row.parent_full_name || '',
       relationshipType: row.relationship_type || 'Biological Father',
       parentPhone: row.parent_phone || '',
+      whatsappNumber: row.whatsapp_number || '',
       parentAddress: row.parent_address || '',
       declarationConfirmed: Boolean(row.declaration_confirmed),
       validationReport: row.validation_report || null,
@@ -1864,6 +1993,12 @@ export class AttestationRepository {
       submittedAt: row.submitted_at ? new Date(row.submitted_at).toISOString() : null,
       reviewedAt: row.reviewed_at ? new Date(row.reviewed_at).toISOString() : null,
       approvedAt: row.approved_at ? new Date(row.approved_at).toISOString() : null,
+      autoApproveDueAt: row.auto_approve_due_at ? new Date(row.auto_approve_due_at).toISOString() : null,
+      autoApproved: Boolean(row.auto_approved),
+      autoEmailStatus: row.auto_email_status || null,
+      autoEmailSentAt: row.auto_email_sent_at ? new Date(row.auto_email_sent_at).toISOString() : null,
+      autoEmailRecipient: row.auto_email_recipient || null,
+      autoEmailError: row.auto_email_error || null,
       createdAt: new Date(row.created_at).toISOString(),
       updatedAt: new Date(row.updated_at).toISOString(),
       studentEmail: row.student_email || undefined,

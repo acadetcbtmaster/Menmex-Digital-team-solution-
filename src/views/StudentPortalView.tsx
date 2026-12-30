@@ -216,6 +216,7 @@ export const StudentPortalView: React.FC = () => {
   const [parentFullName, setParentFullName] = useState('');
   const [relationshipType, setRelationshipType] = useState<RelationshipType>('Biological Father');
   const [parentPhone, setParentPhone] = useState('');
+  const [whatsappNumber, setWhatsappNumber] = useState('');
   const [parentAddress, setParentAddress] = useState('');
   const [declarationConfirmed, setDeclarationConfirmed] = useState(false);
   const [validationResult, setValidationResult] = useState<ValidationReport | null>(null);
@@ -346,6 +347,7 @@ export const StudentPortalView: React.FC = () => {
     setParentFullName(app.parentFullName || '');
     setRelationshipType(app.relationshipType || 'Biological Father');
     setParentPhone(app.parentPhone || '');
+    setWhatsappNumber(app.whatsappNumber || '');
     setParentAddress(app.parentAddress || '');
     setDeclarationConfirmed(Boolean(app.declarationConfirmed));
     setValidationResult(app.validationReport || null);
@@ -708,6 +710,7 @@ export const StudentPortalView: React.FC = () => {
           parentFullName,
           relationshipType,
           parentPhone,
+          whatsappNumber: whatsappNumber.trim(),
           parentAddress,
           declarationConfirmed
         })
@@ -2560,6 +2563,11 @@ export const StudentPortalView: React.FC = () => {
                       <p className="font-semibold text-[#111827]">{selectedDetailApp.parentFullName || '—'}</p>
                       <p className="text-slate-600">{selectedDetailApp.relationshipType || '—'}</p>
                       <p className="font-mono-nums text-slate-600">{selectedDetailApp.parentPhone || '—'}</p>
+                      {selectedDetailApp.whatsappNumber && (
+                        <p className="font-mono-nums text-emerald-700 font-semibold">
+                          WhatsApp: {selectedDetailApp.whatsappNumber}
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -4090,6 +4098,25 @@ export const StudentPortalView: React.FC = () => {
                             className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/35 border border-[#E5E7EB] rounded-xl focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
                           />
                         </div>
+                        {serviceConfig?.whatsappContactEnabled !== false && (
+                          <div className="sm:col-span-2">
+                            <label className="block text-xs font-semibold text-[#111827] mb-1">
+                              WhatsApp Number{serviceConfig?.whatsappContactRequired ? ' *' : ' (Optional)'}
+                            </label>
+                            <input
+                              type="tel"
+                              inputMode="tel"
+                              required={Boolean(serviceConfig?.whatsappContactRequired)}
+                              value={whatsappNumber}
+                              onChange={(e) => setWhatsappNumber(e.target.value)}
+                              placeholder="Enter your WhatsApp number"
+                              className="w-full min-h-[44px] px-3.5 py-2 bg-[#EFF6FF]/35 border border-[#E5E7EB] rounded-xl font-mono-nums focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
+                            />
+                            <p className="text-[11px] text-slate-500 mt-1">
+                              Include country code where applicable (e.g. +2348012345678) so our team can send WhatsApp updates.
+                            </p>
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex items-center justify-between pt-3 border-t border-[#E5E7EB]">
@@ -4139,6 +4166,11 @@ export const StudentPortalView: React.FC = () => {
                           <p className="font-semibold text-[#111827]">{parentFullName || '—'}</p>
                           <p className="text-slate-600">{relationshipType}</p>
                           <p className="font-mono-nums text-slate-600">{parentPhone || '—'}</p>
+                          {serviceConfig?.whatsappContactEnabled !== false && (
+                            <p className="font-mono-nums text-emerald-700 font-semibold">
+                              WhatsApp: {whatsappNumber.trim() || 'Not provided'}
+                            </p>
+                          )}
                           <p className="text-slate-600">{parentAddress || '—'}</p>
                         </div>
                       </div>

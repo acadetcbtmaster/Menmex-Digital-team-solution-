@@ -463,6 +463,79 @@ export async function sendOfficialCertificateReadyEmail(params: {
   return res;
 }
 
+export async function sendAttestationApprovedPdfEmail(params: {
+  to: string | null | undefined;
+  studentName: string;
+  institutionName: string;
+  referenceNumber: string;
+  documentReference: string;
+  fileName: string;
+  portalUrl: string;
+  pdfBuffer: Buffer;
+}): Promise<ManualDeliveryEmailResult> {
+  const branding = getResolvedEmailBranding();
+
+  const html = renderBrandedEmailHtml({
+    branding,
+    preheader: `Your Parent/Guardian Attestation Letter (${params.referenceNumber}) is approved and attached.`,
+    eyebrow: 'Official Approval & Delivery',
+    title: 'Your Attestation Letter is Ready',
+    subtitle: `Parent/Guardian Attestation · Ref: ${params.referenceNumber}`,
+    badgeText: 'Approved & Delivered',
+    badgeTone: 'green',
+    greetingName: params.studentName || 'Valued Student',
+    introParagraphs: [
+      'Your Parent/Guardian Attestation Letter has been verified, approved, and generated in official A4 PDF format.',
+      'Your official PDF document is attached directly to this email and saved inside your Student Portal for future downloads.'
+    ],
+    detailRows: [
+      { label: 'Reference Number', value: params.referenceNumber, highlight: true, monospace: true },
+      { label: 'Document Reference', value: params.documentReference, monospace: true },
+      { label: 'Student Name', value: params.studentName || '—' },
+      { label: 'Institution', value: params.institutionName || '—' },
+      { label: 'Attached File', value: params.fileName }
+    ],
+    buttons: [
+      { label: 'Open Student Portal', url: params.portalUrl, variant: 'primary' }
+    ],
+    fallbackUrl: {
+      label: 'Direct Portal Link',
+      url: params.portalUrl
+    },
+    footerReason: 'You received this email because your Parent/Guardian Attestation application was approved and delivered.'
+  });
+
+  const text = [
+    branding.senderName.toUpperCase(),
+    `Your Parent/Guardian Attestation Letter is approved and ready (Ref: ${params.referenceNumber}).`,
+    `Document Reference: ${params.documentReference}`,
+    `Institution: ${params.institutionName || '—'}`,
+    `Attached File: ${params.fileName}`,
+    '',
+    `Student Portal: ${params.portalUrl}`
+  ].join('\n');
+
+  const res = await sendEmailMessage({
+    to: String(params.to || ''),
+    subject: `MenMex Attestation Approved & Ready (${params.referenceNumber})`,
+    text,
+    html,
+    attachments: [
+      {
+        filename: params.fileName,
+        content: params.pdfBuffer,
+        contentType: 'application/pdf'
+      }
+    ],
+    logTag: 'ATTESTATION_AUTO_EMAIL'
+  });
+
+  if (res.status === 'sent') {
+    return { ...res, message: `Official attestation PDF delivered to ${res.sentTo}.` };
+  }
+  return res;
+}
+
 export async function sendGeneratedSummaryPdfEmail(params: {
   to: string | null | undefined;
   customerName: string;

@@ -59,6 +59,10 @@ export interface AttestationServiceConfig {
   availabilityStatus?: DocumentAvailabilityStatus;
   sortOrder?: number;
   isActive: boolean;
+  whatsappContactEnabled?: boolean;
+  whatsappContactRequired?: boolean;
+  autoApproveEnabled?: boolean;
+  autoApproveDelayMinutes?: number;
   updatedAt: string;
 }
 
@@ -110,6 +114,7 @@ export interface AttestationApplicationRecord {
   parentFullName: string;
   relationshipType: RelationshipType;
   parentPhone: string;
+  whatsappNumber?: string | null;
   parentAddress: string;
   declarationConfirmed: boolean;
   validationReport?: ValidationReport | null;
@@ -118,6 +123,12 @@ export interface AttestationApplicationRecord {
   submittedAt?: string | null;
   reviewedAt?: string | null;
   approvedAt?: string | null;
+  autoApproveDueAt?: string | null;
+  autoApproved?: boolean;
+  autoEmailStatus?: 'pending' | 'sent' | 'logged' | 'failed' | null;
+  autoEmailSentAt?: string | null;
+  autoEmailRecipient?: string | null;
+  autoEmailError?: string | null;
   createdAt: string;
   updatedAt: string;
   // Joined convenience fields

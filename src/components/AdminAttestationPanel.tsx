@@ -12,6 +12,12 @@ import { AttestationDocumentPreview } from './AttestationDocumentPreview.tsx';
 import { PdfCanvasViewer } from './DocumentPreviewModal.tsx';
 import { downloadFromObjectUrl, triggerBlobDownload } from '../utils/fileActions.ts';
 import {
+  buildApplicationReceivedWhatsAppMessage,
+  buildWhatsAppChatUrl,
+  formatWhatsAppForStorage,
+  isValidWhatsAppNumber
+} from '../utils/whatsapp.ts';
+import {
   Search,
   FileText,
   CheckCircle2,
@@ -32,7 +38,9 @@ import {
   Trash2,
   CheckCheck,
   Info,
-  X
+  X,
+  MessageCircle,
+  Mail
 } from 'lucide-react';
 
 export type AdminAttestationSubView = 'applications' | 'payments' | 'users' | 'service' | 'documents';
@@ -153,6 +161,7 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
 
   // Admin decision state
   const [decisionNotes, setDecisionNotes] = useState('');
+  const [sendEmailOnApprove, setSendEmailOnApprove] = useState(true);
   const [correctionReason, setCorrectionReason] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
   const [submittingDecision, setSubmittingDecision] = useState(false);
@@ -163,6 +172,10 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
   const [serviceActiveInput, setServiceActiveInput] = useState(true);
   const [serviceDescInput, setServiceDescInput] = useState('');
   const [serviceProcInput, setServiceProcInput] = useState('');
+  const [waEnabledInput, setWaEnabledInput] = useState(true);
+  const [waRequiredInput, setWaRequiredInput] = useState(false);
+  const [autoApproveEnabledInput, setAutoApproveEnabledInput] = useState(false);
+  const [autoApproveDelayInput, setAutoApproveDelayInput] = useState('2');
   const [savingService, setSavingService] = useState(false);
 
   const showToast = (type: 'success' | 'error' | 'info', text: string) => {
@@ -237,6 +250,10 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
         setServiceActiveInput(Boolean(svc.isActive));
         setServiceDescInput(svc.description || '');
         setServiceProcInput(svc.processingInfo || '');
+        setWaEnabledInput(svc.whatsappContactEnabled ?? true);
+        setWaRequiredInput(Boolean(svc.whatsappContactRequired));
+        setAutoApproveEnabledInput(Boolean(svc.autoApproveEnabled));
+        setAutoApproveDelayInput(String(svc.autoApproveDelayMinutes ?? 2));
       }
     } catch {
       // Ignore silent load error
@@ -328,7 +345,7 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ notes: decisionNotes.trim() })
+          body: JSON.stringify({ notes: decisionNotes.trim(), sendEmail: sendEmailOnApprove })
         },
         'admin'
       );
@@ -415,8 +432,13 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
     e.preventDefault();
     const feeVal = Number(feeInput);
     const estVal = Number(estMinutesInput);
+    const autoDelayVal = Number(autoApproveDelayInput);
     if (isNaN(feeVal) || feeVal < 0) {
       showToast('error', 'Enter a valid NGN fee amount.');
+      return;
+    }
+    if (isNaN(autoDelayVal) || autoDelayVal < 0 || autoDelayVal > 1440) {
+      showToast('error', 'Auto-delivery delay must be between 0 and 1440 minutes.');
       return;
     }
     setSavingService(true);
@@ -431,7 +453,11 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
             estimatedMinutes: !isNaN(estVal) && estVal >= 1 ? estVal : 5,
             isActive: serviceActiveInput,
             description: serviceDescInput,
-            processingInfo: serviceProcInput
+            processingInfo: serviceProcInput,
+            whatsappContactEnabled: waEnabledInput,
+            whatsappContactRequired: waEnabledInput ? waRequiredInput : false,
+            autoApproveEnabled: autoApproveEnabledInput,
+            autoApproveDelayMinutes: Math.round(autoDelayVal)
           })
         },
         'admin'
@@ -1038,6 +1064,86 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                         <span className="text-slate-800">{selectedApp.parentAddress || '—'}</span>
                       </div>
                     </div>
+
+                    {/* Dedicated WhatsApp Quick Response Banner */}
+                    {(() => {
+                      const rawWa = (selectedApp.whatsappNumber || '').trim();
+                      const waFormatted = rawWa ? formatWhatsAppForStorage(rawWa) : '';
+                      const waValid = Boolean(rawWa && isValidWhatsAppNumber(rawWa));
+                      const waMessage = buildApplicationReceivedWhatsAppMessage(
+                        selectedApp.studentFullName || selectedApp.parentFullName,
+                        'Parent/Guardian Attestation Letter'
+                      );
+                      const waHref = waValid ? buildWhatsAppChatUrl(rawWa, waMessage) : null;
+
+                      return (
+                        <div className="mt-3 p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 block">
+                              WhatsApp Number
+                            </span>
+                            {waValid ? (
+                              <span className="font-mono-nums text-sm font-bold text-[#111827] block mt-0.5">
+                                {waFormatted}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-slate-600 block mt-0.5">
+                                {rawWa
+                                  ? `Invalid WhatsApp number format (${rawWa}). Please verify before contacting.`
+                                  : 'No WhatsApp number was provided by this applicant.'}
+                              </span>
+                            )}
+                          </div>
+                          {waHref && (
+                            <a
+                              href={waHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shrink-0 transition-colors whitespace-nowrap"
+                            >
+                              <MessageCircle className="w-4 h-4 shrink-0" />
+                              <span>Chat on WhatsApp</span>
+                            </a>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                    {/* Auto-Approval & Email Delivery Status */}
+                    {(selectedApp.autoApproveDueAt || selectedApp.autoApproved || selectedApp.autoEmailStatus) && (
+                      <div className="mt-3 p-3.5 rounded-xl bg-[#EFF6FF] border border-sky-200 flex items-start gap-2.5 text-xs text-slate-700">
+                        <Mail className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
+                        <div className="space-y-0.5">
+                          <div className="font-bold text-[#111827]">
+                            {selectedApp.autoApproved
+                              ? 'Automatically Approved & Delivered'
+                              : selectedApp.autoApproveDueAt
+                              ? 'Scheduled for Auto-Approval & Email Delivery'
+                              : 'Email Delivery Status'}
+                          </div>
+                          {selectedApp.autoApproveDueAt && !selectedApp.autoApproved && (
+                            <p>
+                              Scheduled time:{' '}
+                              <span className="font-mono-nums font-semibold">
+                                {new Date(selectedApp.autoApproveDueAt).toLocaleString()}
+                              </span>{' '}
+                              (runs automatically even if you are offline).
+                            </p>
+                          )}
+                          {selectedApp.autoEmailStatus && (
+                            <p>
+                              Email status:{' '}
+                              <span className="font-semibold capitalize">{selectedApp.autoEmailStatus}</span>
+                              {selectedApp.autoEmailRecipient ? ` · ${selectedApp.autoEmailRecipient}` : ''}
+                              {selectedApp.autoEmailSentAt
+                                ? ` · ${new Date(selectedApp.autoEmailSentAt).toLocaleString()}`
+                                : ''}
+                              {selectedApp.autoEmailError ? ` (${selectedApp.autoEmailError})` : ''}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {selectedApp.validationReport?.checks && (
@@ -1206,6 +1312,15 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                   placeholder="Optional approval note..."
                   className="w-full px-3 py-2 text-xs bg-[#EFF6FF]/40 border border-[#E5E7EB] rounded-xl focus:bg-white focus:outline-hidden focus:border-emerald-500"
                 />
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sendEmailOnApprove}
+                    onChange={(e) => setSendEmailOnApprove(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-600"
+                  />
+                  <span>Also send approved PDF to applicant email</span>
+                </label>
                 <button
                   type="button"
                   onClick={handleApproveApplication}
@@ -1786,6 +1901,124 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
             />
             <span>Service is active and accepting student payments</span>
           </label>
+
+          {/* WhatsApp Contact System Field Settings */}
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                  <MessageCircle className="w-4 h-4 text-emerald-600" />
+                  <span>WhatsApp Contact Field</span>
+                </div>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  Collect applicants&apos; WhatsApp number on the Parent/Guardian Attestation form and enable one-click WhatsApp responses.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={waEnabledInput}
+                onClick={() => setWaEnabledInput((v) => !v)}
+                className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-2 shrink-0 cursor-pointer transition-colors ${
+                  waEnabledInput
+                    ? 'bg-emerald-600 border-emerald-600 text-white'
+                    : 'bg-white border-slate-300 text-slate-700'
+                }`}
+              >
+                <span>{waEnabledInput ? 'ON' : 'OFF'}</span>
+              </button>
+            </div>
+            {waEnabledInput && (
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-emerald-200/70">
+                <span className="text-[11px] font-semibold text-slate-700">Field Requirement:</span>
+                <button
+                  type="button"
+                  onClick={() => setWaRequiredInput(false)}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                    !waRequiredInput
+                      ? 'bg-white border-emerald-500 text-emerald-800'
+                      : 'bg-white/60 border-slate-200 text-slate-600'
+                  }`}
+                >
+                  Optional
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWaRequiredInput(true)}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                    waRequiredInput
+                      ? 'bg-white border-emerald-500 text-emerald-800'
+                      : 'bg-white/60 border-slate-200 text-slate-600'
+                  }`}
+                >
+                  Required
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Automatic Approval & Email Delivery Settings */}
+          <div className="rounded-2xl border border-sky-200 bg-[#EFF6FF]/60 p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-bold text-[#0B1F3A] flex items-center gap-1.5">
+                  <Mail className="w-4 h-4 text-[#2563EB]" />
+                  <span>Auto-Approve &amp; Deliver PDF to Email</span>
+                </div>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  When enabled, paid &amp; validated Parent Attestation applications automatically approve, generate the official PDF, and email it after the delay below—even when you are offline.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoApproveEnabledInput}
+                onClick={() => setAutoApproveEnabledInput((v) => !v)}
+                className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-2 shrink-0 cursor-pointer transition-colors ${
+                  autoApproveEnabledInput
+                    ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                    : 'bg-white border-slate-300 text-slate-700'
+                }`}
+              >
+                <span>{autoApproveEnabledInput ? 'ON' : 'OFF'}</span>
+              </button>
+            </div>
+            {autoApproveEnabledInput && (
+              <div className="space-y-2.5 pt-2 border-t border-sky-200/80">
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-bold text-slate-700">
+                    Deliver Automatically After (Minutes)
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={1440}
+                    step={1}
+                    value={autoApproveDelayInput}
+                    onChange={(e) => setAutoApproveDelayInput(e.target.value)}
+                    className="w-full sm:w-40 min-h-[40px] px-3 py-2 text-sm font-bold bg-white border border-sky-200 rounded-xl focus:outline-hidden focus:border-[#2563EB] font-mono-nums"
+                  />
+                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-slate-500 mr-1">Quick presets:</span>
+                  {[1, 2, 5, 10, 30].map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => setAutoApproveDelayInput(String(mins))}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer font-mono-nums ${
+                        String(mins) === String(autoApproveDelayInput)
+                          ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                          : 'bg-white border-sky-200 text-slate-700 hover:bg-sky-50'
+                      }`}
+                    >
+                      {mins} {mins === 1 ? 'min' : 'mins'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
 
           <button
             type="submit"

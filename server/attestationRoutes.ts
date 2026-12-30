@@ -15,7 +15,13 @@ import {
 } from './attestationAuth.ts';
 import { generateAttestationPdfBuffer } from './pdfGenerator.ts';
 import type { PasswordResetStore } from './passwordResetStore.ts';
-import { getResolvedEmailBranding, sendPasswordResetEmail, sendVerificationEmail } from './emailService.ts';
+import {
+  getResolvedEmailBranding,
+  sendAttestationApprovedPdfEmail,
+  sendPasswordResetEmail,
+  sendVerificationEmail
+} from './emailService.ts';
+import { formatWhatsAppForStorage, isValidWhatsAppNumber } from '../src/utils/whatsapp.ts';
 import {
   AttestationApplicationRecord,
   DocumentAvailabilityStatus,
@@ -155,7 +161,7 @@ export function validateAttestationSubmission(
     checkedAt: new Date().toISOString(),
     checks,
     summary: isValid
-      ? 'Automatic validation passed. Application queued for administrator verification (~5 minutes estimated).'
+      ? 'Automatic validation passed. Application queued for processing.'
       : 'Automatic validation found items requiring attention before review.'
   };
 }
@@ -207,6 +213,192 @@ export function registerAttestationRoutes(
   onExtraPaystackSuccess?: (reference: string, eventData: any) => Promise<void>,
   passwordResetStore?: PasswordResetStore
 ) {
+  let isProcessingAutoApprove = false;
+
+  const approveAndDeliverAttestation = async (
+    appRecord: AttestationApplicationRecord,
+    options: {
+      reviewerId: string;
+      reviewerName: string;
+      notes?: string;
+      autoApproved?: boolean;
+      sendEmail?: boolean;
+      portalBaseUrl?: string;
+    }
+  ) => {
+    const now = new Date().toISOString();
+    const isAuto = Boolean(options.autoApproved);
+    const shouldSendEmail = Boolean(options.sendEmail);
+
+    // Clear autoApproveDueAt immediately so concurrent ticks never double-approve
+    const approvedApp = await repo.updateApplication(appRecord.id, {
+      status: 'Approved',
+      reviewedAt: now,
+      approvedAt: now,
+      autoApproveDueAt: null,
+      autoApproved: isAuto,
+      correctionNote: null,
+      rejectionReason: null,
+      ...(shouldSendEmail ? { autoEmailStatus: 'pending', autoEmailError: null } : {})
+    });
+
+    const version = await repo.getNextDocumentVersion(appRecord.id);
+    const docReference = `DOC-${appRecord.referenceNumber}-V${version}`;
+    const { buffer, sha256Checksum } = await generateAttestationPdfBuffer(approvedApp || appRecord, {
+      documentReference: docReference,
+      version
+    });
+
+    const fileName = `${appRecord.referenceNumber}-Attestation-v${version}.pdf`;
+    const docSummary = await repo.saveGeneratedDocument({
+      id: `doc-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      applicationId: appRecord.id,
+      documentReference: docReference,
+      version,
+      fileName,
+      mimeType: 'application/pdf',
+      pdfBase64: buffer.toString('base64'),
+      sha256Checksum,
+      generatedBy: options.reviewerName,
+      createdAt: now
+    });
+
+    let emailUpdate: Partial<AttestationApplicationRecord> = {};
+    let emailMessage = '';
+
+    if (shouldSendEmail) {
+      const recipientEmail = (approvedApp?.studentEmail || appRecord.studentEmail || '').trim();
+      const branding = getResolvedEmailBranding(options.portalBaseUrl);
+      const portalUrl = `${branding.publicAppUrl.replace(/\/$/, '')}/?view=student-portal`;
+
+      if (recipientEmail && isValidEmail(recipientEmail)) {
+        try {
+          const emailRes = await sendAttestationApprovedPdfEmail({
+            to: recipientEmail,
+            studentName: approvedApp?.studentFullName || appRecord.studentFullName,
+            institutionName: approvedApp?.institutionName || appRecord.institutionName,
+            referenceNumber: appRecord.referenceNumber,
+            documentReference: docReference,
+            fileName,
+            portalUrl,
+            pdfBuffer: buffer
+          });
+          emailUpdate = {
+            autoEmailStatus: emailRes.status,
+            autoEmailRecipient: recipientEmail,
+            autoEmailSentAt: emailRes.status === 'sent' ? new Date().toISOString() : null,
+            autoEmailError: emailRes.status === 'sent' ? null : (emailRes.error || emailRes.message || null)
+          };
+          emailMessage = emailRes.message || '';
+        } catch (err: any) {
+          emailUpdate = {
+            autoEmailStatus: 'failed',
+            autoEmailRecipient: recipientEmail,
+            autoEmailSentAt: null,
+            autoEmailError: String(err?.message || 'Email delivery failed').slice(0, 300)
+          };
+          emailMessage = emailUpdate.autoEmailError || 'Email delivery failed';
+        }
+      } else {
+        emailUpdate = {
+          autoEmailStatus: 'failed',
+          autoEmailRecipient: recipientEmail || null,
+          autoEmailSentAt: null,
+          autoEmailError: 'No valid student email address available for delivery.'
+        };
+        emailMessage = 'No valid student email address available for delivery.';
+      }
+    }
+
+    const finalApp = await repo.updateApplication(appRecord.id, {
+      status: 'Document Ready',
+      autoApproveDueAt: null,
+      ...emailUpdate
+    });
+
+    await repo.addReview({
+      id: `rev-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      applicationId: appRecord.id,
+      reviewerId: options.reviewerId,
+      reviewerName: options.reviewerName,
+      action: 'approved',
+      reason: isAuto
+        ? 'Automatically approved and scheduled for email delivery'
+        : 'Approved for official document generation',
+      notes:
+        options.notes ||
+        (isAuto
+          ? `Auto-approved after configured delay.${emailMessage ? ` ${emailMessage}` : ''}`
+          : 'Verified and approved.'),
+      createdAt: now
+    });
+
+    await repo.addAuditLog({
+      id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      applicationId: appRecord.id,
+      userId: isAuto ? appRecord.userId : options.reviewerId,
+      actorRole: isAuto ? 'system' : 'admin',
+      action: isAuto ? 'application_auto_approved_pdf_emailed' : 'application_approved_pdf_generated',
+      details: {
+        documentReference: docReference,
+        version,
+        sha256Checksum,
+        autoApproved: isAuto,
+        ...(shouldSendEmail
+          ? {
+              emailStatus: emailUpdate.autoEmailStatus,
+              emailRecipient: emailUpdate.autoEmailRecipient,
+              emailError: emailUpdate.autoEmailError || null
+            }
+          : {})
+      },
+      createdAt: now
+    });
+
+    return { finalApp, docSummary, version, docReference, emailStatus: emailUpdate.autoEmailStatus || null, emailMessage };
+  };
+
+  const runDueAutoApproveSweep = async () => {
+    if (isProcessingAutoApprove) return;
+    isProcessingAutoApprove = true;
+    try {
+      const dueApps = await repo.listDueAutoApproveApplications(new Date().toISOString());
+      for (const dueApp of dueApps) {
+        try {
+          console.log(`[ATTESTATION AUTO-DELIVERY] Approving & emailing ${dueApp.referenceNumber}...`);
+          await approveAndDeliverAttestation(dueApp, {
+            reviewerId: 'system-auto-delivery',
+            reviewerName: 'Automated Delivery System',
+            autoApproved: true,
+            sendEmail: true
+          });
+        } catch (err: any) {
+          console.error(`[ATTESTATION AUTO-DELIVERY] Failed for ${dueApp.referenceNumber}:`, err?.message || err);
+        }
+      }
+    } catch (err: any) {
+      console.warn('[ATTESTATION AUTO-DELIVERY] Sweep error:', err?.message || err);
+    } finally {
+      isProcessingAutoApprove = false;
+    }
+  };
+
+  // Persistent background sweep (survives restarts because due timestamps live in DB)
+  const autoApproveTimer = setInterval(() => {
+    void runDueAutoApproveSweep();
+  }, 15_000);
+  if (typeof autoApproveTimer.unref === 'function') {
+    autoApproveTimer.unref();
+  }
+
+  // Run an initial sweep shortly after boot to catch anything that became due during a restart
+  const bootSweepTimer = setTimeout(() => {
+    void runDueAutoApproveSweep();
+  }, 5_000);
+  if (typeof bootSweepTimer.unref === 'function') {
+    bootSweepTimer.unref();
+  }
+
   // ==================== PUBLIC SERVICE CONFIG ====================
 
   app.get('/api/attestation/service', async (_req, res) => {
@@ -1035,6 +1227,12 @@ export function registerAttestationRoutes(
           ? relRaw
           : existing.relationshipType;
 
+      const serviceConfig = await repo.getAttestationService();
+      const waEnabled = serviceConfig.whatsappContactEnabled !== false;
+      const waRequired = waEnabled && Boolean(serviceConfig.whatsappContactRequired);
+      const rawWaInput = sanitizeText(req.body?.whatsappNumber, 40);
+      const formattedWa = rawWaInput ? formatWhatsAppForStorage(rawWaInput) : '';
+
       const updatedFields = {
         institutionName: sanitizeText(req.body?.institutionName, 180),
         recipientDesignation: sanitizeText(req.body?.recipientDesignation, 120) || 'The Registrar',
@@ -1046,6 +1244,7 @@ export function registerAttestationRoutes(
         parentFullName: sanitizeText(req.body?.parentFullName, 140),
         relationshipType,
         parentPhone: sanitizeText(req.body?.parentPhone, 30),
+        whatsappNumber: formattedWa,
         parentAddress: sanitizeText(req.body?.parentAddress, 240),
         declarationConfirmed: Boolean(req.body?.declarationConfirmed)
       };
@@ -1063,8 +1262,37 @@ export function registerAttestationRoutes(
         });
       }
 
-      // Action = submit -> Run automatic validation
+      // Action = submit -> Run automatic validation (including optional/required WhatsApp number)
       const validationReport = validateAttestationSubmission(updatedFields, payment.status === 'verified');
+      if (waEnabled) {
+        if (waRequired && !rawWaInput) {
+          validationReport.checks.push({
+            field: 'whatsappNumber',
+            label: 'WhatsApp Number',
+            passed: false,
+            message: 'Please provide your active WhatsApp number.'
+          });
+          validationReport.isValid = false;
+          validationReport.summary = 'Automatic validation found items requiring attention before review.';
+        } else if (rawWaInput && !isValidWhatsAppNumber(rawWaInput)) {
+          validationReport.checks.push({
+            field: 'whatsappNumber',
+            label: 'WhatsApp Number',
+            passed: false,
+            message: 'Enter a valid WhatsApp number with country code (e.g., +2348012345678).'
+          });
+          validationReport.isValid = false;
+          validationReport.summary = 'Automatic validation found items requiring attention before review.';
+        } else if (rawWaInput) {
+          validationReport.checks.push({
+            field: 'whatsappNumber',
+            label: 'WhatsApp Number',
+            passed: true,
+            message: `WhatsApp number verified (${formattedWa}).`
+          });
+        }
+      }
+
       if (!validationReport.isValid) {
         const saved = await repo.updateApplication(existing.id, {
           ...updatedFields,
@@ -1080,14 +1308,23 @@ export function registerAttestationRoutes(
       }
 
       const now = new Date().toISOString();
-      // Workflow: Submitted -> Processing -> Under Review (human admin must approve)
+      const autoEnabled = Boolean(serviceConfig.autoApproveEnabled);
+      const delayMinutes = Math.max(0, Math.min(1440, Math.round(Number(serviceConfig.autoApproveDelayMinutes ?? 2))));
+      const autoApproveDueAt = autoEnabled
+        ? new Date(Date.now() + delayMinutes * 60_000).toISOString()
+        : null;
+
       await repo.addAuditLog({
         id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
         applicationId: existing.id,
         userId: req.auth!.userId,
         actorRole: 'student',
         action: 'application_submitted',
-        details: { referenceNumber: existing.referenceNumber },
+        details: {
+          referenceNumber: existing.referenceNumber,
+          autoApproveEnabled: autoEnabled,
+          ...(autoEnabled ? { autoApproveDelayMinutes: delayMinutes, autoApproveDueAt } : {})
+        },
         createdAt: now
       });
 
@@ -1106,16 +1343,28 @@ export function registerAttestationRoutes(
         validationReport,
         correctionNote: null,
         status: 'Under Review',
-        submittedAt: existing.submittedAt || now
+        submittedAt: existing.submittedAt || now,
+        autoApproveDueAt,
+        autoApproved: false,
+        autoEmailStatus: autoEnabled ? 'pending' : null,
+        autoEmailError: null
       });
+
+      if (autoEnabled && delayMinutes === 0) {
+        setTimeout(() => {
+          void runDueAutoApproveSweep();
+        }, 500);
+      }
 
       if (notifyAdminHook) {
         notifyAdminHook(
           `Attestation Submitted (${existing.referenceNumber})`,
           updatedFields.studentFullName,
-          updatedFields.parentPhone,
+          updatedFields.whatsappNumber || updatedFields.parentPhone,
           existing.studentEmail || '',
-          `Parent/Guardian Attestation for ${updatedFields.studentFullName} (${updatedFields.institutionName}) passed automatic validation and is awaiting Administrator Approval.`,
+          `Parent/Guardian Attestation for ${updatedFields.studentFullName} (${updatedFields.institutionName}) passed automatic validation.${
+            autoEnabled ? ` Auto-approval & email delivery scheduled in ${delayMinutes} min(s).` : ' Awaiting Administrator Approval.'
+          }`,
           {
             dedupeKey: `attestation:${existing.id}`,
             referenceNumber: existing.referenceNumber,
@@ -1128,8 +1377,11 @@ export function registerAttestationRoutes(
 
       res.json({
         success: true,
-        message:
-          'Application submitted and passed automatic validation! Estimated review time is approximately 5 minutes. An administrator will review and approve your document shortly.',
+        message: autoEnabled
+          ? delayMinutes === 0
+            ? 'Application submitted! Your official Attestation PDF is being approved and emailed to your registered email right now.'
+            : `Application submitted and passed automatic validation! Your official Attestation PDF will be automatically approved and delivered to your registered email in approximately ${delayMinutes} minute${delayMinutes === 1 ? '' : 's'}.`
+          : 'Application submitted and passed automatic validation! Estimated review time is approximately 5 minutes. An administrator will review and approve your document shortly.',
         validationReport,
         application: finalSubmitted
       });
@@ -1246,66 +1498,23 @@ export function registerAttestationRoutes(
         return res.status(404).json({ success: false, message: 'Application not found.' });
       }
       const notes = sanitizeText(req.body?.notes, 500);
-      const now = new Date().toISOString();
-
-      const approvedApp = await repo.updateApplication(appRecord.id, {
-        status: 'Approved',
-        reviewedAt: now,
-        approvedAt: now,
-        correctionNote: null,
-        rejectionReason: null
-      });
-
-      const version = await repo.getNextDocumentVersion(appRecord.id);
-      const docReference = `DOC-${appRecord.referenceNumber}-V${version}`;
-      const { buffer, sha256Checksum } = await generateAttestationPdfBuffer(approvedApp || appRecord, {
-        documentReference: docReference,
-        version
-      });
-
-      const docSummary = await repo.saveGeneratedDocument({
-        id: `doc-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
-        applicationId: appRecord.id,
-        documentReference: docReference,
-        version,
-        fileName: `${appRecord.referenceNumber}-Attestation-v${version}.pdf`,
-        mimeType: 'application/pdf',
-        pdfBase64: buffer.toString('base64'),
-        sha256Checksum,
-        generatedBy: req.auth!.name || 'Administrator',
-        createdAt: now
-      });
-
-      const finalApp = await repo.updateApplication(appRecord.id, {
-        status: 'Document Ready'
-      });
-
-      await repo.addReview({
-        id: `rev-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
-        applicationId: appRecord.id,
+      const sendEmail = req.body?.sendEmail === true;
+      const result = await approveAndDeliverAttestation(appRecord, {
         reviewerId: req.auth!.userId,
         reviewerName: req.auth!.name || 'Administrator',
-        action: 'approved',
-        reason: 'Approved for official document generation',
         notes: notes || 'Verified and approved.',
-        createdAt: now
-      });
-
-      await repo.addAuditLog({
-        id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
-        applicationId: appRecord.id,
-        userId: req.auth!.userId,
-        actorRole: 'admin',
-        action: 'application_approved_pdf_generated',
-        details: { documentReference: docReference, version, sha256Checksum },
-        createdAt: now
+        autoApproved: false,
+        sendEmail,
+        portalBaseUrl: getBaseUrl(req)
       });
 
       res.json({
         success: true,
-        message: `Application ${appRecord.referenceNumber} approved and official PDF (v${version}) generated.`,
-        application: finalApp,
-        document: docSummary
+        message: `Application ${appRecord.referenceNumber} approved and official PDF (v${result.version}) generated.${
+          sendEmail && result.emailMessage ? ` ${result.emailMessage}` : ''
+        }`,
+        application: result.finalApp,
+        document: result.docSummary
       });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err.message || 'Approval and PDF generation failed.' });
@@ -1327,7 +1536,8 @@ export function registerAttestationRoutes(
       const updated = await repo.updateApplication(appRecord.id, {
         status: 'Correction Required',
         correctionNote: reason,
-        reviewedAt: now
+        reviewedAt: now,
+        autoApproveDueAt: null
       });
 
       await repo.addReview({
@@ -1376,7 +1586,8 @@ export function registerAttestationRoutes(
       const updated = await repo.updateApplication(appRecord.id, {
         status: 'Rejected',
         rejectionReason: reason,
-        reviewedAt: now
+        reviewedAt: now,
+        autoApproveDueAt: null
       });
 
       await repo.addReview({
@@ -1435,8 +1646,16 @@ export function registerAttestationRoutes(
     try {
       const feeRaw = Number(req.body?.feeNgn);
       const estimatedRaw = req.body?.estimatedMinutes !== undefined ? Number(req.body.estimatedMinutes) : undefined;
+      const autoDelayRaw =
+        req.body?.autoApproveDelayMinutes !== undefined ? Number(req.body.autoApproveDelayMinutes) : undefined;
       if (isNaN(feeRaw) || feeRaw < 0) {
         return res.status(400).json({ success: false, message: 'Service fee must be a valid non-negative NGN amount.' });
+      }
+      if (autoDelayRaw !== undefined && (isNaN(autoDelayRaw) || autoDelayRaw < 0 || autoDelayRaw > 1440)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Auto-delivery delay must be between 0 and 1440 minutes.'
+        });
       }
 
       const updated = await repo.updateAttestationService({
@@ -1446,7 +1665,19 @@ export function registerAttestationRoutes(
         ...(estimatedRaw !== undefined && !isNaN(estimatedRaw) && estimatedRaw >= 1
           ? { estimatedMinutes: Math.round(estimatedRaw) }
           : {}),
-        ...(typeof req.body?.isActive === 'boolean' ? { isActive: req.body.isActive } : {})
+        ...(typeof req.body?.isActive === 'boolean' ? { isActive: req.body.isActive } : {}),
+        ...(typeof req.body?.whatsappContactEnabled === 'boolean'
+          ? { whatsappContactEnabled: req.body.whatsappContactEnabled }
+          : {}),
+        ...(typeof req.body?.whatsappContactRequired === 'boolean'
+          ? { whatsappContactRequired: req.body.whatsappContactRequired }
+          : {}),
+        ...(typeof req.body?.autoApproveEnabled === 'boolean'
+          ? { autoApproveEnabled: req.body.autoApproveEnabled }
+          : {}),
+        ...(autoDelayRaw !== undefined
+          ? { autoApproveDelayMinutes: Math.round(autoDelayRaw) }
+          : {})
       });
 
       await repo.addAuditLog({
@@ -1455,7 +1686,14 @@ export function registerAttestationRoutes(
         userId: req.auth!.userId,
         actorRole: 'admin',
         action: 'service_fee_updated',
-        details: { feeNgn: updated.feeNgn, isActive: updated.isActive },
+        details: {
+          feeNgn: updated.feeNgn,
+          isActive: updated.isActive,
+          whatsappContactEnabled: updated.whatsappContactEnabled,
+          whatsappContactRequired: updated.whatsappContactRequired,
+          autoApproveEnabled: updated.autoApproveEnabled,
+          autoApproveDelayMinutes: updated.autoApproveDelayMinutes
+        },
         createdAt: new Date().toISOString()
       });
 
