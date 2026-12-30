@@ -79,7 +79,8 @@ export const AdminDashboardView: React.FC = () => {
     changeAdminPassword,
     resetToInitialData,
     setSelectedArticle,
-    setActiveTab
+    setActiveTab,
+    authFetch
   } = useApp();
 
   // Authentication State (Super Admin passcode OR Sub-Admin email/username + password)
@@ -112,6 +113,34 @@ export const AdminDashboardView: React.FC = () => {
     if (isSuperAdmin) return true;
     return Boolean(adminUser?.permissions?.includes(perm));
   };
+  const canViewUsers = Boolean(adminUser && (hasPerm('manage_users') || isSuperAdmin));
+  const [registeredUsersCount, setRegisteredUsersCount] = useState<number | null>(null);
+
+  React.useEffect(() => {
+    if (!canViewUsers) {
+      setRegisteredUsersCount(null);
+      return;
+    }
+    if (adminSection !== 'overview' && adminSection !== 'users' && registeredUsersCount !== null) {
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await authFetch('/api/admin/attestation/users', {}, 'admin');
+        if (!res.ok) return;
+        const json = await res.json();
+        if (!cancelled && json?.success && Array.isArray(json.users)) {
+          setRegisteredUsersCount(json.users.length);
+        }
+      } catch {
+        // Leave existing count unchanged on transient network failure
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [canViewUsers, adminSection, authFetch]);
 
   const selectAdminSection = (section: AdminSection) => {
     setAdminSection(section);
@@ -723,6 +752,15 @@ export const AdminDashboardView: React.FC = () => {
             >
               <Icon className="w-3.5 h-3.5" />
               <span>{sec.label}</span>
+              {sec.id === 'users' && registeredUsersCount !== null && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold font-mono-nums ${
+                    active ? 'bg-white/25 text-white' : 'bg-[#EFF6FF] text-[#2563EB]'
+                  }`}
+                >
+                  {registeredUsersCount.toLocaleString()}
+                </span>
+              )}
             </button>
           );
         })}
@@ -746,7 +784,16 @@ export const AdminDashboardView: React.FC = () => {
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                <span>{sec.label}</span>
+                <span className="flex-1 text-left">{sec.label}</span>
+                {sec.id === 'users' && registeredUsersCount !== null && (
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold font-mono-nums ${
+                      active ? 'bg-white text-[#2563EB]' : 'bg-[#EFF6FF] text-[#2563EB]'
+                    }`}
+                  >
+                    {registeredUsersCount.toLocaleString()}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -836,7 +883,7 @@ export const AdminDashboardView: React.FC = () => {
                       : 'bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#EFF6FF]'
                   }`}
                 >
-                  Registered Student Accounts
+                  Registered Student Accounts{registeredUsersCount !== null ? ` (${registeredUsersCount.toLocaleString()})` : ''}
                 </button>
               )}
               {hasPerm('manage_applications') && (
@@ -1082,7 +1129,19 @@ export const AdminDashboardView: React.FC = () => {
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className={`grid grid-cols-2 gap-4 ${canViewUsers ? 'sm:grid-cols-3 lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
+                {canViewUsers && (
+                  <button
+                    type="button"
+                    onClick={() => selectAdminSection('users')}
+                    className="bg-white rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] hover:bg-[#EFF6FF]/40 transition-colors p-5 text-left cursor-pointer"
+                  >
+                    <div className="text-xs font-semibold text-slate-500">Registered Users</div>
+                    <div className="text-2xl font-extrabold text-[#2563EB] font-mono-nums mt-1">
+                      {registeredUsersCount === null ? '—' : registeredUsersCount.toLocaleString()}
+                    </div>
+                  </button>
+                )}
                 <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5">
                   <div className="text-xs font-semibold text-slate-500">Website Visits</div>
                   <div className="text-2xl font-extrabold text-[#2563EB] font-mono-nums mt-1">
@@ -1164,7 +1223,11 @@ export const AdminDashboardView: React.FC = () => {
             <AdminAttestationPanel controlledSubView="applications" hideInternalNav />
           )}
           {adminSection !== 'overview' && activeAdminTab === 'attestation-users' && (
-            <AdminAttestationPanel controlledSubView="users" hideInternalNav />
+            <AdminAttestationPanel
+              controlledSubView="users"
+              hideInternalNav
+              onUsersCountChange={setRegisteredUsersCount}
+            />
           )}
           {adminSection !== 'overview' && activeAdminTab === 'attestation-service' && (
             <AdminAttestationPanel controlledSubView="service" hideInternalNav />

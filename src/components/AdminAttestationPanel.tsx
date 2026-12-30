@@ -84,6 +84,7 @@ interface AdminPaymentSummary {
 interface AdminAttestationPanelProps {
   controlledSubView?: AdminAttestationSubView;
   hideInternalNav?: boolean;
+  onUsersCountChange?: (count: number) => void;
 }
 
 const STATUS_FILTERS = [
@@ -103,7 +104,8 @@ function getStatusBadgeClasses(status: string): string {
 
 export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
   controlledSubView,
-  hideInternalNav = false
+  hideInternalNav = false,
+  onUsersCountChange
 }) => {
   const { authFetch, adminUser } = useApp();
 
@@ -222,13 +224,14 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
       const json = await res.json();
       if (json.success && Array.isArray(json.users)) {
         setUsers(json.users);
+        onUsersCountChange?.(json.users.length);
       }
     } catch {
       showToast('error', 'Failed to load registered student accounts.');
     } finally {
       setLoading(false);
     }
-  }, [authFetch]);
+  }, [authFetch, onUsersCountChange]);
 
   const loadServiceConfig = useCallback(async () => {
     try {
@@ -1737,7 +1740,9 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
         <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
           <div className="p-5 border-b border-[#E5E7EB] flex items-center justify-between">
             <div>
-              <h3 className="text-base font-bold text-[#111827]">Registered Student Accounts</h3>
+              <h3 className="text-base font-bold text-[#111827]">
+                Registered Student Accounts ({users.length.toLocaleString()})
+              </h3>
               <p className="text-xs text-slate-500">All students registered for online documentation services.</p>
             </div>
             <button
