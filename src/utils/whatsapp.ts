@@ -50,22 +50,68 @@ export function toWhatsAppDigits(raw: string | null | undefined): string | null 
   return digits.length >= 7 && digits.length <= 15 ? digits : null;
 }
 
+export interface AdminWhatsAppActor {
+  name?: string | null;
+  roleLabel?: string | null;
+  adminCode?: string | null;
+  isSuperAdmin?: boolean;
+}
+
+export interface WhatsAppApplicationMessageOptions {
+  referenceNumber?: string | null;
+  actor?: AdminWhatsAppActor | null;
+}
+
 export function buildApplicationReceivedWhatsAppMessage(
   customerName: string | null | undefined,
-  serviceName: string | null | undefined
+  serviceName: string | null | undefined,
+  options?: WhatsAppApplicationMessageOptions
 ): string {
   const safeName = String(customerName || '').trim() || 'Valued Customer';
   const safeService = String(serviceName || '').trim() || 'your requested service';
+  const ref = String(options?.referenceNumber || '').trim();
+  const refSuffix = ref ? ` (Reference: ${ref})` : '';
 
-  return [
+  const actor = options?.actor;
+  let responderLine = '';
+  if (actor && (actor.name || actor.roleLabel || actor.adminCode || actor.isSuperAdmin)) {
+    const actorName = String(actor.name || '').trim();
+    const rawRole = String(actor.roleLabel || '').trim();
+    const isSuper = Boolean(actor.isSuperAdmin || /super\s*admin/i.test(rawRole));
+    const code = String(actor.adminCode || '').trim();
+    const codeSegment = code ? ` [Code: ${code}]` : '';
+
+    if (isSuper) {
+      const displayName = actorName || 'Isaiah';
+      responderLine = `I am ${displayName} — Super Admin (Founder & CEO)${codeSegment}, handling your request now.`;
+    } else {
+      const role = rawRole || 'Admin';
+      const displayName = actorName || 'Team Officer';
+      const label = displayName.toLowerCase().startsWith(role.toLowerCase())
+        ? displayName
+        : `${role} ${displayName}`;
+      responderLine = `I am ${label}${codeSegment}, responding to your request now.`;
+    }
+  }
+
+  const lines = [
     `Hello ${safeName},`,
     '',
-    `MMS Digital Solution Team Network has successfully received your application for ${safeService}.`,
+    `MENMEX DIGITAL SOLUTION TEAM has successfully received your application for ${safeService}${refSuffix}.`
+  ];
+
+  if (responderLine) {
+    lines.push('', responderLine);
+  }
+
+  lines.push(
     '',
-    'Your submission has been recorded, and you will be contacted regarding further updates.',
+    'Your submission has been recorded, and we will keep you updated regarding the progress of your request.',
     '',
-    'Thank you for choosing MMS Digital Solution Team Network.'
-  ].join('\n');
+    'Thank you for choosing MENMEX DIGITAL SOLUTION TEAM.'
+  );
+
+  return lines.join('\n');
 }
 
 export function buildWhatsAppChatUrl(

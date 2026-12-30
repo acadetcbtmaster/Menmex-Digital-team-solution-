@@ -43,7 +43,7 @@ export const ProjectsView: React.FC = () => {
               Projects &amp; Portfolio
             </h1>
             <p className="text-slate-600 text-sm leading-relaxed">
-              Selected web platforms, examination portals, school management tools, and business applications developed or managed by MENMEX DIGITAL SOLUTION.
+              Selected web platforms, examination portals, school management tools, and business applications developed or managed by MENMEX DIGITAL SOLUTION TEAM.
             </p>
           </div>
         </div>
@@ -153,7 +153,7 @@ export const ProjectsView: React.FC = () => {
 
               <div className="px-6 py-4 border-t border-[#E5E7EB] flex items-center justify-between">
                 <span className="text-xs text-slate-500">
-                  Managed by MENMEX DIGITAL SOLUTION
+                  Managed by MENMEX DIGITAL SOLUTION TEAM
                 </span>
 
                 {project.externalUrl ? (

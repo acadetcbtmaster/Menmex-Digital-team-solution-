@@ -18,6 +18,11 @@ import {
   isValidWhatsAppNumber
 } from '../utils/whatsapp.ts';
 import {
+  getAttributionSummary,
+  getRequestStatusBadgeClasses,
+  getRequestStatusStyle
+} from '../utils/statusStyles.ts';
+import {
   Search,
   FileText,
   CheckCircle2,
@@ -92,28 +97,14 @@ const STATUS_FILTERS = [
 ];
 
 function getStatusBadgeClasses(status: string): string {
-  switch (status) {
-    case 'Document Ready':
-    case 'Approved':
-      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-    case 'Under Review':
-    case 'Processing':
-    case 'Submitted':
-      return 'bg-[#EFF6FF] text-[#2563EB] border-[#38BDF8]/40';
-    case 'Correction Required':
-      return 'bg-amber-50 text-amber-800 border-amber-200';
-    case 'Rejected':
-      return 'bg-rose-50 text-rose-700 border-rose-200';
-    default:
-      return 'bg-slate-100 text-slate-700 border-[#E5E7EB]';
-  }
+  return getRequestStatusBadgeClasses(status);
 }
 
 export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
   controlledSubView,
   hideInternalNav = false
 }) => {
-  const { authFetch } = useApp();
+  const { authFetch, adminUser } = useApp();
 
   const [internalSubView, setInternalSubView] = useState<AdminAttestationSubView>('applications');
   const subView = controlledSubView ?? internalSubView;
@@ -816,12 +807,21 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
                           <span
-                            className={`inline-block px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getStatusBadgeClasses(
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getStatusBadgeClasses(
                               app.status
                             )}`}
                           >
+                            <span className={`w-1.5 h-1.5 rounded-full ${getRequestStatusStyle(app.status).dotClass}`} />
                             {app.status}
                           </span>
+                          {(() => {
+                            const attr = getAttributionSummary(app);
+                            return attr.hasAny ? (
+                              <div className="text-[10px] font-medium text-slate-600 mt-1 max-w-[220px] truncate" title={attr.compactText}>
+                                {attr.compactText}
+                              </div>
+                            ) : null;
+                          })()}
                         </td>
                         <td className="py-3 px-4 text-slate-500 whitespace-nowrap font-mono-nums">
                           {app.submittedAt ? new Date(app.submittedAt).toLocaleString() : 'Draft'}
@@ -893,6 +893,34 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                 <p className="text-xs text-slate-500 mt-0.5">
                   Account: {selectedApp.studentFullName} ({selectedApp.studentEmail || '—'}) · Payment Ref: {selectedApp.paymentReference || 'Verified'}
                 </p>
+                {(() => {
+                  const attr = getAttributionSummary(selectedApp);
+                  if (!attr.hasAny) return null;
+                  return (
+                    <div className="mt-2 inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-700">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                      {attr.sameActor ? (
+                        <span>
+                          <strong>Started &amp; Completed by:</strong> {attr.completedLabel}
+                        </span>
+                      ) : (
+                        <>
+                          {attr.startedLabel && (
+                            <span>
+                              <strong>Started by:</strong> {attr.startedLabel}
+                            </span>
+                          )}
+                          {attr.startedLabel && attr.completedLabel && <span className="text-slate-400">·</span>}
+                          {attr.completedLabel && (
+                            <span>
+                              <strong>Completed by:</strong> {attr.completedLabel}
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
@@ -1072,7 +1100,18 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                       const waValid = Boolean(rawWa && isValidWhatsAppNumber(rawWa));
                       const waMessage = buildApplicationReceivedWhatsAppMessage(
                         selectedApp.studentFullName || selectedApp.parentFullName,
-                        'Parent/Guardian Attestation Letter'
+                        'Parent/Guardian Attestation Letter',
+                        {
+                          referenceNumber: selectedApp.referenceNumber,
+                          actor: adminUser
+                            ? {
+                                name: adminUser.name,
+                                roleLabel: adminUser.roleLabel || adminUser.role,
+                                adminCode: adminUser.adminCode || (adminUser.isSuperAdmin ? 'SA-001' : ''),
+                                isSuperAdmin: Boolean(adminUser.isSuperAdmin || adminUser.adminRole === 'super_admin')
+                              }
+                            : undefined
+                        }
                       );
                       const waHref = waValid ? buildWhatsAppChatUrl(rawWa, waMessage) : null;
 

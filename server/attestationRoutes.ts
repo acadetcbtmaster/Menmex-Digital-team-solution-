@@ -220,6 +220,8 @@ export function registerAttestationRoutes(
     options: {
       reviewerId: string;
       reviewerName: string;
+      reviewerRole?: string;
+      reviewerCode?: string;
       notes?: string;
       autoApproved?: boolean;
       sendEmail?: boolean;
@@ -229,6 +231,9 @@ export function registerAttestationRoutes(
     const now = new Date().toISOString();
     const isAuto = Boolean(options.autoApproved);
     const shouldSendEmail = Boolean(options.sendEmail);
+    const completedRole = options.reviewerRole || (isAuto ? 'Automated System' : 'Admin');
+    const completedCode = options.reviewerCode || (isAuto ? 'SYSTEM-AUTO' : '');
+    const hasStarter = Boolean(appRecord.startedByAdminId || appRecord.startedByAdminName);
 
     // Clear autoApproveDueAt immediately so concurrent ticks never double-approve
     const approvedApp = await repo.updateApplication(appRecord.id, {
@@ -239,6 +244,22 @@ export function registerAttestationRoutes(
       autoApproved: isAuto,
       correctionNote: null,
       rejectionReason: null,
+      ...(hasStarter
+        ? {}
+        : isAuto
+        ? {}
+        : {
+            startedByAdminId: options.reviewerId,
+            startedByAdminName: options.reviewerName,
+            startedByAdminRole: completedRole,
+            startedByAdminCode: completedCode,
+            startedAt: now
+          }),
+      completedByAdminId: options.reviewerId,
+      completedByAdminName: options.reviewerName,
+      completedByAdminRole: completedRole,
+      completedByAdminCode: completedCode,
+      completedAt: now,
       ...(shouldSendEmail ? { autoEmailStatus: 'pending', autoEmailError: null } : {})
     });
 
@@ -368,7 +389,9 @@ export function registerAttestationRoutes(
           console.log(`[ATTESTATION AUTO-DELIVERY] Approving & emailing ${dueApp.referenceNumber}...`);
           await approveAndDeliverAttestation(dueApp, {
             reviewerId: 'system-auto-delivery',
-            reviewerName: 'Automated Delivery System',
+            reviewerName: 'Auto-Approval Scheduler',
+            reviewerRole: 'Automated System',
+            reviewerCode: 'SYSTEM-AUTO',
             autoApproved: true,
             sendEmail: true
           });
@@ -1460,9 +1483,19 @@ export function registerAttestationRoutes(
 
   app.get('/api/admin/attestation/applications/:id', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const application = await repo.findApplicationById(req.params.id);
+      let application = await repo.findApplicationById(req.params.id);
       if (!application) {
         return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      if (req.auth?.userId && !application.startedByAdminId && !application.startedByAdminName) {
+        const isSuper = req.auth.adminRole === 'super_admin';
+        const updated = await repo.recordApplicationStartedByAdmin(application.id, {
+          id: req.auth.userId,
+          name: req.auth.name || (isSuper ? 'Isaiah' : 'Administrator'),
+          role: req.auth.roleLabel || (isSuper ? 'Super Admin (Founder & CEO)' : 'Admin'),
+          code: req.auth.adminCode || (isSuper ? 'SA-001' : '')
+        });
+        if (updated) application = updated;
       }
       const reviews = await repo.listReviewsByApplication(application.id);
       const documents = await repo.listDocumentVersions(application.id);
@@ -1499,9 +1532,12 @@ export function registerAttestationRoutes(
       }
       const notes = sanitizeText(req.body?.notes, 500);
       const sendEmail = req.body?.sendEmail === true;
+      const isSuper = req.auth?.adminRole === 'super_admin';
       const result = await approveAndDeliverAttestation(appRecord, {
         reviewerId: req.auth!.userId,
-        reviewerName: req.auth!.name || 'Administrator',
+        reviewerName: req.auth!.name || (isSuper ? 'Isaiah' : 'Administrator'),
+        reviewerRole: req.auth!.roleLabel || (isSuper ? 'Super Admin (Founder & CEO)' : 'Admin'),
+        reviewerCode: req.auth!.adminCode || (isSuper ? 'SA-001' : ''),
         notes: notes || 'Verified and approved.',
         autoApproved: false,
         sendEmail,

@@ -2,20 +2,20 @@ import { AppDatabase } from '../types/index.ts';
 
 export const initialData: AppDatabase = {
   settings: {
-    brandName: "MENMEX DIGITAL SOLUTION",
+    brandName: "MENMEX DIGITAL SOLUTION TEAM",
     brandSlogan: "Clear Processes. Dependable Digital Services.",
     brandPositioning: "Document Services | Educational Information | Online Consultancy | Web Development",
     logoUrl: "/logo.png",
     hero: {
-      badgeText: "MENMEX DIGITAL SOLUTION",
-      headline: "MENMEX DIGITAL SOLUTION",
+      badgeText: "MENMEX DIGITAL SOLUTION TEAM",
+      headline: "MENMEX DIGITAL SOLUTION TEAM",
       subheadline: "Online Document Services, Educational Information, and Advisory Support.",
       description: "We provide online document applications, educational information, registration assistance, web development, and advisory support for students, individuals, and organisations.",
       heroImage: ""
     },
     announcementBanner: {
       enabled: true,
-      text: "Notice: 2026/2027 JAMB UTME registration procedures and Direct Entry guidance are available. Contact the MENMEX DIGITAL SOLUTION advisory desk for assistance.",
+      text: "Notice: 2026/2027 JAMB UTME registration procedures and Direct Entry guidance are available. Contact the MENMEX DIGITAL SOLUTION TEAM advisory desk for assistance.",
       link: "#educational-updates"
     },
     contactDetails: {
@@ -26,8 +26,8 @@ export const initialData: AppDatabase = {
       workingHours: "Monday – Saturday: 8:00 AM – 7:00 PM (WAT)"
     },
     seoMeta: {
-      siteTitle: "MENMEX DIGITAL SOLUTION",
-      metaDescription: "MENMEX DIGITAL SOLUTION provides online document services, educational information, web development, and consultancy support for students, individuals, and businesses."
+      siteTitle: "MENMEX DIGITAL SOLUTION TEAM",
+      metaDescription: "MENMEX DIGITAL SOLUTION TEAM provides online document services, educational information, web development, and consultancy support for students, individuals, and businesses."
     },
     adminPassword: "mnx2026",
     websiteViews: 1428,
@@ -45,11 +45,11 @@ export const initialData: AppDatabase = {
     }
   },
   founder: {
-    name: "Isaiah — MENMEX DIGITAL SOLUTION",
-    title: "Founder & Lead Consultant | MENMEX DIGITAL SOLUTION",
+    name: "Isaiah — MENMEX DIGITAL SOLUTION TEAM",
+    title: "Founder & Lead Consultant | MENMEX DIGITAL SOLUTION TEAM",
     slogan: "Clear documentation, accurate information, and practical digital systems.",
-    shortBio: "Isaiah is the founder and lead consultant at MENMEX DIGITAL SOLUTION, working across online consultancy, educational information, and web development.",
-    fullBiography: "Isaiah founded MENMEX DIGITAL SOLUTION to provide students, individuals, and organisations with direct access to structured document processing, reliable educational updates, and practical web services. Working across admissions guidance, web development, online registration support, and digital consultancy, he manages day-to-day operations with a focus on clarity, accurate records, and dependable follow-through.",
+    shortBio: "Isaiah is the founder and lead consultant at MENMEX DIGITAL SOLUTION TEAM, working across online consultancy, educational information, and web development.",
+    fullBiography: "Isaiah founded MENMEX DIGITAL SOLUTION TEAM to provide students, individuals, and organisations with direct access to structured document processing, reliable educational updates, and practical web services. Working across admissions guidance, web development, online registration support, and digital consultancy, he manages day-to-day operations with a focus on clarity, accurate records, and dependable follow-through.",
     professionalBackground: "His practical work covers online admissions advisory, computer-based testing (CBT) workflows, business website development, and structured digital application systems.",
     areasOfExpertise: [
       "Digital Solutions & Online Consultancy",
@@ -63,7 +63,7 @@ export const initialData: AppDatabase = {
     isVerified: true,
     badgeTitle: "Verified Founder",
     googleBusinessVerified: true,
-    googleBusinessName: "MENMEX DIGITAL SOLUTION",
+    googleBusinessName: "MENMEX DIGITAL SOLUTION TEAM",
     googleBusinessCategory: "Educational consultant",
     googleVerificationText: "You manage this Business Profile",
     socialLinks: {
@@ -239,7 +239,7 @@ export const initialData: AppDatabase = {
       officialSourceUrl: "https://jamb.gov.ng",
       publishDate: "October 14, 2026",
       readTime: "5 min read",
-      author: "Isaiah — MENMEX DIGITAL SOLUTION",
+      author: "Isaiah — MENMEX DIGITAL SOLUTION TEAM",
       views: 1420,
       tags: ["JAMB 2026", "UTME", "Profile Code", "NIN Verification"],
       featuredImage: "",
@@ -269,9 +269,9 @@ Candidates must proceed with their Profile Code and e-PIN to any JAMB Accredited
 - Verify your choice of institutions (First, Second, Third, and Fourth choice) and corresponding O'Level subject combinations before final submission.
 - Ensure you collect your printed JAMB Registration Slip and the official syllabus/e-brochure.
 
-### How MENMEX DIGITAL SOLUTION Can Assist You
+### How MENMEX DIGITAL SOLUTION TEAM Can Assist You
 
-If you encounter SMS delivery failures, profile code discrepancies, or require guidance choosing compliant UTME subject combinations for competitive courses (such as Medicine, Law, Computer Science, and Engineering), contact the **MENMEX DIGITAL SOLUTION Educational Advisory Desk** for assistance.`
+If you encounter SMS delivery failures, profile code discrepancies, or require guidance choosing compliant UTME subject combinations for competitive courses (such as Medicine, Law, Computer Science, and Engineering), contact the **MENMEX DIGITAL SOLUTION TEAM Educational Advisory Desk** for assistance.`
     },
     {
       id: "art-2",
@@ -283,7 +283,7 @@ If you encounter SMS delivery failures, profile code discrepancies, or require g
       officialSourceUrl: "https://unilag.edu.ng",
       publishDate: "October 10, 2026",
       readTime: "4 min read",
-      author: "Isaiah — MENMEX DIGITAL SOLUTION",
+      author: "Isaiah — MENMEX DIGITAL SOLUTION TEAM",
       views: 980,
       tags: ["UNILAG", "Post-UTME", "Screening", "Catchment Areas"],
       featuredImage: "",
@@ -322,7 +322,7 @@ Total aggregate determines departmental cut-off placement across Merit, Catchmen
       officialSourceUrl: "https://education.gov.ng",
       publishDate: "October 5, 2026",
       readTime: "6 min read",
-      author: "Isaiah — MENMEX DIGITAL SOLUTION",
+      author: "Isaiah — MENMEX DIGITAL SOLUTION TEAM",
       views: 1850,
       tags: ["BEA Scholarship", "Overseas Grants", "Undergraduate", "Postgraduate"],
       featuredImage: "",
@@ -342,7 +342,7 @@ The Federal Ministry of Education, through the Federal Scholarship Board (FSB), 
 - **Undergraduate**: Five distinctions (A or B) in WAEC/NECO in relevant subjects including English and Mathematics. Certificates must not be older than two years. Age bracket: 17 to 20 years.
 - **Postgraduate**: First Class or Minimum of Second Class Upper (2:1) degree. NYSC discharge or exemption certificate is compulsory.
 
-Candidates can contact MENMEX DIGITAL SOLUTION for documentation assistance and application review.`
+Candidates can contact MENMEX DIGITAL SOLUTION TEAM for documentation assistance and application review.`
     },
     {
       id: "art-4",
@@ -350,10 +350,10 @@ Candidates can contact MENMEX DIGITAL SOLUTION for documentation assistance and 
       slug: "step-by-step-guide-olevel-upload-jamb-caps",
       category: "Registration Guidelines",
       isOfficialAnnouncement: false,
-      officialSource: "MENMEX DIGITAL SOLUTION Educational Advisory Desk",
+      officialSource: "MENMEX DIGITAL SOLUTION TEAM Educational Advisory Desk",
       publishDate: "September 28, 2026",
       readTime: "4 min read",
-      author: "Isaiah — MENMEX DIGITAL SOLUTION",
+      author: "Isaiah — MENMEX DIGITAL SOLUTION TEAM",
       views: 2310,
       tags: ["JAMB CAPS", "O'Level Upload", "Awaiting Result", "WAEC/NECO"],
       featuredImage: "",
@@ -384,7 +384,7 @@ O'Level uploads cannot be performed from domestic mobile phones or personal cybe
       officialSourceUrl: "https://nbte.gov.ng",
       publishDate: "September 22, 2026",
       readTime: "3 min read",
-      author: "Isaiah — MENMEX DIGITAL SOLUTION",
+      author: "Isaiah — MENMEX DIGITAL SOLUTION TEAM",
       views: 740,
       tags: ["Polytechnic", "ND Admission", "HND", "NBTE"],
       featuredImage: "",
@@ -408,10 +408,10 @@ The National Board for Technical Education (NBTE) together with Federal and Stat
       slug: "understanding-university-catchment-areas-elds",
       category: "Academic Announcements",
       isOfficialAnnouncement: false,
-      officialSource: "MENMEX DIGITAL SOLUTION Educational Advisory",
+      officialSource: "MENMEX DIGITAL SOLUTION TEAM Educational Advisory",
       publishDate: "September 15, 2026",
       readTime: "5 min read",
-      author: "Isaiah — MENMEX DIGITAL SOLUTION",
+      author: "Isaiah — MENMEX DIGITAL SOLUTION TEAM",
       views: 1190,
       tags: ["Catchment Area", "ELDS", "Merit List", "Admissions Policy"],
       featuredImage: "",
@@ -519,7 +519,7 @@ Federal tertiary institutions in Nigeria operate an official admission quota pol
       email: "chukwuma.eze@gmail.com",
       phone: "+234 805 443 2211",
       subject: "Partnership Opportunity for Educational Outreach",
-      message: "Hello MENMEX DIGITAL SOLUTION, we represent an educational foundation providing scholarship funding for students and would like to collaborate with your educational information portal.",
+      message: "Hello MENMEX DIGITAL SOLUTION TEAM, we represent an educational foundation providing scholarship funding for students and would like to collaborate with your educational information portal.",
       createdAt: "2026-10-16 11:24:00",
       isRead: false
     }

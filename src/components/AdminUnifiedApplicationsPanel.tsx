@@ -10,8 +10,13 @@ import {
   X
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
+import {
+  getAttributionSummary,
+  getRequestStatusStyle,
+  type AdminAttributionFields
+} from '../utils/statusStyles.ts';
 
-export interface UnifiedAdminApplicationItem {
+export interface UnifiedAdminApplicationItem extends AdminAttributionFields {
   id: string;
   kind: 'attestation' | 'affidavit' | 'enquiry' | 'contact';
   sourceLabel: string;
@@ -240,8 +245,11 @@ export const AdminUnifiedApplicationsPanel: React.FC<AdminUnifiedApplicationsPan
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB]">
-                {filtered.map((item) => (
-                  <tr key={`${item.kind}-${item.id}`} className="hover:bg-[#EFF6FF]/30 transition-colors">
+                {filtered.map((item) => {
+                  const statusStyle = getRequestStatusStyle(item.status);
+                  const attribution = getAttributionSummary(item);
+                  return (
+                  <tr key={`${item.kind}-${item.id}`} className={`hover:bg-[#EFF6FF]/30 transition-colors ${statusStyle.rowAccentClass}`}>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${kindBadge(item.kind)}`}>
                         {item.sourceLabel}
@@ -250,6 +258,11 @@ export const AdminUnifiedApplicationsPanel: React.FC<AdminUnifiedApplicationsPan
                     <td className="py-3 px-4 max-w-[240px]">
                       <div className="font-bold text-[#111827] truncate">{item.serviceTitle}</div>
                       <div className="font-mono-nums text-[11px] text-[#2563EB]">{item.referenceNumber}</div>
+                      {attribution.hasAny && (
+                        <div className="text-[10px] font-semibold text-slate-600 mt-0.5 leading-snug">
+                          {attribution.compactText}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       <div className="font-semibold text-[#111827]">{item.applicantName}</div>
@@ -270,7 +283,8 @@ export const AdminUnifiedApplicationsPanel: React.FC<AdminUnifiedApplicationsPan
                       )}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
-                      <span className="px-2.5 py-0.5 rounded-full border border-slate-200 bg-slate-50 text-slate-700 text-[11px] font-semibold">
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${statusStyle.badgeClass}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${statusStyle.dotClass}`} />
                         {item.status}
                       </span>
                     </td>
@@ -298,7 +312,8 @@ export const AdminUnifiedApplicationsPanel: React.FC<AdminUnifiedApplicationsPan
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

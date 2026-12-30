@@ -35,7 +35,7 @@ import {
   normalizeRecipientEmailList,
   type AdminNotificationEventType
 } from './server/adminNotificationService.ts';
-import { AdminAccountsStore } from './server/adminAccountsStore.ts';
+import { AdminAccountsStore, normalizeAdminCode } from './server/adminAccountsStore.ts';
 import { PasswordResetStore } from './server/passwordResetStore.ts';
 import { WelcomeNoticeStore } from './server/welcomeNoticeStore.ts';
 import {
@@ -396,7 +396,8 @@ setAdminSessionResolver(async (userId: string) => {
     fullName: acc.fullName,
     email: acc.email,
     username: acc.username,
-    roleLabel: acc.roleLabel
+    roleLabel: acc.isSuperAdmin ? 'Super Admin (Founder & CEO)' : acc.roleLabel,
+    adminCode: acc.adminCode || (acc.isSuperAdmin ? 'SA-001' : '')
   };
 });
 
@@ -406,9 +407,9 @@ setEmailBrandingResolver(() => {
   const s = db?.settings;
   const auto = s?.automation;
   return {
-    brandName: s?.brandName || 'MNX Digital Team Solutions',
+    brandName: s?.brandName || 'MENMEX DIGITAL SOLUTION TEAM',
     brandSlogan: s?.brandSlogan || 'Verified Digital & Academic Document Solutions',
-    senderName: auto?.senderName || s?.brandName || 'MenMex Digital Solution Team',
+    senderName: auto?.senderName || s?.brandName || 'MENMEX DIGITAL SOLUTION TEAM',
     senderEmail: auto?.senderEmail || '',
     replyToEmail: auto?.replyToEmail || s?.contactDetails?.email || '',
     supportEmail: s?.contactDetails?.email || auto?.notifyEmail || 'idrismohamed2521@gmail.com',
@@ -812,12 +813,16 @@ app.post('/api/auth/login', async (req, res) => {
       }
       await adminAccountsStore.touchLastLogin(subAdmin.id);
       const perms = subAdmin.isSuperAdmin ? [...ALL_ADMIN_PERMISSIONS] : normalizePermissions(subAdmin.permissions);
+      const effectiveRoleLabel = subAdmin.isSuperAdmin ? 'Super Admin (Founder & CEO)' : (subAdmin.roleLabel || 'Administrator');
+      const effectiveCode = subAdmin.adminCode || (subAdmin.isSuperAdmin ? 'SA-001' : '');
       const token = signSessionToken({
         userId: subAdmin.id,
         role: 'admin',
         name: subAdmin.fullName,
         email: subAdmin.email,
         adminRole: subAdmin.isSuperAdmin ? 'super_admin' : 'sub_admin',
+        roleLabel: effectiveRoleLabel,
+        adminCode: effectiveCode,
         permissions: perms
       });
       setAdminSessionCookie(res, token);
@@ -828,10 +833,11 @@ app.post('/api/auth/login', async (req, res) => {
         user: {
           id: subAdmin.id,
           username: subAdmin.username,
+          adminCode: effectiveCode,
           email: subAdmin.email,
           name: subAdmin.fullName,
-          role: subAdmin.roleLabel || 'Administrator',
-          roleLabel: subAdmin.roleLabel || 'Administrator',
+          role: effectiveRoleLabel,
+          roleLabel: effectiveRoleLabel,
           isSuperAdmin: subAdmin.isSuperAdmin,
           adminRole: subAdmin.isSuperAdmin ? 'super_admin' : 'sub_admin',
           permissions: perms
@@ -865,9 +871,11 @@ app.post('/api/auth/login', async (req, res) => {
     const token = signSessionToken({
       userId: 'admin',
       role: 'admin',
-      name: 'Isaiah (MNX)',
+      name: 'Isaiah',
       email: db.settings?.contactDetails?.email || 'idrismohamed2521@gmail.com',
       adminRole: 'super_admin',
+      roleLabel: 'Super Admin (Founder & CEO)',
+      adminCode: 'SA-001',
       permissions: [...ALL_ADMIN_PERMISSIONS]
     });
     setAdminSessionCookie(res, token);
@@ -878,10 +886,11 @@ app.post('/api/auth/login', async (req, res) => {
       user: {
         id: 'admin',
         username: 'admin',
+        adminCode: 'SA-001',
         email: db.settings?.contactDetails?.email || 'idrismohamed2521@gmail.com',
-        name: 'Isaiah (MNX)',
-        role: 'Super Administrator',
-        roleLabel: 'Super Administrator',
+        name: 'Isaiah',
+        role: 'Super Admin (Founder & CEO)',
+        roleLabel: 'Super Admin (Founder & CEO)',
         isSuperAdmin: true,
         adminRole: 'super_admin',
         permissions: [...ALL_ADMIN_PERMISSIONS]
@@ -915,10 +924,11 @@ app.get('/api/auth/me', async (req, res) => {
     user: {
       id: session.userId,
       username: resolved.username || session.email,
+      adminCode: resolved.adminCode || (resolved.isSuperAdmin ? 'SA-001' : ''),
       email: resolved.email || session.email,
       name: resolved.fullName || session.name || 'Administrator',
-      role: resolved.isSuperAdmin ? 'Super Administrator' : (resolved.roleLabel || 'Administrator'),
-      roleLabel: resolved.isSuperAdmin ? 'Super Administrator' : (resolved.roleLabel || 'Administrator'),
+      role: resolved.isSuperAdmin ? 'Super Admin (Founder & CEO)' : (resolved.roleLabel || 'Administrator'),
+      roleLabel: resolved.isSuperAdmin ? 'Super Admin (Founder & CEO)' : (resolved.roleLabel || 'Administrator'),
       isSuperAdmin: resolved.isSuperAdmin,
       adminRole: resolved.isSuperAdmin ? 'super_admin' : 'sub_admin',
       permissions: resolved.permissions
@@ -943,6 +953,7 @@ app.post('/api/admin/accounts', requireSuperAdmin, async (req: any, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const rawUsername = String(req.body?.username || '').trim().toLowerCase();
     const username = rawUsername || email.split('@')[0]?.replace(/[^a-z0-9._-]/g, '') || '';
+    const adminCode = normalizeAdminCode(req.body?.adminCode);
     const password = String(req.body?.password || '');
     const roleLabel = String(req.body?.roleLabel || 'Administrator').trim().slice(0, 80);
     const permissions = normalizePermissions(req.body?.permissions);
@@ -963,6 +974,9 @@ app.post('/api/admin/accounts', requireSuperAdmin, async (req: any, res) => {
     if (password.length < 6) {
       return res.status(400).json({ success: false, message: 'Password must be at least 6 characters long.' });
     }
+    if (adminCode === 'SA-001') {
+      return res.status(400).json({ success: false, message: 'Code SA-001 is reserved for the Super Admin.' });
+    }
 
     const existingEmail = await adminAccountsStore.findByIdentifier(email);
     if (existingEmail) {
@@ -972,8 +986,15 @@ app.post('/api/admin/accounts', requireSuperAdmin, async (req: any, res) => {
     if (existingUsername) {
       return res.status(409).json({ success: false, message: 'An admin account with this username already exists.' });
     }
+    if (adminCode) {
+      const existingCode = await adminAccountsStore.findByCode(adminCode);
+      if (existingCode) {
+        return res.status(409).json({ success: false, message: `Admin code "${adminCode}" is already assigned to another administrator.` });
+      }
+    }
 
     const created = await adminAccountsStore.create({
+      adminCode: adminCode || undefined,
       fullName,
       username,
       email,
@@ -984,7 +1005,11 @@ app.post('/api/admin/accounts', requireSuperAdmin, async (req: any, res) => {
       createdBy: req.auth?.userId || 'admin'
     });
 
-    res.status(201).json({ success: true, account: created, message: `Admin account created for ${created.fullName}.` });
+    res.status(201).json({
+      success: true,
+      account: created,
+      message: `Admin account created for ${created.fullName} (Code: ${created.adminCode}).`
+    });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err?.message || 'Unable to create admin account.' });
   }
@@ -999,6 +1024,19 @@ app.put('/api/admin/accounts/:id', requireSuperAdmin, async (req, res) => {
     }
 
     const updates: Record<string, any> = {};
+    if (req.body?.adminCode !== undefined) {
+      const code = normalizeAdminCode(req.body.adminCode);
+      if (code === 'SA-001' && !existing.isSuperAdmin) {
+        return res.status(400).json({ success: false, message: 'Code SA-001 is reserved for the Super Admin.' });
+      }
+      if (code) {
+        const otherCode = await adminAccountsStore.findByCode(code);
+        if (otherCode && otherCode.id !== id) {
+          return res.status(409).json({ success: false, message: `Admin code "${code}" is already used by another admin.` });
+        }
+        updates.adminCode = code;
+      }
+    }
     if (req.body?.fullName !== undefined) {
       const fn = String(req.body.fullName || '').trim();
       if (fn.length < 2) return res.status(400).json({ success: false, message: 'Full name is too short.' });
@@ -1827,7 +1865,17 @@ app.get('/api/admin/unified-applications', requirePermission('manage_application
         amountNgn: pay?.amountNgn || 0,
         status: a.status,
         createdAt: a.submittedAt || a.createdAt || new Date().toISOString(),
-        openTab: 'attestation'
+        openTab: 'attestation',
+        startedByAdminId: a.startedByAdminId || null,
+        startedByAdminName: a.startedByAdminName || null,
+        startedByAdminRole: a.startedByAdminRole || null,
+        startedByAdminCode: a.startedByAdminCode || null,
+        startedAt: a.startedAt || null,
+        completedByAdminId: a.completedByAdminId || null,
+        completedByAdminName: a.completedByAdminName || null,
+        completedByAdminRole: a.completedByAdminRole || null,
+        completedByAdminCode: a.completedByAdminCode || null,
+        completedAt: a.completedAt || null
       });
     }
 
@@ -1848,7 +1896,17 @@ app.get('/api/admin/unified-applications', requirePermission('manage_application
         amountNgn: pay?.amountNgn || 0,
         status: a.status,
         createdAt: a.submittedAt || a.createdAt || new Date().toISOString(),
-        openTab: 'affidavits'
+        openTab: 'affidavits',
+        startedByAdminId: a.startedByAdminId || null,
+        startedByAdminName: a.startedByAdminName || null,
+        startedByAdminRole: a.startedByAdminRole || null,
+        startedByAdminCode: a.startedByAdminCode || null,
+        startedAt: a.startedAt || null,
+        completedByAdminId: a.completedByAdminId || null,
+        completedByAdminName: a.completedByAdminName || null,
+        completedByAdminRole: a.completedByAdminRole || null,
+        completedByAdminCode: a.completedByAdminCode || null,
+        completedAt: a.completedAt || null
       });
     }
 

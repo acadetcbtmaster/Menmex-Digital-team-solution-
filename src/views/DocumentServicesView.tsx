@@ -47,7 +47,7 @@ export const DocumentServicesView: React.FC = () => {
             <ArrowLeft className="w-4 h-4" />
             <span>Back</span>
           </button>
-          <span className="text-xs font-normal text-slate-500">MENMEX DIGITAL SOLUTION</span>
+          <span className="text-xs font-normal text-slate-500">MENMEX DIGITAL SOLUTION TEAM</span>
         </div>
 
         {/* Page Title & Subtitle */}

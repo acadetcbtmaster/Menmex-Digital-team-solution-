@@ -94,7 +94,7 @@ export const HomeView: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2.5">
                 <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#E5E7EB] text-xs font-bold text-[#2563EB]">
                   <ShieldCheck className="w-4 h-4 text-[#38BDF8]" />
-                  <span>MENMEX DIGITAL SOLUTION</span>
+                  <span>MENMEX DIGITAL SOLUTION TEAM</span>
                 </div>
                 <div
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 border border-[#E5E7EB] text-xs font-normal text-[#111827]"
@@ -114,7 +114,7 @@ export const HomeView: React.FC = () => {
               </h1>
 
               <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl">
-                MENMEX DIGITAL SOLUTION provides online document applications, educational information, registration assistance, and business technology services through one structured portal.
+                MENMEX DIGITAL SOLUTION TEAM provides online document applications, educational information, registration assistance, and business technology services through one structured portal.
               </p>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
@@ -143,7 +143,7 @@ export const HomeView: React.FC = () => {
                 {heroImageSrc ? (
                   <img
                     src={heroImageSrc}
-                    alt="MENMEX DIGITAL SOLUTION online document and advisory portal"
+                    alt="MENMEX DIGITAL SOLUTION TEAM online document and advisory portal"
                     onError={() => setImgError(true)}
                     className="w-full h-auto rounded-2xl object-cover aspect-[4/3]"
                   />
@@ -262,7 +262,7 @@ export const HomeView: React.FC = () => {
                 Contact our support desk by telephone or WhatsApp for enquiries regarding applications, requirements, or consultancy services.
               </p>
               <div className="pt-1 flex items-center gap-2 text-xs text-slate-600">
-                <span>Founder: {data?.founder?.name || 'Isaiah — MENMEX DIGITAL SOLUTION'}</span>
+                <span>Founder: {data?.founder?.name || 'Isaiah — MENMEX DIGITAL SOLUTION TEAM'}</span>
                 <VerifiedBadge size="xs" />
               </div>
             </div>

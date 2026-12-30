@@ -19,6 +19,7 @@ import { initialData } from '../data/initialData.ts';
 interface AdminUser {
   id?: string;
   username: string;
+  adminCode?: string;
   email?: string;
   name: string;
   role: string;
@@ -515,7 +516,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {
       // Offline fallback
       const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-      const referenceNumber = `MMX-${new Date().getFullYear()}-${randomSuffix}`;
+      const referenceNumber = `MNX-${new Date().getFullYear()}-${randomSuffix}`;
       const newEnq: EnquiryRecord = {
         id: `enq-${Date.now()}`,
         referenceNumber,
@@ -606,7 +607,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       slug: (article.title || 'untitled').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, ''),
       category: article.category || 'Educational News',
       isOfficialAnnouncement: Boolean(article.isOfficialAnnouncement),
-      officialSource: article.officialSource || 'MENMEX DIGITAL SOLUTION Educational Advisory',
+      officialSource: article.officialSource || 'MENMEX DIGITAL SOLUTION TEAM Educational Advisory',
       officialSourceUrl: article.officialSourceUrl || '',
       publishDate: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
       readTime: article.readTime || '4 min read',
@@ -614,7 +615,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       content: article.content || '',
       featuredImage: article.featuredImage || '',
       tags: Array.isArray(article.tags) ? article.tags : ['Admissions', 'Updates'],
-      author: article.author || 'Isaiah — MENMEX DIGITAL SOLUTION',
+      author: article.author || 'Isaiah — MENMEX DIGITAL SOLUTION TEAM',
       views: 1
     };
     const updatedDb = { ...data, articles: [newArt, ...data.articles] };

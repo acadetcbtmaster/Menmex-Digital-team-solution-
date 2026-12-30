@@ -2006,11 +2006,21 @@ export function registerAffidavitRoutes(
     }
   });
 
-  app.get('/api/admin/affidavits/applications/:id', requirePermission('manage_applications'), async (req, res) => {
+  app.get('/api/admin/affidavits/applications/:id', requirePermission('manage_applications'), async (req: AuthenticatedRequest, res) => {
     try {
-      const application = await affidavitRepo.getApplicationById(req.params.id);
+      let application = await affidavitRepo.getApplicationById(req.params.id);
       if (!application) {
         return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      if (req.auth?.userId && !application.startedByAdminId && !application.startedByAdminName) {
+        const isSuper = req.auth.adminRole === 'super_admin';
+        const updated = await affidavitRepo.recordApplicationStartedByAdmin(application.id, {
+          id: req.auth.userId,
+          name: req.auth.name || (isSuper ? 'Isaiah' : 'Administrator'),
+          role: req.auth.roleLabel || (isSuper ? 'Super Admin (Founder & CEO)' : 'Admin'),
+          code: req.auth.adminCode || (isSuper ? 'SA-001' : '')
+        });
+        if (updated) application = updated;
       }
       res.json({ success: true, application });
     } catch (err: any) {
@@ -2025,6 +2035,7 @@ export function registerAffidavitRoutes(
         return res.status(400).json({ success: false, message: 'Invalid application status.' });
       }
 
+      const isSuper = req.auth?.adminRole === 'super_admin';
       const updated = await affidavitRepo.updateApplicationByAdmin(req.params.id, {
         status: status as AffidavitStatus | undefined,
         adminNotes,
@@ -2032,7 +2043,9 @@ export function registerAffidavitRoutes(
         correctionNote,
         rejectionReason,
         adminId: req.auth!.userId,
-        adminName: req.auth!.name || 'Administrator',
+        adminName: req.auth!.name || (isSuper ? 'Isaiah' : 'Administrator'),
+        adminRole: req.auth!.roleLabel || (isSuper ? 'Super Admin (Founder & CEO)' : 'Admin'),
+        adminCode: req.auth!.adminCode || (isSuper ? 'SA-001' : ''),
         historyNote
       });
 
@@ -2566,6 +2579,7 @@ export function registerAffidavitRoutes(
         deliveredByName: adminName
       };
 
+      const isSuper = req.auth?.adminRole === 'super_admin';
       const updated = await affidavitRepo.updateApplicationByAdmin(appRecord.id, {
         status: targetStatus,
         fulfilmentPayload: payload,
@@ -2573,6 +2587,8 @@ export function registerAffidavitRoutes(
         fulfilledBy: req.auth!.userId,
         adminId: req.auth!.userId,
         adminName,
+        adminRole: req.auth!.roleLabel || (isSuper ? 'Super Admin (Founder & CEO)' : 'Admin'),
+        adminCode: req.auth!.adminCode || (isSuper ? 'SA-001' : ''),
         historyNote: `Delivered digital fulfilment details to customer dashboard.`
       });
 
@@ -2713,6 +2729,7 @@ export function registerAffidavitRoutes(
 
       const now = new Date().toISOString();
       const adminName = req.auth!.name || 'Administrator';
+      const isSuper = req.auth?.adminRole === 'super_admin';
       const updated = await affidavitRepo.updateApplicationByAdmin(appRecord.id, {
         status: 'Completed',
         finalDocumentId: finalDoc.id,
@@ -2729,6 +2746,8 @@ export function registerAffidavitRoutes(
         fulfilledBy: req.auth!.userId,
         adminId: req.auth!.userId,
         adminName,
+        adminRole: req.auth!.roleLabel || (isSuper ? 'Super Admin (Founder & CEO)' : 'Admin'),
+        adminCode: req.auth!.adminCode || (isSuper ? 'SA-001' : ''),
         historyNote: forceResend
           ? `Resent certificate release notification (${finalDoc.originalFileName}).`
           : `Approved and released authorised document (${finalDoc.originalFileName}) for customer download.`
@@ -2867,6 +2886,7 @@ export function registerAffidavitRoutes(
       const rejectionReason =
         req.body?.rejectionReason !== undefined ? String(req.body.rejectionReason || '').trim().slice(0, 1000) : undefined;
 
+      const isSuper = req.auth?.adminRole === 'super_admin';
       const result = await affidavitRepo.saveManualDeliveryDraft({
         applicationId: appRecord.id,
         deliveryValues: parsed.values,
@@ -2876,7 +2896,9 @@ export function registerAffidavitRoutes(
         correctionNote,
         rejectionReason,
         adminId: req.auth!.userId,
-        adminName: req.auth!.name || 'Administrator'
+        adminName: req.auth!.name || (isSuper ? 'Isaiah' : 'Administrator'),
+        adminRole: req.auth!.roleLabel || (isSuper ? 'Super Admin (Founder & CEO)' : 'Admin'),
+        adminCode: req.auth!.adminCode || (isSuper ? 'SA-001' : '')
       });
 
       await attestationRepo.addAuditLog({
@@ -3043,6 +3065,7 @@ export function registerAffidavitRoutes(
         deliveredByName: adminName
       };
 
+      const isSuper = req.auth?.adminRole === 'super_admin';
       const approved = await affidavitRepo.approveManualDelivery({
         applicationId: appRecord.id,
         deliveryValues: parsed.values,
@@ -3051,7 +3074,9 @@ export function registerAffidavitRoutes(
         pdfDocumentId: docRecord.id,
         fulfilmentPayload,
         adminId: req.auth!.userId,
-        adminName
+        adminName,
+        adminRole: req.auth!.roleLabel || (isSuper ? 'Super Admin (Founder & CEO)' : 'Admin'),
+        adminCode: req.auth!.adminCode || (isSuper ? 'SA-001' : '')
       });
 
       if (!approved) {

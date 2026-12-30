@@ -119,6 +119,7 @@ export const ADMIN_ROLE_PRESETS: {
 
 export interface AdminAccountPublic {
   id: string;
+  adminCode?: string;
   fullName: string;
   username: string;
   email: string;

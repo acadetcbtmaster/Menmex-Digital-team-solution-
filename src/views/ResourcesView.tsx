@@ -55,7 +55,7 @@ export const ResourcesView: React.FC = () => {
   const faqs = [
     {
       q: "Why is my JAMB CAPS showing 'Not Admitted' even though I scored above the departmental cut-off?",
-      a: "Admission is processed in batches (Merit, Catchment, ELDS). Common reasons include pending O'Level upload verification, a subject combination mismatch on JAMB IBASS, quota limits, or delayed submission of institutional lists. MENMEX DIGITAL SOLUTION can review your CAPS status with you.",
+      a: "Admission is processed in batches (Merit, Catchment, ELDS). Common reasons include pending O'Level upload verification, a subject combination mismatch on JAMB IBASS, quota limits, or delayed submission of institutional lists. MENMEX DIGITAL SOLUTION TEAM can review your CAPS status with you.",
     },
     {
       q: "Can I upload my O'Level results to JAMB CAPS by myself using a smartphone?",
@@ -63,20 +63,20 @@ export const ResourcesView: React.FC = () => {
     },
     {
       q: 'What is the difference between an Official Announcement and General Guidance on this website?',
-      a: 'Official announcements summarise directives published by regulatory bodies such as JAMB or Federal Ministries and link to the official source. General guidance covers step-by-step advice prepared by the MENMEX DIGITAL SOLUTION advisory team.',
+      a: 'Official announcements summarise directives published by regulatory bodies such as JAMB or Federal Ministries and link to the official source. General guidance covers step-by-step advice prepared by the MENMEX DIGITAL SOLUTION TEAM advisory team.',
     },
     {
       q: 'How does the Parent/Guardian Attestation Letter service work?',
       a: 'Create or sign in to your user account, select Parent/Guardian Attestation Letter, complete payment verification, submit your institution, student, and parent or guardian details, and download your approved A4 PDF letter once processed.',
     },
     {
-      q: 'What types of websites and software does MENMEX DIGITAL SOLUTION develop?',
+      q: 'What types of websites and software does MENMEX DIGITAL SOLUTION TEAM develop?',
       a: 'We build corporate websites, school portals, CBT examination platforms, online storefronts, and custom web applications tailored to organisational requirements.',
     },
   ];
 
   const handleDownloadChecklist = (title: string) => {
-    const content = `# MENMEX DIGITAL SOLUTION - OFFICIAL CHECKLIST\n\nTitle: ${title}\nPublished by: MENMEX DIGITAL SOLUTION Educational Advisory\nDate: 2026\n\n1. Ensure NIN is correctly linked to your active mobile telephone line.\n2. Confirm exact UTME subject combinations via JAMB IBASS.\n3. Always upload verified O'Level grades at an accredited CBT centre.\n4. Monitor JAMB CAPS regularly on desktop view.\n\nNeed assistance? Contact the MENMEX DIGITAL SOLUTION support desk.`;
+    const content = `# MENMEX DIGITAL SOLUTION TEAM - OFFICIAL CHECKLIST\n\nTitle: ${title}\nPublished by: MENMEX DIGITAL SOLUTION TEAM Educational Advisory\nDate: 2026\n\n1. Ensure NIN is correctly linked to your active mobile telephone line.\n2. Confirm exact UTME subject combinations via JAMB IBASS.\n3. Always upload verified O'Level grades at an accredited CBT centre.\n4. Monitor JAMB CAPS regularly on desktop view.\n\nNeed assistance? Contact the MENMEX DIGITAL SOLUTION TEAM support desk.`;
     const blob = new Blob([content], { type: 'text/markdown' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -169,7 +169,7 @@ export const ResourcesView: React.FC = () => {
               Actionable Process Guides & Documents
             </h2>
             <p className="text-xs sm:text-sm text-slate-600">
-              Download reference checklists prepared by the MENMEX DIGITAL SOLUTION educational advisory team.
+              Download reference checklists prepared by the MENMEX DIGITAL SOLUTION TEAM educational advisory team.
             </p>
           </div>
 

@@ -52,7 +52,7 @@ export const ServicesView: React.FC = () => {
               Services &amp; Departments
             </h1>
             <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-              MENMEX DIGITAL SOLUTION delivers online document processing, admission support, web development, and advisory services through structured departments.
+              MENMEX DIGITAL SOLUTION TEAM delivers online document processing, admission support, web development, and advisory services through structured departments.
             </p>
           </div>
         </div>

@@ -1145,7 +1145,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
 
             <div className="text-left bg-slate-50 rounded-2xl border border-[#E5E7EB] p-4 text-xs text-slate-600 space-y-1.5">
               <strong className="text-[#111827] block">What happens next:</strong>
-              <p>• Your saved profile is retained for future MENMEX DIGITAL SOLUTION applications.</p>
+              <p>• Your saved profile is retained for future MENMEX DIGITAL SOLUTION TEAM applications.</p>
               {fulfilment === 'automatic_pdf' && (
                 <p>• Once reviewed and approved by an administrator, your A4 PDF document is generated for download in My Applications and My Documents.</p>
               )}
@@ -1289,7 +1289,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                   Sign In to Pay &amp; Access Form
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600">
-                  Your personal information and uploaded documents are stored privately in your MENMEX DIGITAL SOLUTION account and reused for future applications.
+                  Your personal information and uploaded documents are stored privately in your MENMEX DIGITAL SOLUTION TEAM account and reused for future applications.
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row gap-3 justify-center">
@@ -1475,7 +1475,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
 
                   {applicableCustomerFields.length === 0 && !showPassportUploader && !showSignatureUploader ? (
                     <div className="p-4 rounded-2xl bg-[#EFF6FF]/60 border border-sky-200 text-xs text-[#111827]">
-                      Your MENMEX DIGITAL SOLUTION account details ({studentUser.fullName} · {studentUser.email}) are already linked. Select Continue below to answer the service-specific questions.
+                      Your MENMEX DIGITAL SOLUTION TEAM account details ({studentUser.fullName} · {studentUser.email}) are already linked. Select Continue below to answer the service-specific questions.
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
@@ -1758,7 +1758,7 @@ export const AffidavitServicesView: React.FC<{ embeddedInPortal?: boolean; onFin
                       Step 3: Supporting Documents (JPG, PNG, or PDF · Max 5MB)
                     </h2>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      Files are stored privately and accessible only to you and authorised MENMEX DIGITAL SOLUTION administrators.
+                      Files are stored privately and accessible only to you and authorised MENMEX DIGITAL SOLUTION TEAM administrators.
                     </p>
                   </div>
 

@@ -922,6 +922,20 @@ export class AffidavitRepository {
         `ALTER TABLE affidavit_customer_profiles
            ADD COLUMN IF NOT EXISTS whatsapp_number TEXT NOT NULL DEFAULT '';`
       );
+      // Admin processing attribution (non-blocking: tracks who started and who completed each request)
+      await this.pool.query(
+        `ALTER TABLE affidavit_applications
+           ADD COLUMN IF NOT EXISTS started_by_admin_id TEXT,
+           ADD COLUMN IF NOT EXISTS started_by_admin_name TEXT,
+           ADD COLUMN IF NOT EXISTS started_by_admin_role TEXT,
+           ADD COLUMN IF NOT EXISTS started_by_admin_code TEXT,
+           ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ,
+           ADD COLUMN IF NOT EXISTS completed_by_admin_id TEXT,
+           ADD COLUMN IF NOT EXISTS completed_by_admin_name TEXT,
+           ADD COLUMN IF NOT EXISTS completed_by_admin_role TEXT,
+           ADD COLUMN IF NOT EXISTS completed_by_admin_code TEXT,
+           ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;`
+      );
 
       // Idempotently seed NIN Information Summary template & automated PDF service
       const ninInfoTpl = buildNinInfoSummaryTemplateSeed();
@@ -3275,7 +3289,19 @@ export class AffidavitRepository {
         row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at ?? row.updatedAt ?? ''),
       userFullName: row.user_full_name ?? row.userFullName,
       userEmail: row.user_email ?? row.userEmail,
-      userPhone: row.user_phone ?? row.userPhone
+      userPhone: row.user_phone ?? row.userPhone,
+      startedByAdminId: row.started_by_admin_id ?? row.startedByAdminId ?? null,
+      startedByAdminName: row.started_by_admin_name ?? row.startedByAdminName ?? null,
+      startedByAdminRole: row.started_by_admin_role ?? row.startedByAdminRole ?? null,
+      startedByAdminCode: row.started_by_admin_code ?? row.startedByAdminCode ?? null,
+      startedAt:
+        row.started_at instanceof Date ? row.started_at.toISOString() : (row.started_at ?? row.startedAt ?? null),
+      completedByAdminId: row.completed_by_admin_id ?? row.completedByAdminId ?? null,
+      completedByAdminName: row.completed_by_admin_name ?? row.completedByAdminName ?? null,
+      completedByAdminRole: row.completed_by_admin_role ?? row.completedByAdminRole ?? null,
+      completedByAdminCode: row.completed_by_admin_code ?? row.completedByAdminCode ?? null,
+      completedAt:
+        row.completed_at instanceof Date ? row.completed_at.toISOString() : (row.completed_at ?? row.completedAt ?? null)
     };
 
     if (!includeHistoryAndAnswers) {
@@ -3486,6 +3512,48 @@ export class AffidavitRepository {
     return list;
   }
 
+  public async recordApplicationStartedByAdmin(
+    applicationId: string,
+    actor: { id: string; name: string; role: string; code: string }
+  ): Promise<AffidavitApplicationRecord | null> {
+    const existing = await this.getApplicationById(applicationId);
+    if (!existing) return null;
+    if (existing.startedByAdminId || existing.startedByAdminName) {
+      return existing; // Never overwrite the original starter
+    }
+    const now = new Date().toISOString();
+    if (this.pool) {
+      try {
+        await this.pool.query(
+          `UPDATE affidavit_applications SET
+            started_by_admin_id = COALESCE(started_by_admin_id, $2),
+            started_by_admin_name = COALESCE(started_by_admin_name, $3),
+            started_by_admin_role = COALESCE(started_by_admin_role, $4),
+            started_by_admin_code = COALESCE(started_by_admin_code, $5),
+            started_at = COALESCE(started_at, $6::timestamptz)
+           WHERE id = $1 AND started_by_admin_id IS NULL`,
+          [applicationId, actor.id, actor.name, actor.role, actor.code, now]
+        );
+        return await this.getApplicationById(applicationId);
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+    const idx = this.store.applications.findIndex((a) => a.id === applicationId);
+    if (idx !== -1 && !this.store.applications[idx].startedByAdminId) {
+      this.store.applications[idx] = {
+        ...this.store.applications[idx],
+        startedByAdminId: actor.id,
+        startedByAdminName: actor.name,
+        startedByAdminRole: actor.role,
+        startedByAdminCode: actor.code,
+        startedAt: now
+      };
+      this.saveLocalStore();
+    }
+    return await this.getApplicationById(applicationId);
+  }
+
   public async updateApplicationByAdmin(
     applicationId: string,
     params: {
@@ -3500,6 +3568,8 @@ export class AffidavitRepository {
       fulfilledBy?: string | null;
       adminId: string;
       adminName: string;
+      adminRole?: string;
+      adminCode?: string;
       historyNote?: string;
     }
   ): Promise<AffidavitApplicationRecord | null> {
@@ -3518,6 +3588,22 @@ export class AffidavitRepository {
     const nextFulfilledBy = params.fulfilledBy !== undefined ? params.fulfilledBy : existing.fulfilledBy;
     const now = new Date().toISOString();
 
+    const actorRole = params.adminRole || 'Admin';
+    const actorCode = params.adminCode || '';
+    const hasStarter = Boolean(existing.startedByAdminId || existing.startedByAdminName);
+    const nextStartedId = hasStarter ? existing.startedByAdminId : params.adminId;
+    const nextStartedName = hasStarter ? existing.startedByAdminName : params.adminName;
+    const nextStartedRole = hasStarter ? existing.startedByAdminRole : actorRole;
+    const nextStartedCode = hasStarter ? existing.startedByAdminCode : actorCode;
+    const nextStartedAt = hasStarter ? existing.startedAt : now;
+
+    const isCompleting = ['Completed', 'Approved', 'Ready for Collection'].includes(nextStatus);
+    const nextCompletedId = isCompleting ? params.adminId : existing.completedByAdminId;
+    const nextCompletedName = isCompleting ? params.adminName : existing.completedByAdminName;
+    const nextCompletedRole = isCompleting ? actorRole : existing.completedByAdminRole;
+    const nextCompletedCode = isCompleting ? actorCode : existing.completedByAdminCode;
+    const nextCompletedAt = isCompleting ? (existing.completedAt || now) : existing.completedAt;
+
     const shouldRecordHistory = Boolean(
       params.status || params.historyNote || params.finalDocumentId || params.fulfilmentPayload
     );
@@ -3527,7 +3613,7 @@ export class AffidavitRepository {
           applicationId,
           status: nextStatus,
           changedById: params.adminId,
-          changedByName: params.adminName,
+          changedByName: actorCode ? `${params.adminName} [${actorCode}]` : params.adminName,
           note:
             params.historyNote ||
             (params.correctionNote
@@ -3552,6 +3638,16 @@ export class AffidavitRepository {
             fulfilled_at = COALESCE($8::timestamptz, fulfilled_at),
             fulfilled_by = COALESCE($9, fulfilled_by),
             admin_tax_id = $10,
+            started_by_admin_id = COALESCE(started_by_admin_id, $11),
+            started_by_admin_name = COALESCE(started_by_admin_name, $12),
+            started_by_admin_role = COALESCE(started_by_admin_role, $13),
+            started_by_admin_code = COALESCE(started_by_admin_code, $14),
+            started_at = COALESCE(started_at, $15::timestamptz),
+            completed_by_admin_id = $16,
+            completed_by_admin_name = $17,
+            completed_by_admin_role = $18,
+            completed_by_admin_code = $19,
+            completed_at = $20::timestamptz,
             updated_at = CURRENT_TIMESTAMP
           WHERE id = $1`,
           [
@@ -3566,7 +3662,17 @@ export class AffidavitRepository {
               : null,
             nextFulfilledAt || null,
             nextFulfilledBy || null,
-            nextAdminTaxId
+            nextAdminTaxId,
+            nextStartedId || null,
+            nextStartedName || null,
+            nextStartedRole || null,
+            nextStartedCode || null,
+            nextStartedAt || null,
+            nextCompletedId || null,
+            nextCompletedName || null,
+            nextCompletedRole || null,
+            nextCompletedCode || null,
+            nextCompletedAt || null
           ]
         );
         if (historyEntry) {
@@ -3595,6 +3701,16 @@ export class AffidavitRepository {
         fulfilmentPayload: nextFulfilmentPayload || null,
         fulfilledAt: nextFulfilledAt || null,
         fulfilledBy: nextFulfilledBy || null,
+        startedByAdminId: nextStartedId || null,
+        startedByAdminName: nextStartedName || null,
+        startedByAdminRole: nextStartedRole || null,
+        startedByAdminCode: nextStartedCode || null,
+        startedAt: nextStartedAt || null,
+        completedByAdminId: nextCompletedId || null,
+        completedByAdminName: nextCompletedName || null,
+        completedByAdminRole: nextCompletedRole || null,
+        completedByAdminCode: nextCompletedCode || null,
+        completedAt: nextCompletedAt || null,
         updatedAt: now
       };
     }
@@ -3647,6 +3763,8 @@ export class AffidavitRepository {
     rejectionReason?: string | null;
     adminId: string;
     adminName: string;
+    adminRole?: string;
+    adminCode?: string;
   }): Promise<{ application: AffidavitApplicationRecord; delivery: ManualDeliveryRecord } | null> {
     const app = await this.getApplicationById(params.applicationId);
     if (!app) return null;
@@ -3753,6 +3871,11 @@ export class AffidavitRepository {
             correction_note = $4,
             rejection_reason = $5,
             active_manual_delivery_id = COALESCE(active_manual_delivery_id, $6),
+            started_by_admin_id = COALESCE(started_by_admin_id, $7),
+            started_by_admin_name = COALESCE(started_by_admin_name, $8),
+            started_by_admin_role = COALESCE(started_by_admin_role, $9),
+            started_by_admin_code = COALESCE(started_by_admin_code, $10),
+            started_at = COALESCE(started_at, $11::timestamptz),
             updated_at = CURRENT_TIMESTAMP
            WHERE id = $1`,
           [
@@ -3761,7 +3884,12 @@ export class AffidavitRepository {
             params.adminNote,
             params.correctionNote !== undefined ? params.correctionNote : app.correctionNote,
             params.rejectionReason !== undefined ? params.rejectionReason : app.rejectionReason,
-            deliveryId
+            deliveryId,
+            params.adminId,
+            params.adminName,
+            params.adminRole || 'Admin',
+            params.adminCode || '',
+            now
           ]
         );
 
@@ -3795,6 +3923,11 @@ export class AffidavitRepository {
         rejectionReason:
           params.rejectionReason !== undefined ? params.rejectionReason : this.store.applications[appIdx].rejectionReason,
         activeManualDeliveryId: this.store.applications[appIdx].activeManualDeliveryId || deliveryId,
+        startedByAdminId: this.store.applications[appIdx].startedByAdminId || params.adminId,
+        startedByAdminName: this.store.applications[appIdx].startedByAdminName || params.adminName,
+        startedByAdminRole: this.store.applications[appIdx].startedByAdminRole || params.adminRole || 'Admin',
+        startedByAdminCode: this.store.applications[appIdx].startedByAdminCode || params.adminCode || '',
+        startedAt: this.store.applications[appIdx].startedAt || now,
         updatedAt: now
       };
     }
@@ -3814,6 +3947,8 @@ export class AffidavitRepository {
     fulfilmentPayload: FulfilmentPayload;
     adminId: string;
     adminName: string;
+    adminRole?: string;
+    adminCode?: string;
   }): Promise<{ application: AffidavitApplicationRecord; delivery: ManualDeliveryRecord } | null> {
     const app = await this.getApplicationById(params.applicationId);
     if (!app) return null;
@@ -3928,6 +4063,16 @@ export class AffidavitRepository {
             fulfilment_payload = $5::jsonb,
             fulfilled_at = CURRENT_TIMESTAMP,
             fulfilled_by = $6,
+            started_by_admin_id = COALESCE(started_by_admin_id, $7),
+            started_by_admin_name = COALESCE(started_by_admin_name, $8),
+            started_by_admin_role = COALESCE(started_by_admin_role, $9),
+            started_by_admin_code = COALESCE(started_by_admin_code, $10),
+            started_at = COALESCE(started_at, $11::timestamptz),
+            completed_by_admin_id = $7,
+            completed_by_admin_name = $8,
+            completed_by_admin_role = $9,
+            completed_by_admin_code = $10,
+            completed_at = $11::timestamptz,
             updated_at = CURRENT_TIMESTAMP
            WHERE id = $1`,
           [
@@ -3936,7 +4081,12 @@ export class AffidavitRepository {
             params.pdfDocumentId,
             deliveryId,
             JSON.stringify(params.fulfilmentPayload),
-            params.adminName
+            params.adminName,
+            params.adminId,
+            params.adminName,
+            params.adminRole || 'Admin',
+            params.adminCode || '',
+            now
           ]
         );
 
@@ -3972,6 +4122,16 @@ export class AffidavitRepository {
         fulfilmentPayload: params.fulfilmentPayload,
         fulfilledAt: now,
         fulfilledBy: params.adminName,
+        startedByAdminId: this.store.applications[appIdx].startedByAdminId || params.adminId,
+        startedByAdminName: this.store.applications[appIdx].startedByAdminName || params.adminName,
+        startedByAdminRole: this.store.applications[appIdx].startedByAdminRole || params.adminRole || 'Admin',
+        startedByAdminCode: this.store.applications[appIdx].startedByAdminCode || params.adminCode || '',
+        startedAt: this.store.applications[appIdx].startedAt || now,
+        completedByAdminId: params.adminId,
+        completedByAdminName: params.adminName,
+        completedByAdminRole: params.adminRole || 'Admin',
+        completedByAdminCode: params.adminCode || '',
+        completedAt: now,
         updatedAt: now
       };
     }

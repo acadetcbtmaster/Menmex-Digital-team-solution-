@@ -377,7 +377,17 @@ export class AttestationRepository {
           ADD COLUMN IF NOT EXISTS auto_email_status TEXT,
           ADD COLUMN IF NOT EXISTS auto_email_sent_at TIMESTAMPTZ,
           ADD COLUMN IF NOT EXISTS auto_email_recipient TEXT,
-          ADD COLUMN IF NOT EXISTS auto_email_error TEXT;
+          ADD COLUMN IF NOT EXISTS auto_email_error TEXT,
+          ADD COLUMN IF NOT EXISTS started_by_admin_id TEXT,
+          ADD COLUMN IF NOT EXISTS started_by_admin_name TEXT,
+          ADD COLUMN IF NOT EXISTS started_by_admin_role TEXT,
+          ADD COLUMN IF NOT EXISTS started_by_admin_code TEXT,
+          ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS completed_by_admin_id TEXT,
+          ADD COLUMN IF NOT EXISTS completed_by_admin_name TEXT,
+          ADD COLUMN IF NOT EXISTS completed_by_admin_role TEXT,
+          ADD COLUMN IF NOT EXISTS completed_by_admin_code TEXT,
+          ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
       `);
 
       console.log('[ATTESTATION DB] PostgreSQL relational schema & seeds verified.');
@@ -1470,7 +1480,17 @@ export class AttestationRepository {
           auto_email_sent_at = $25,
           auto_email_recipient = $26,
           auto_email_error = $27,
-          updated_at = $28
+          started_by_admin_id = $28,
+          started_by_admin_name = $29,
+          started_by_admin_role = $30,
+          started_by_admin_code = $31,
+          started_at = $32,
+          completed_by_admin_id = $33,
+          completed_by_admin_name = $34,
+          completed_by_admin_role = $35,
+          completed_by_admin_code = $36,
+          completed_at = $37,
+          updated_at = $38
          WHERE id = $1
          RETURNING *`,
         [
@@ -1501,6 +1521,16 @@ export class AttestationRepository {
           merged.autoEmailSentAt ?? null,
           merged.autoEmailRecipient ?? null,
           merged.autoEmailError ?? null,
+          merged.startedByAdminId ?? null,
+          merged.startedByAdminName ?? null,
+          merged.startedByAdminRole ?? null,
+          merged.startedByAdminCode ?? null,
+          merged.startedAt ?? null,
+          merged.completedByAdminId ?? null,
+          merged.completedByAdminName ?? null,
+          merged.completedByAdminRole ?? null,
+          merged.completedByAdminCode ?? null,
+          merged.completedAt ?? null,
           now
         ]
       );
@@ -1512,6 +1542,44 @@ export class AttestationRepository {
     this.localStore.applications[idx] = merged;
     writeLocalFile(this.localStore);
     return this.enrichLocalApplication(merged);
+  }
+
+  public async recordApplicationStartedByAdmin(
+    id: string,
+    actor: { id: string; name: string; role: string; code: string }
+  ): Promise<AttestationApplicationRecord | null> {
+    const existing = await this.findApplicationById(id);
+    if (!existing) return null;
+    if (existing.startedByAdminId || existing.startedByAdminName) {
+      return existing;
+    }
+    const now = new Date().toISOString();
+    if (this.pgPool) {
+      await this.pgPool.query(
+        `UPDATE attestation_applications SET
+          started_by_admin_id = COALESCE(started_by_admin_id, $2),
+          started_by_admin_name = COALESCE(started_by_admin_name, $3),
+          started_by_admin_role = COALESCE(started_by_admin_role, $4),
+          started_by_admin_code = COALESCE(started_by_admin_code, $5),
+          started_at = COALESCE(started_at, $6::timestamptz)
+         WHERE id = $1 AND started_by_admin_id IS NULL`,
+        [id, actor.id, actor.name, actor.role, actor.code, now]
+      );
+      return await this.findApplicationById(id);
+    }
+    const idx = this.localStore.applications.findIndex(a => a.id === id);
+    if (idx !== -1 && !this.localStore.applications[idx].startedByAdminId) {
+      this.localStore.applications[idx] = {
+        ...this.localStore.applications[idx],
+        startedByAdminId: actor.id,
+        startedByAdminName: actor.name,
+        startedByAdminRole: actor.role,
+        startedByAdminCode: actor.code,
+        startedAt: now
+      };
+      writeLocalFile(this.localStore);
+    }
+    return await this.findApplicationById(id);
   }
 
   public async listDueAutoApproveApplications(nowIso: string): Promise<AttestationApplicationRecord[]> {
@@ -2005,7 +2073,17 @@ export class AttestationRepository {
       studentPhone: row.student_phone || undefined,
       paymentReference: row.payment_reference || undefined,
       paymentStatus: row.payment_status || undefined,
-      paymentAmountNgn: row.payment_amount_ngn ? Number(row.payment_amount_ngn) : undefined
+      paymentAmountNgn: row.payment_amount_ngn ? Number(row.payment_amount_ngn) : undefined,
+      startedByAdminId: row.started_by_admin_id || null,
+      startedByAdminName: row.started_by_admin_name || null,
+      startedByAdminRole: row.started_by_admin_role || null,
+      startedByAdminCode: row.started_by_admin_code || null,
+      startedAt: row.started_at ? new Date(row.started_at).toISOString() : null,
+      completedByAdminId: row.completed_by_admin_id || null,
+      completedByAdminName: row.completed_by_admin_name || null,
+      completedByAdminRole: row.completed_by_admin_role || null,
+      completedByAdminCode: row.completed_by_admin_code || null,
+      completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : null
     };
   }
 

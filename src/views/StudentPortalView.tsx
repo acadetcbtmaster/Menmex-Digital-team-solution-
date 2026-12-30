@@ -947,7 +947,7 @@ export const StudentPortalView: React.FC = () => {
           <div className="text-center space-y-2">
             <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] border border-[#E5E7EB] flex items-center justify-center mx-auto">
               {data?.settings?.logoUrl ? (
-                <img src={data.settings.logoUrl} alt="MENMEX DIGITAL SOLUTION" className="w-8 h-8 object-contain" />
+                <img src={data.settings.logoUrl} alt="MENMEX DIGITAL SOLUTION TEAM" className="w-8 h-8 object-contain" />
               ) : (
                 <span className="font-bold text-[#2563EB]">M</span>
               )}
@@ -965,14 +965,14 @@ export const StudentPortalView: React.FC = () => {
             </h1>
             <p className="text-xs sm:text-sm text-slate-600">
               {authMode === 'login'
-                ? 'Sign in to access your MENMEX DIGITAL SOLUTION applications and documents.'
+                ? 'Sign in to access your MENMEX DIGITAL SOLUTION TEAM applications and documents.'
                 : authMode === 'register'
-                ? 'Create one account to apply for services and manage your documents with MENMEX DIGITAL SOLUTION.'
+                ? 'Create one account to apply for services and manage your documents with MENMEX DIGITAL SOLUTION TEAM.'
                 : authMode === 'admin'
                 ? 'Enter your administrator credentials to access the management console.'
                 : authMode === 'forgot'
                 ? 'Enter your registered email address to receive a password reset link.'
-                : 'Enter a new password for your MENMEX DIGITAL SOLUTION account.'}
+                : 'Enter a new password for your MENMEX DIGITAL SOLUTION TEAM account.'}
             </p>
           </div>
 
@@ -1399,7 +1399,7 @@ export const StudentPortalView: React.FC = () => {
             {data?.settings?.logoUrl ? (
               <img
                 src={data.settings.logoUrl}
-                alt="MENMEX DIGITAL SOLUTION Logo"
+                alt="MENMEX DIGITAL SOLUTION TEAM Logo"
                 className="w-9 h-9 rounded-xl object-contain border border-[#E5E7EB] bg-[#EFF6FF] p-1 shrink-0"
               />
             ) : (
@@ -1833,7 +1833,7 @@ export const StudentPortalView: React.FC = () => {
               <div>
                 <h1 className="text-xl font-bold text-[#111827]">Services</h1>
                 <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                  Access MENMEX DIGITAL SOLUTION document services and advisory departments below.
+                  Access MENMEX DIGITAL SOLUTION TEAM document services and advisory departments below.
                 </p>
               </div>
 
@@ -1868,7 +1868,7 @@ export const StudentPortalView: React.FC = () => {
                 </div>
               </button>
 
-              {/* MENMEX DIGITAL SOLUTION Departments */}
+              {/* MENMEX DIGITAL SOLUTION TEAM Departments */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {(data.services || []).map((svc) => (
                   <button
@@ -2791,7 +2791,7 @@ export const StudentPortalView: React.FC = () => {
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2 text-[#0369A1] font-extrabold uppercase tracking-wider">
                               <ShieldCheck className="w-4 h-4" />
-                              <span>Official MENMEX DIGITAL SOLUTION Delivery Card</span>
+                              <span>Official MENMEX DIGITAL SOLUTION TEAM Delivery Card</span>
                             </div>
                             <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">
                               Approved &amp; Verified{selectedAffidavitDetail.manualDelivery.version ? ` · v${selectedAffidavitDetail.manualDelivery.version}` : ''}
@@ -4350,7 +4350,7 @@ export const StudentPortalView: React.FC = () => {
                   <div>
                     <h1 className="text-xl font-bold text-[#111827]">Account Profile</h1>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      Saved details reused across your MENMEX DIGITAL SOLUTION applications.
+                      Saved details reused across your MENMEX DIGITAL SOLUTION TEAM applications.
                     </p>
                   </div>
                   <span

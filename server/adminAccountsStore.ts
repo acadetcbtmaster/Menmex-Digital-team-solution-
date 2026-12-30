@@ -20,9 +20,18 @@ function toPublic(rec: AdminAccountRecord): AdminAccountPublic {
   return safe;
 }
 
+export function normalizeAdminCode(raw: string | null | undefined): string {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 24);
+}
+
 function mapRow(row: any): AdminAccountRecord {
   return {
     id: String(row.id),
+    adminCode: row.admin_code ? String(row.admin_code).trim().toUpperCase() : undefined,
     fullName: String(row.full_name || ''),
     username: String(row.username || ''),
     email: String(row.email || ''),
@@ -107,6 +116,7 @@ export class AdminAccountsStore {
       await this.pool.query(`
         CREATE TABLE IF NOT EXISTS admin_accounts (
           id TEXT PRIMARY KEY,
+          admin_code TEXT,
           full_name TEXT NOT NULL,
           username TEXT NOT NULL UNIQUE,
           email TEXT NOT NULL UNIQUE,
@@ -122,15 +132,100 @@ export class AdminAccountsStore {
         );
       `);
       await this.pool.query(
+        'ALTER TABLE admin_accounts ADD COLUMN IF NOT EXISTS admin_code TEXT;'
+      ).catch(() => {});
+      await this.pool.query(
         'CREATE INDEX IF NOT EXISTS idx_admin_accounts_email_lower ON admin_accounts (LOWER(email))'
       ).catch(() => {});
       await this.pool.query(
         'CREATE INDEX IF NOT EXISTS idx_admin_accounts_username_lower ON admin_accounts (LOWER(username))'
       ).catch(() => {});
+      await this.pool.query(
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_accounts_code_upper ON admin_accounts (UPPER(admin_code)) WHERE admin_code IS NOT NULL AND admin_code <> \'\''
+      ).catch(() => {});
+
+      // Backfill any legacy admin records missing a unique code
+      const existingRows = await this.pool.query('SELECT id, admin_code, is_super_admin FROM admin_accounts ORDER BY created_at ASC');
+      const used = new Set<string>(['SA-001']);
+      for (const r of existingRows.rows) {
+        const c = normalizeAdminCode(r.admin_code);
+        if (c) used.add(c);
+      }
+      let nextSeq = 1;
+      for (const r of existingRows.rows) {
+        if (!normalizeAdminCode(r.admin_code)) {
+          let candidate = r.is_super_admin ? 'SA-001' : '';
+          if (!candidate) {
+            while (used.has(`ADM-${String(nextSeq).padStart(3, '0')}`)) nextSeq++;
+            candidate = `ADM-${String(nextSeq).padStart(3, '0')}`;
+            nextSeq++;
+          }
+          used.add(candidate);
+          await this.pool.query('UPDATE admin_accounts SET admin_code = $2 WHERE id = $1', [r.id, candidate]).catch(() => {});
+        }
+      }
     } catch (err: any) {
       console.warn('[ADMIN_ACCOUNTS] Init warning, falling back to local store:', err?.code || err?.message || err);
       this.pool = null;
     }
+
+    // Backfill local cache too
+    this.ensureLocalAdminCodes();
+  }
+
+  private ensureLocalAdminCodes(): void {
+    let changed = false;
+    const used = new Set<string>(['SA-001']);
+    for (const acc of this.localCache) {
+      const c = normalizeAdminCode(acc.adminCode);
+      if (c) used.add(c);
+    }
+    let nextSeq = 1;
+    for (const acc of this.localCache) {
+      if (!normalizeAdminCode(acc.adminCode)) {
+        let candidate = acc.isSuperAdmin ? 'SA-001' : '';
+        if (!candidate) {
+          while (used.has(`ADM-${String(nextSeq).padStart(3, '0')}`)) nextSeq++;
+          candidate = `ADM-${String(nextSeq).padStart(3, '0')}`;
+          nextSeq++;
+        }
+        acc.adminCode = candidate;
+        used.add(candidate);
+        changed = true;
+      }
+    }
+    if (changed) this.saveLocal();
+  }
+
+  public async generateNextAdminCode(): Promise<string> {
+    const existing = await this.listAll();
+    const used = new Set<string>(['SA-001']);
+    for (const acc of existing) {
+      const c = normalizeAdminCode(acc.adminCode);
+      if (c) used.add(c);
+    }
+    let seq = 1;
+    while (used.has(`ADM-${String(seq).padStart(3, '0')}`)) {
+      seq++;
+    }
+    return `ADM-${String(seq).padStart(3, '0')}`;
+  }
+
+  public async findByCode(adminCode: string): Promise<AdminAccountRecord | null> {
+    const clean = normalizeAdminCode(adminCode);
+    if (!clean) return null;
+    if (this.pool) {
+      try {
+        const res = await this.pool.query(
+          'SELECT * FROM admin_accounts WHERE UPPER(admin_code) = $1 LIMIT 1',
+          [clean]
+        );
+        return res.rows[0] ? mapRow(res.rows[0]) : null;
+      } catch (err) {
+        this.handlePgFailure(err);
+      }
+    }
+    return this.localCache.find((a) => normalizeAdminCode(a.adminCode) === clean) || null;
   }
 
   public async listAll(): Promise<AdminAccountPublic[]> {
@@ -181,6 +276,7 @@ export class AdminAccountsStore {
   }
 
   public async create(params: {
+    adminCode?: string;
     fullName: string;
     username: string;
     email: string;
@@ -191,8 +287,10 @@ export class AdminAccountsStore {
     createdBy?: string;
   }): Promise<AdminAccountPublic> {
     const now = new Date().toISOString();
+    const resolvedCode = normalizeAdminCode(params.adminCode) || (await this.generateNextAdminCode());
     const record: AdminAccountRecord = {
       id: `adm-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,
+      adminCode: resolvedCode,
       fullName: params.fullName.trim(),
       username: params.username.trim().toLowerCase(),
       email: params.email.trim().toLowerCase(),
@@ -211,12 +309,13 @@ export class AdminAccountsStore {
       try {
         const res = await this.pool.query(
           `INSERT INTO admin_accounts (
-            id, full_name, username, email, password_hash, role_label, is_super_admin,
+            id, admin_code, full_name, username, email, password_hash, role_label, is_super_admin,
             permissions, is_active, last_login_at, created_by, created_at, updated_at
-          ) VALUES ($1,$2,$3,$4,$5,$6,FALSE,$7::jsonb,$8,NULL,$9,$10,$11)
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,FALSE,$8::jsonb,$9,NULL,$10,$11,$12)
           RETURNING *`,
           [
             record.id,
+            record.adminCode,
             record.fullName,
             record.username,
             record.email,
@@ -243,6 +342,7 @@ export class AdminAccountsStore {
   public async update(
     id: string,
     updates: Partial<{
+      adminCode: string;
       fullName: string;
       username: string;
       email: string;
@@ -256,8 +356,14 @@ export class AdminAccountsStore {
     if (!existing) return null;
     const now = new Date().toISOString();
 
+    const nextCode =
+      updates.adminCode !== undefined
+        ? normalizeAdminCode(updates.adminCode) || existing.adminCode || (await this.generateNextAdminCode())
+        : existing.adminCode || (await this.generateNextAdminCode());
+
     const next: AdminAccountRecord = {
       ...existing,
+      adminCode: nextCode,
       fullName: updates.fullName !== undefined ? updates.fullName.trim() : existing.fullName,
       username: updates.username !== undefined ? updates.username.trim().toLowerCase() : existing.username,
       email: updates.email !== undefined ? updates.email.trim().toLowerCase() : existing.email,
@@ -282,18 +388,20 @@ export class AdminAccountsStore {
       try {
         const res = await this.pool.query(
           `UPDATE admin_accounts SET
-            full_name = $2,
-            username = $3,
-            email = $4,
-            password_hash = $5,
-            role_label = $6,
-            permissions = $7::jsonb,
-            is_active = $8,
-            updated_at = $9
+            admin_code = $2,
+            full_name = $3,
+            username = $4,
+            email = $5,
+            password_hash = $6,
+            role_label = $7,
+            permissions = $8::jsonb,
+            is_active = $9,
+            updated_at = $10
           WHERE id = $1
           RETURNING *`,
           [
             id,
+            next.adminCode,
             next.fullName,
             next.username,
             next.email,

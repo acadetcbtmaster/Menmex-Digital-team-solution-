@@ -36,7 +36,7 @@ export const Header: React.FC = () => {
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E5E7EB] text-[#111827]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between gap-3 h-16 min-w-0">
-          {/* Left: MENMEX DIGITAL SOLUTION Logo & Branding */}
+          {/* Left: MENMEX DIGITAL SOLUTION TEAM Logo & Branding */}
           <button
             type="button"
             onClick={() => handleNavClick('home')}
@@ -45,7 +45,7 @@ export const Header: React.FC = () => {
             {data?.settings?.logoUrl ? (
               <img
                 src={data.settings.logoUrl}
-                alt="MENMEX DIGITAL SOLUTION Logo"
+                alt="MENMEX DIGITAL SOLUTION TEAM Logo"
                 className="h-9 w-9 rounded-xl object-contain border border-[#E5E7EB] bg-[#EFF6FF] p-1 shrink-0"
               />
             ) : (
@@ -58,7 +58,7 @@ export const Header: React.FC = () => {
                 MENMEX DIGITAL
               </span>
               <span className="text-[11px] font-bold text-[#2563EB] tracking-wide truncate">
-                SOLUTION
+                SOLUTION TEAM
               </span>
             </div>
           </button>

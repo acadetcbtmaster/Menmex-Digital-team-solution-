@@ -138,6 +138,16 @@ export interface AttestationApplicationRecord {
   paymentStatus?: PaymentStatus;
   paymentAmountNgn?: number;
   latestDocument?: GeneratedDocumentSummary | null;
+  startedByAdminId?: string | null;
+  startedByAdminName?: string | null;
+  startedByAdminRole?: string | null;
+  startedByAdminCode?: string | null;
+  startedAt?: string | null;
+  completedByAdminId?: string | null;
+  completedByAdminName?: string | null;
+  completedByAdminRole?: string | null;
+  completedByAdminCode?: string | null;
+  completedAt?: string | null;
 }
 
 export interface AttestationTemplateRecord {

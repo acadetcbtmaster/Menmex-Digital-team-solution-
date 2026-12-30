@@ -53,13 +53,13 @@ export const AboutView: React.FC = () => {
               About the Organisation
             </span>
             <h1 className="text-2xl sm:text-4xl font-bold text-[#111827] tracking-tight">
-              About MENMEX DIGITAL SOLUTION
+              About MENMEX DIGITAL SOLUTION TEAM
             </h1>
             <p className="text-[#2563EB] text-sm sm:text-base font-bold">
               {data.settings.brandSlogan}
             </p>
             <p className="text-slate-600 text-sm leading-relaxed">
-              MENMEX DIGITAL SOLUTION is a digital services, document processing, and advisory organisation serving students, individuals, educational institutions, and businesses. We combine online application workflows with direct advisory support to handle documentation, registration assistance, educational information, and web development.
+              MENMEX DIGITAL SOLUTION TEAM is a digital services, document processing, and advisory organisation serving students, individuals, educational institutions, and businesses. We combine online application workflows with direct advisory support to handle documentation, registration assistance, educational information, and web development.
             </p>
           </div>
         </div>
@@ -155,7 +155,7 @@ export const AboutView: React.FC = () => {
 
               <div className="mt-3 flex items-center gap-2 flex-wrap">
                 <GoogleVerifiedBusinessCard
-                  businessName={data.founder.googleBusinessName || 'MENMEX DIGITAL SOLUTION'}
+                  businessName={data.founder.googleBusinessName || 'MENMEX DIGITAL SOLUTION TEAM'}
                   category={data.founder.googleBusinessCategory || 'Educational consultant'}
                   verificationText={data.founder.googleVerificationText || 'You manage this Business Profile'}
                 />
@@ -179,7 +179,7 @@ export const AboutView: React.FC = () => {
                   <div className="relative">
                     <img
                       src={data.founder.founderImage}
-                      alt={data?.founder?.name || 'Isaiah — MENMEX DIGITAL SOLUTION'}
+                      alt={data?.founder?.name || 'Isaiah — MENMEX DIGITAL SOLUTION TEAM'}
                       className="w-full aspect-square rounded-2xl object-cover border-2 border-[#38BDF8]"
                       referrerPolicy="no-referrer"
                     />
@@ -237,7 +237,7 @@ export const AboutView: React.FC = () => {
                 </div>
 
                 <div className="text-xs text-slate-600">
-                  <span className="font-bold text-[#111827] block">MENMEX DIGITAL SOLUTION</span>
+                  <span className="font-bold text-[#111827] block">MENMEX DIGITAL SOLUTION TEAM</span>
                   <span>Educational consultant · Managed by Isaiah</span>
                 </div>
 
@@ -266,9 +266,9 @@ export const AboutView: React.FC = () => {
                     onClick={() => {
                       if (navigator.share) {
                         navigator.share({
-                          title: 'MENMEX DIGITAL SOLUTION',
+                          title: 'MENMEX DIGITAL SOLUTION TEAM',
                           url: window.location.href,
-                          text: 'MENMEX DIGITAL SOLUTION — Document Services, Educational Information & Digital Advisory',
+                          text: 'MENMEX DIGITAL SOLUTION TEAM — Document Services, Educational Information & Digital Advisory',
                         }).catch(() => {});
                       } else {
                         navigator.clipboard.writeText(window.location.href);
@@ -439,7 +439,7 @@ export const AboutView: React.FC = () => {
               Commitment to Service Delivery
             </h2>
             <p className="text-xs sm:text-sm text-slate-600">
-              The principles applied to every application, enquiry, and project managed by MENMEX DIGITAL SOLUTION.
+              The principles applied to every application, enquiry, and project managed by MENMEX DIGITAL SOLUTION TEAM.
             </p>
           </div>
 

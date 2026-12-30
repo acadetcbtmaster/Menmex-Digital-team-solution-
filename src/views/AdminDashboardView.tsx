@@ -561,7 +561,7 @@ export const AdminDashboardView: React.FC = () => {
     setTestingDispatch(true);
     setTestResult(null);
     try {
-      const res = await testNotificationDispatch('Live test notification from MENMEX DIGITAL SOLUTION.');
+      const res = await testNotificationDispatch('Live test notification from MENMEX DIGITAL SOLUTION TEAM.');
       setTestResult({
         success: res.success,
         message: res.message || 'Automated multi-channel test alert dispatched successfully.'
@@ -2096,7 +2096,7 @@ export const AdminDashboardView: React.FC = () => {
                 <VerifiedBadge size="sm" />
               </h2>
               <p className="text-xs text-slate-500">
-                Update Isaiah — MENMEX DIGITAL SOLUTION biography, title, expertise, and social channels.
+                Update Isaiah — MENMEX DIGITAL SOLUTION TEAM biography, title, expertise, and social channels.
               </p>
             </div>
 
@@ -2127,7 +2127,7 @@ export const AdminDashboardView: React.FC = () => {
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2">
                     <GoogleVerifiedBusinessCard
-                      businessName={founderForm.googleBusinessName || 'MENMEX DIGITAL SOLUTION'}
+                      businessName={founderForm.googleBusinessName || 'MENMEX DIGITAL SOLUTION TEAM'}
                       category={founderForm.googleBusinessCategory || 'Educational consultant'}
                       verificationText={founderForm.googleVerificationText || 'You manage this Business Profile'}
                     />
@@ -2137,7 +2137,7 @@ export const AdminDashboardView: React.FC = () => {
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600">
-                  Matches your verified Google Business Profile (<span className="text-[#2563EB] font-bold">"{founderForm.googleBusinessName || 'MENMEX DIGITAL SOLUTION'}"</span> · Educational consultant) with the official <span className="text-[#111827] font-bold">"✓ You manage this Business Profile"</span> badge.
+                  Matches your verified Google Business Profile (<span className="text-[#2563EB] font-bold">"{founderForm.googleBusinessName || 'MENMEX DIGITAL SOLUTION TEAM'}"</span> · Educational consultant) with the official <span className="text-[#111827] font-bold">"✓ You manage this Business Profile"</span> badge.
                 </p>
               </div>
             </div>
@@ -2191,7 +2191,7 @@ export const AdminDashboardView: React.FC = () => {
                     <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Google Business Name</label>
                     <input
                       type="text"
-                      value={founderForm.googleBusinessName || "MENMEX DIGITAL SOLUTION"}
+                      value={founderForm.googleBusinessName || "MENMEX DIGITAL SOLUTION TEAM"}
                       onChange={(e) => setFounderForm({ ...founderForm, googleBusinessName: e.target.value })}
                       className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs"
                     />
@@ -2451,7 +2451,7 @@ export const AdminDashboardView: React.FC = () => {
                     </div>
 
                     <h4 className="text-sm font-bold text-blue-700 hover:underline cursor-pointer leading-tight pt-0.5">
-                      MENMEX DIGITAL SOLUTION
+                      MENMEX DIGITAL SOLUTION TEAM
                     </h4>
 
                     <p className="text-xs text-slate-600 leading-snug">
@@ -2506,7 +2506,7 @@ export const AdminDashboardView: React.FC = () => {
                   </label>
                   <input
                     type="text"
-                    placeholder="MENMEX DIGITAL SOLUTION"
+                    placeholder="MENMEX DIGITAL SOLUTION TEAM"
                     value={settingsForm.hero?.badgeText || ''}
                     onChange={(e) => setSettingsForm({
                       ...settingsForm,

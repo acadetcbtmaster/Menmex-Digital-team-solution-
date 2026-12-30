@@ -436,4 +436,14 @@ export interface AffidavitApplicationRecord {
   userEmail?: string;
   userPhone?: string;
   whatsappNumber?: string | null;
+  startedByAdminId?: string | null;
+  startedByAdminName?: string | null;
+  startedByAdminRole?: string | null;
+  startedByAdminCode?: string | null;
+  startedAt?: string | null;
+  completedByAdminId?: string | null;
+  completedByAdminName?: string | null;
+  completedByAdminRole?: string | null;
+  completedByAdminCode?: string | null;
+  completedAt?: string | null;
 }

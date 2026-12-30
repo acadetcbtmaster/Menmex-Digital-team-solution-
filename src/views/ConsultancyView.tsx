@@ -151,7 +151,7 @@ export const ConsultancyView: React.FC = () => {
               Request Online Consultancy
             </h1>
             <p className="text-slate-600 text-sm leading-relaxed">
-              Submit your educational, registration, or technology enquiry to the MENMEX DIGITAL SOLUTION advisory desk. Each submission receives a tracking reference number.
+              Submit your educational, registration, or technology enquiry to the MENMEX DIGITAL SOLUTION TEAM advisory desk. Each submission receives a tracking reference number.
             </p>
           </div>
         </div>
@@ -382,7 +382,7 @@ export const ConsultancyView: React.FC = () => {
             {/* Service Standard Card */}
             <div className="bg-[#EFF6FF] rounded-3xl p-6 border border-sky-200/70 space-y-4">
               <span className="text-[#2563EB] text-xs font-bold uppercase tracking-wider block">
-                MENMEX DIGITAL SOLUTION
+                MENMEX DIGITAL SOLUTION TEAM
               </span>
               <h3 className="text-base font-bold text-[#111827] leading-tight">
                 Our Advisory Standard

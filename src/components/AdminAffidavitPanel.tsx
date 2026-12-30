@@ -25,6 +25,10 @@ import {
   buildWhatsAppChatUrl,
   formatWhatsAppForStorage
 } from '../utils/whatsapp.ts';
+import {
+  getAttributionSummary,
+  getRequestStatusStyle
+} from '../utils/statusStyles.ts';
 import { ensureTypedBlob, triggerBlobDownload } from '../utils/fileActions.ts';
 import {
   AlertCircle,
@@ -90,7 +94,7 @@ function readFileAsBase64(file: File): Promise<string> {
 export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'catalogue' }> = ({
   initialTab = 'applications'
 }) => {
-  const { authFetch } = useApp();
+  const { authFetch, adminUser } = useApp();
   const [subTab, setSubTab] = useState<'applications' | 'catalogue'>(initialTab);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -296,6 +300,19 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
     setManualDraftStatus(draftStatuses.includes(app.status) ? app.status : 'Processing');
     setAdminTaxId(app.adminTaxId || '');
     setShowAdminTaxId(false);
+
+    // Record this admin as the starter (non-blocking) if not yet started, and refresh live attribution
+    if (!app.startedByAdminId && !app.startedByAdminName) {
+      authFetch(`/api/admin/affidavits/applications/${encodeURIComponent(app.id)}`, {}, 'admin')
+        .then((r) => r.json())
+        .then((json) => {
+          if (json?.success && json.application) {
+            setSelectedApp((prev) => (prev && prev.id === app.id ? json.application : prev));
+            setApplications((prev) => prev.map((item) => (item.id === app.id ? json.application : item)));
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   useEffect(() => {
@@ -1574,6 +1591,36 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                 </div>
               </div>
 
+              {/* Admin Processing Attribution Banner */}
+              {(() => {
+                const attr = getAttributionSummary(selectedApp);
+                if (!attr.hasAny) return null;
+                return (
+                  <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+                    <ShieldCheck className="w-4 h-4 text-[#2563EB] shrink-0" />
+                    {attr.sameActor ? (
+                      <span>
+                        <strong>Started &amp; Completed by:</strong> {attr.completedLabel}
+                      </span>
+                    ) : (
+                      <>
+                        {attr.startedLabel && (
+                          <span>
+                            <strong>Started by:</strong> {attr.startedLabel}
+                          </span>
+                        )}
+                        {attr.startedLabel && attr.completedLabel && <span className="text-slate-400">·</span>}
+                        {attr.completedLabel && (
+                          <span>
+                            <strong>Completed by:</strong> {attr.completedLabel}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
+
               {/* Customer Info + Passport Photograph */}
               <div className="rounded-2xl border border-[#E5E7EB] p-4 sm:p-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1629,7 +1676,18 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                     'Applicant';
                   const waMessage = buildApplicationReceivedWhatsAppMessage(
                     customerFullName,
-                    selectedApp.affidavitTitleSnapshot
+                    selectedApp.affidavitTitleSnapshot,
+                    {
+                      referenceNumber: selectedApp.referenceNumber,
+                      actor: adminUser
+                        ? {
+                            name: adminUser.name,
+                            roleLabel: adminUser.roleLabel || adminUser.role,
+                            adminCode: adminUser.adminCode || (adminUser.isSuperAdmin ? 'SA-001' : ''),
+                            isSuperAdmin: Boolean(adminUser.isSuperAdmin || adminUser.adminRole === 'super_admin')
+                          }
+                        : undefined
+                    }
                   );
                   const waChatUrl = rawWaNumber ? buildWhatsAppChatUrl(rawWaNumber, waMessage) : null;
 
@@ -2033,7 +2091,8 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                           <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold">
                             {selectedApp.paymentReference ? `Paid (${selectedApp.paymentReference})` : 'Payment Verified / Waived'}
                           </span>
-                          <span className="px-2.5 py-1 rounded-full bg-sky-50 border border-sky-200 text-[#0369A1] font-bold">
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-bold ${getRequestStatusStyle(selectedApp.status).badgeClass}`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${getRequestStatusStyle(selectedApp.status).dotClass}`} />
                             Status: {selectedApp.status}
                           </span>
                           {latestDelivery && (
@@ -2959,10 +3018,12 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                   [snap.firstName, snap.middleName, snap.surname].filter(Boolean).join(' ') ||
                   app.userFullName ||
                   'Applicant';
+                const rowStatusStyle = getRequestStatusStyle(app.status);
+                const rowAttr = getAttributionSummary(app);
                 return (
                   <div
                     key={app.id}
-                    className="bg-white rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className={`bg-white rounded-2xl border border-[#E5E7EB] hover:border-[#38BDF8] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${rowStatusStyle.rowAccentClass}`}
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -2989,10 +3050,16 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                         {snap.phoneNumber || app.userPhone || 'No phone'} ·{' '}
                         <span className="font-mono-nums">{new Date(app.createdAt).toLocaleDateString()}</span>
                       </p>
+                      {rowAttr.hasAny && (
+                        <p className="text-[11px] font-semibold text-slate-700">
+                          {rowAttr.compactText}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2.5 shrink-0">
-                      <span className="px-3 py-1 rounded-full bg-[#EFF6FF] border border-sky-200 text-[#2563EB] text-xs font-semibold">
+                      <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold ${rowStatusStyle.badgeClass}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${rowStatusStyle.dotClass}`} />
                         {app.status}
                       </span>
                       <button

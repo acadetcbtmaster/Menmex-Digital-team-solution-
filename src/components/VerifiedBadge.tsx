@@ -17,7 +17,7 @@ export const VerifiedBadge: React.FC<VerifiedBadgeProps> = ({
   showLabel = false,
   label = 'Verified Creator & Founder',
   className = '',
-  tooltip = 'Verified Founder of MENMEX DIGITAL SOLUTION'
+  tooltip = 'Verified Founder of MENMEX DIGITAL SOLUTION TEAM'
 }) => {
   const sizeMap = {
     xs: { badge: 'w-3.5 h-3.5', text: 'text-[10px]' },
@@ -78,7 +78,7 @@ interface GoogleVerifiedBadgeProps {
 }
 
 export const GoogleVerifiedBusinessCard: React.FC<GoogleVerifiedBadgeProps> = ({
-  businessName = 'MENMEX DIGITAL SOLUTION',
+  businessName = 'MENMEX DIGITAL SOLUTION TEAM',
   category = 'Educational consultant',
   verificationText = 'You manage this Business Profile',
   showModalOnClick = true,
@@ -174,7 +174,7 @@ export const GoogleVerifiedBusinessCard: React.FC<GoogleVerifiedBadgeProps> = ({
                 <ShieldCheck className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
                 <div>
                   <strong className="text-[#111827] block mb-0.5">Official Creator & Founder Ownership</strong>
-                  This digital profile and domain (<span className="text-[#2563EB] font-mono-nums">menmexdigital.site</span>) are registered and managed by <strong>Isaiah</strong>, founder of <strong>MENMEX DIGITAL SOLUTION</strong>.
+                  This digital profile and domain (<span className="text-[#2563EB] font-mono-nums">menmexdigital.site</span>) are registered and managed by <strong>Isaiah</strong>, founder of <strong>MENMEX DIGITAL SOLUTION TEAM</strong>.
                 </div>
               </div>
 
@@ -182,7 +182,7 @@ export const GoogleVerifiedBusinessCard: React.FC<GoogleVerifiedBadgeProps> = ({
                 <Globe className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
                 <div>
                   <strong className="text-[#111827] block mb-0.5">Search &amp; Web Identity</strong>
-                  Recognized online as <span className="text-[#2563EB] font-bold">MENMEX DIGITAL SOLUTION</span>.
+                  Recognized online as <span className="text-[#2563EB] font-bold">MENMEX DIGITAL SOLUTION TEAM</span>.
                 </div>
               </div>
             </div>

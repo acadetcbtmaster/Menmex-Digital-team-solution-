@@ -29,7 +29,7 @@ export const EnquirySuccessModal: React.FC<EnquirySuccessModalProps> = ({
     const rawNum = data?.settings?.contactDetails?.whatsapp || '07053157243';
     const cleanNum = rawNum.replace(/^0/, '234').replace(/[^0-9]/g, '');
     const text = encodeURIComponent(
-      `Hello MENMEX DIGITAL SOLUTION,\n\nMy name is ${fullName}. I have submitted an enquiry regarding *${serviceCategory}*.\n\nReference Number: *${referenceNumber}*.\n\nPlease advise on the next steps.`
+      `Hello MENMEX DIGITAL SOLUTION TEAM,\n\nMy name is ${fullName}. I have submitted an enquiry regarding *${serviceCategory}*.\n\nReference Number: *${referenceNumber}*.\n\nPlease advise on the next steps.`
     );
     window.open(`https://wa.me/${cleanNum}?text=${text}`, '_blank');
   };

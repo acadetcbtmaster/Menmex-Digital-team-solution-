@@ -53,7 +53,7 @@ export const ContactView: React.FC = () => {
       });
 
       if (res.success) {
-        setSuccessMsg('Your message has been received by MENMEX DIGITAL SOLUTION. Our support team will respond using the contact details you provided.');
+        setSuccessMsg('Your message has been received by MENMEX DIGITAL SOLUTION TEAM. Our support team will respond using the contact details you provided.');
         setName('');
         setEmail('');
         setPhone('');
@@ -80,7 +80,7 @@ export const ContactView: React.FC = () => {
               Contact &amp; Support
             </span>
             <h1 className="text-2xl sm:text-4xl font-bold text-[#111827] tracking-tight">
-              Contact MENMEX DIGITAL SOLUTION
+              Contact MENMEX DIGITAL SOLUTION TEAM
             </h1>
             <p className="text-slate-600 text-sm leading-relaxed">
               Reach our support and advisory desk via telephone, WhatsApp, email, or the enquiry form below.

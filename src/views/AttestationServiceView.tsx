@@ -149,7 +149,7 @@ export const AttestationServiceView: React.FC = () => {
               {(service?.requirements && service.requirements.length > 0
                 ? service.requirements
                 : [
-                    'Active user account on MENMEX DIGITAL SOLUTION',
+                    'Active user account on MENMEX DIGITAL SOLUTION TEAM',
                     'Complete institutional recipient details (Institution, Designation, Address, City, State)',
                     'Student full name and official registration number',
                     'Parent or guardian details and residential address',

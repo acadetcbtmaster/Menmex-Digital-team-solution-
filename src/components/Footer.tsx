@@ -32,7 +32,7 @@ export const Footer: React.FC = () => {
               {data?.settings?.logoUrl ? (
                 <img
                   src={data.settings.logoUrl}
-                  alt="MENMEX DIGITAL SOLUTION Logo"
+                  alt="MENMEX DIGITAL SOLUTION TEAM Logo"
                   className="h-9 w-9 rounded-xl object-contain border border-[#E5E7EB] bg-[#EFF6FF] p-1 shrink-0"
                 />
               ) : (
@@ -42,7 +42,7 @@ export const Footer: React.FC = () => {
               )}
               <div>
                 <div className="text-sm sm:text-base font-bold text-[#111827]">
-                  MENMEX DIGITAL SOLUTION
+                  MENMEX DIGITAL SOLUTION TEAM
                 </div>
                 <div className="text-xs text-slate-500">
                   Digital Documentation &amp; Advisory Services
@@ -150,7 +150,7 @@ export const Footer: React.FC = () => {
                 onClick={() => handleNav('about')}
                 className="inline-flex items-center gap-1.5 text-xs font-normal text-slate-600 hover:text-[#2563EB] cursor-pointer"
               >
-                <span>Founder: {data?.founder?.name || 'Isaiah — MENMEX DIGITAL SOLUTION'}</span>
+                <span>Founder: {data?.founder?.name || 'Isaiah — MENMEX DIGITAL SOLUTION TEAM'}</span>
                 <VerifiedBadge size="xs" />
               </button>
             </div>
@@ -158,7 +158,7 @@ export const Footer: React.FC = () => {
         </div>
 
         <div className="mt-8 pt-6 border-t border-[#E5E7EB] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-          <p>© {currentYear} MENMEX DIGITAL SOLUTION. All rights reserved.</p>
+          <p>© {currentYear} MENMEX DIGITAL SOLUTION TEAM. All rights reserved.</p>
           <div className="flex items-center gap-3">
             <span className="font-mono-nums text-[11px] text-slate-500">
               {(data?.settings?.websiteViews ?? 1428).toLocaleString()} site visits

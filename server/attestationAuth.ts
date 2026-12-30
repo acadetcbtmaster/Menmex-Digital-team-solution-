@@ -16,6 +16,8 @@ export interface AuthSessionPayload {
   name: string;
   email: string;
   adminRole?: 'super_admin' | 'sub_admin';
+  roleLabel?: string;
+  adminCode?: string;
   permissions?: AdminPermission[];
   exp: number;
 }
@@ -28,6 +30,7 @@ export interface ResolvedAdminSession {
   email?: string;
   username?: string;
   roleLabel?: string;
+  adminCode?: string;
 }
 
 type AdminSessionResolver = (userId: string) => Promise<ResolvedAdminSession | null>;
@@ -57,7 +60,8 @@ export async function resolveActiveAdminSession(session: AuthSessionPayload): Pr
       fullName: session.name,
       email: session.email,
       username: 'admin',
-      roleLabel: 'Super Administrator'
+      roleLabel: 'Super Admin (Founder & CEO)',
+      adminCode: session.adminCode || 'SA-001'
     };
   }
   if (adminSessionResolver) {
@@ -70,7 +74,9 @@ export async function resolveActiveAdminSession(session: AuthSessionPayload): Pr
     isSuperAdmin: false,
     permissions: Array.isArray(session.permissions) ? session.permissions : ['view_overview'],
     fullName: session.name,
-    email: session.email
+    email: session.email,
+    roleLabel: session.roleLabel || 'Administrator',
+    adminCode: session.adminCode || ''
   };
 }
 
@@ -301,7 +307,11 @@ export async function requireAdmin(req: AuthenticatedRequest, res: Response, nex
   }
   req.auth = {
     ...session,
+    name: resolved.fullName || session.name,
+    email: resolved.email || session.email,
     adminRole: resolved.isSuperAdmin ? 'super_admin' : 'sub_admin',
+    roleLabel: resolved.roleLabel || (resolved.isSuperAdmin ? 'Super Admin (Founder & CEO)' : 'Administrator'),
+    adminCode: resolved.adminCode || (resolved.isSuperAdmin ? 'SA-001' : ''),
     permissions: resolved.permissions
   };
   next();

@@ -47,7 +47,7 @@ export const DEFAULT_WELCOME_NOTICE_CONTENT: WelcomeNoticeContent = {
   enabled: true,
   brandName: 'MENMEX DIGITAL SOLUTION TEAM',
   brandTagline: 'Your Trusted Platform for Digital Document Services',
-  title: 'WELCOME TO MENMEX DIGITAL SOLUTION',
+  title: 'WELCOME TO MENMEX DIGITAL SOLUTION TEAM',
   subtitle: 'Your Trusted Platform for Digital Document Services.',
   buttonText: 'GOT IT – CONTINUE',
   displayFrequency: 'every_visit',

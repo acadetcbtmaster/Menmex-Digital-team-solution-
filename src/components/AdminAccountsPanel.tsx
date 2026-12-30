@@ -31,6 +31,7 @@ export const AdminAccountsPanel: React.FC = () => {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [adminCode, setAdminCode] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
@@ -67,6 +68,7 @@ export const AdminAccountsPanel: React.FC = () => {
 
   const resetForm = () => {
     setEditingId(null);
+    setAdminCode('');
     setFullName('');
     setEmail('');
     setUsername('');
@@ -85,6 +87,7 @@ export const AdminAccountsPanel: React.FC = () => {
 
   const openEdit = (acc: AdminAccountPublic) => {
     setEditingId(acc.id);
+    setAdminCode(acc.adminCode || '');
     setFullName(acc.fullName);
     setEmail(acc.email);
     setUsername(acc.username);
@@ -127,6 +130,9 @@ export const AdminAccountsPanel: React.FC = () => {
         permissions,
         isActive
       };
+      if (adminCode.trim()) {
+        payload.adminCode = adminCode.trim().toUpperCase();
+      }
       if (!editingId) {
         payload.username = username.trim().toLowerCase();
         payload.password = password;
@@ -247,10 +253,13 @@ export const AdminAccountsPanel: React.FC = () => {
             <Shield className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="text-sm font-extrabold text-[#111827] truncate">
-              {adminUser?.name || 'Isaiah (MNX)'}{' '}
-              <span className="ml-1.5 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#2563EB] text-white">
-                Super Admin
+            <div className="text-sm font-extrabold text-[#111827] flex flex-wrap items-center gap-1.5">
+              <span>{adminUser?.name || 'Isaiah (MNX)'}</span>
+              <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#2563EB] text-white">
+                Super Admin (Founder &amp; CEO)
+              </span>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-white text-[#1E3A8A] border border-sky-300">
+                Code: {adminUser?.adminCode || 'SA-001'}
               </span>
             </div>
             <p className="text-xs text-slate-600 truncate">
@@ -353,6 +362,22 @@ export const AdminAccountsPanel: React.FC = () => {
                 placeholder="e.g. Application Processor"
                 className="w-full min-h-[42px] px-3.5 py-2 border border-slate-300 rounded-xl focus:border-[#2563EB] focus:outline-hidden"
               />
+            </div>
+
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">
+                Unique Admin Code (optional — auto-assigned if blank)
+              </label>
+              <input
+                type="text"
+                value={adminCode}
+                onChange={(e) => setAdminCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24))}
+                placeholder="e.g. ADM-001"
+                className="w-full min-h-[42px] px-3.5 py-2 border border-slate-300 rounded-xl font-mono uppercase focus:border-[#2563EB] focus:outline-hidden"
+              />
+              <p className="text-[11px] text-slate-500 mt-1">
+                Shown in WhatsApp replies and request processing logs to identify this admin.
+              </p>
             </div>
 
             <div className="md:col-span-2">
@@ -492,6 +517,11 @@ export const AdminAccountsPanel: React.FC = () => {
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-extrabold text-sm text-[#111827]">{acc.fullName}</span>
+                    {acc.adminCode && (
+                      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-900 text-white">
+                        {acc.adminCode}
+                      </span>
+                    )}
                     <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200">
                       {acc.roleLabel}
                     </span>
@@ -508,6 +538,9 @@ export const AdminAccountsPanel: React.FC = () => {
                   <div className="text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
                     <span>Email: <strong className="font-mono">{acc.email}</strong></span>
                     <span>Username: <strong className="font-mono">{acc.username}</strong></span>
+                    {acc.adminCode && (
+                      <span>Code: <strong className="font-mono text-[#1E3A8A]">{acc.adminCode}</strong></span>
+                    )}
                     {acc.lastLoginAt && (
                       <span>Last login: {new Date(acc.lastLoginAt).toLocaleString()}</span>
                     )}

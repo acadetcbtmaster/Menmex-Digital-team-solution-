@@ -182,7 +182,7 @@ export const EmailSetupPanel: React.FC<EmailSetupPanelProps> = ({
       name: 'EMAIL_FROM',
       ok: Boolean(status?.checklist?.EMAIL_FROM),
       required: true,
-      example: 'MENMEX DIGITAL SOLUTION <noreply@menmexnetwork.site>',
+      example: 'MENMEX DIGITAL SOLUTION TEAM <noreply@menmexnetwork.site>',
       desc: 'Must use your verified domain (menmexnetwork.site).'
     },
     {
@@ -371,7 +371,7 @@ export const EmailSetupPanel: React.FC<EmailSetupPanelProps> = ({
               onChange={(e) =>
                 onChangeAutomation({ ...automationForm, senderName: e.target.value })
               }
-              placeholder="MENMEX DIGITAL SOLUTION"
+              placeholder="MENMEX DIGITAL SOLUTION TEAM"
               className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs focus:bg-white focus:border-[#2563EB] focus:outline-hidden"
             />
           </div>
