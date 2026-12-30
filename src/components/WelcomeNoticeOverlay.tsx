@@ -296,83 +296,84 @@ export const WelcomeNoticeOverlay: React.FC<WelcomeNoticeOverlayProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="menmex-welcome-notice-title"
-      className="fixed inset-0 z-[100] flex flex-col bg-gradient-to-b from-[#F0F9FF] via-white to-[#F8FAFC] text-[#0F172A] h-[100dvh] w-screen overflow-hidden"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 md:p-8 bg-[#0B1F3A]/45 backdrop-blur-[2px] overflow-hidden"
     >
-      {/* Optional Preview Mode Bar */}
-      {isPreview && (
-        <div className="shrink-0 bg-[#0B1F3A] text-sky-100 border-b border-sky-400/30 px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-medium min-w-0">
-            <Eye className="w-4 h-4 text-sky-300 shrink-0" />
-            <span className="truncate">
-              Preview Mode · Showing your current draft exactly as visitors will see it
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-          >
-            <X className="w-3.5 h-3.5" />
-            <span>Exit Preview</span>
-          </button>
-        </div>
-      )}
-
-      {/* Official Corporate Brand Header */}
-      <header className="shrink-0 bg-gradient-to-r from-[#0B1F3A] via-[#0F2C59] to-[#0369A1] text-white border-b border-sky-300/25">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <BrandSymbol />
-            <div className="min-w-0">
-              <div className="text-sm sm:text-base font-bold tracking-wide text-white leading-tight truncate">
-                {notice.brandName || 'MENMEX DIGITAL SOLUTION TEAM'}
-              </div>
-              <p className="text-xs sm:text-[13px] text-sky-100/90 mt-0.5 leading-snug truncate">
-                {notice.brandTagline || 'Your Trusted Platform for Digital Document Services'}
-              </p>
+      <div className="relative flex flex-col w-full max-w-[92vw] sm:max-w-xl md:max-w-2xl max-h-[78dvh] sm:max-h-[82vh] rounded-2xl sm:rounded-3xl bg-gradient-to-b from-[#F0F9FF] via-white to-[#F8FAFC] text-[#0F172A] shadow-2xl border border-sky-200/80 overflow-hidden">
+        {/* Optional Preview Mode Bar */}
+        {isPreview && (
+          <div className="shrink-0 bg-[#0B1F3A] text-sky-100 border-b border-sky-400/30 px-4 py-2 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-medium min-w-0">
+              <Eye className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+              <span className="truncate">
+                Preview Mode · Showing your current draft
+              </span>
             </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onDismiss}
-            aria-label={isPreview ? 'Exit preview' : 'Close welcome notice'}
-            className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-      </header>
-
-      {/* Scrollable Instructional Content Area */}
-      <div
-        ref={scrollAreaRef}
-        className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 lg:px-8 py-6 sm:py-9"
-      >
-        <div className="max-w-3xl mx-auto space-y-6 pb-6">
-          {/* Prominent Official Heading Block */}
-          <div className="text-center space-y-2.5 pb-2">
-            <p className="text-xs font-semibold text-sky-700">
-              Official Welcome &amp; Service Guide
-              {typeof publishedVersion === 'number' && publishedVersion > 0 && (
-                <>
-                  <span aria-hidden="true" className="mx-2 text-slate-300">·</span>
-                  <span className="font-mono-nums text-slate-500">Notice {publishedVersion}</span>
-                </>
-              )}
-            </p>
-            <h1
-              id="menmex-welcome-notice-title"
-              className="text-2xl sm:text-3xl font-bold text-[#0B1F3A] tracking-tight text-balance leading-tight"
+            <button
+              type="button"
+              onClick={onDismiss}
+              className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
-              {notice.title}
-            </h1>
-            {notice.subtitle && (
-              <p className="text-sm sm:text-base text-slate-600 max-w-2xl mx-auto leading-relaxed">
-                {notice.subtitle}
-              </p>
-            )}
+              <X className="w-3.5 h-3.5" />
+              <span>Exit</span>
+            </button>
           </div>
+        )}
+
+        {/* Official Corporate Brand Header */}
+        <header className="shrink-0 bg-gradient-to-r from-[#0B1F3A] via-[#0F2C59] to-[#0369A1] text-white border-b border-sky-300/25">
+          <div className="px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <BrandSymbol />
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-bold tracking-wide text-white leading-tight truncate">
+                  {notice.brandName || 'MENMEX DIGITAL SOLUTION TEAM'}
+                </div>
+                <p className="text-[11px] sm:text-xs text-sky-100/90 mt-0.5 leading-snug truncate">
+                  {notice.brandTagline || 'Your Trusted Platform for Digital Document Services'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onDismiss}
+              aria-label={isPreview ? 'Exit preview' : 'Close welcome notice'}
+              className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </header>
+
+        {/* Scrollable Instructional Content Area */}
+        <div
+          ref={scrollAreaRef}
+          className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 py-5 sm:py-6"
+        >
+          <div className="space-y-4 sm:space-y-5 pb-2">
+            {/* Prominent Official Heading Block */}
+            <div className="text-center space-y-2 pb-1">
+              <p className="text-[11px] sm:text-xs font-semibold text-sky-700">
+                Official Welcome &amp; Service Guide
+                {typeof publishedVersion === 'number' && publishedVersion > 0 && (
+                  <>
+                    <span aria-hidden="true" className="mx-2 text-slate-300">·</span>
+                    <span className="font-mono-nums text-slate-500">Notice {publishedVersion}</span>
+                  </>
+                )}
+              </p>
+              <h1
+                id="menmex-welcome-notice-title"
+                className="text-xl sm:text-2xl font-bold text-[#0B1F3A] tracking-tight text-balance leading-tight"
+              >
+                {notice.title}
+              </h1>
+              {notice.subtitle && (
+                <p className="text-xs sm:text-sm text-slate-600 max-w-xl mx-auto leading-relaxed">
+                  {notice.subtitle}
+                </p>
+              )}
+            </div>
 
           {/* Intro Sections */}
           {introSections.map((section) => (
@@ -414,28 +415,29 @@ export const WelcomeNoticeOverlay: React.FC<WelcomeNoticeOverlayProps> = ({
           {closingSections.map((section) => (
             <SectionCard key={section.id} section={section} />
           ))}
+          </div>
         </div>
-      </div>
 
-      {/* Pinned Accessible Bottom Action Bar */}
-      <footer className="shrink-0 bg-white/95 backdrop-blur border-t border-sky-200/80 shadow-[0_-10px_28px_-18px_rgba(11,31,58,0.22)]">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p className="text-xs text-slate-500 text-center sm:text-left hidden sm:block">
-            {isPreview
-              ? 'Preview mode does not mark the live notice as dismissed.'
-              : 'Read the guide above and continue when you are ready.'}
-          </p>
-          <button
-            ref={continueBtnRef}
-            type="button"
-            onClick={onDismiss}
-            className="w-full sm:w-auto min-h-[48px] px-7 py-3 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white text-sm font-bold tracking-wide inline-flex items-center justify-center gap-2.5 shadow-sm transition-all cursor-pointer whitespace-nowrap"
-          >
-            <span>{isPreview ? `CLOSE PREVIEW (${notice.buttonText || 'GOT IT – CONTINUE'})` : (notice.buttonText || 'GOT IT – CONTINUE')}</span>
-            <ArrowRight className="w-4 h-4 shrink-0" />
-          </button>
-        </div>
-      </footer>
+        {/* Pinned Accessible Bottom Action Bar */}
+        <footer className="shrink-0 bg-white/95 backdrop-blur border-t border-sky-200/80 shadow-[0_-10px_28px_-18px_rgba(11,31,58,0.22)]">
+          <div className="px-4 sm:px-6 py-3 sm:py-3.5 flex flex-col sm:flex-row items-center justify-between gap-2.5">
+            <p className="text-[11px] sm:text-xs text-slate-500 text-center sm:text-left hidden sm:block">
+              {isPreview
+                ? 'Preview mode does not mark the live notice as dismissed.'
+                : 'Read the guide above and continue when ready.'}
+            </p>
+            <button
+              ref={continueBtnRef}
+              type="button"
+              onClick={onDismiss}
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-[46px] px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white text-xs sm:text-sm font-bold tracking-wide inline-flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer whitespace-nowrap"
+            >
+              <span>{isPreview ? `CLOSE PREVIEW (${notice.buttonText || 'GOT IT – CONTINUE'})` : (notice.buttonText || 'GOT IT – CONTINUE')}</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </button>
+          </div>
+        </footer>
+      </div>
     </div>
   );
 };

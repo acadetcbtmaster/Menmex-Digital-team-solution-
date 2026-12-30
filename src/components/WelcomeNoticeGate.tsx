@@ -40,7 +40,7 @@ function saveDismissalState(version: number): void {
 }
 
 export const WelcomeNoticeGate: React.FC = () => {
-  const { activeTab, adminUser } = useApp();
+  const { activeTab } = useApp();
   const [notice, setNotice] = useState<WelcomeNoticeContent | null>(null);
   const [publishedVersion, setPublishedVersion] = useState<number>(1);
   const [visible, setVisible] = useState(false);
@@ -85,6 +85,31 @@ export const WelcomeNoticeGate: React.FC = () => {
     };
   }, []);
 
+  // When set to "every_visit", re-show if the user leaves the browser / phone times out and returns later
+  useEffect(() => {
+    if (!notice || !notice.enabled || notice.displayFrequency !== 'every_visit') return;
+    let hiddenAt: number | null = null;
+    const RETURN_TIMEOUT_MS = 90 * 1000;
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+      } else if (document.visibilityState === 'visible' && hiddenAt !== null) {
+        const awayMs = Date.now() - hiddenAt;
+        hiddenAt = null;
+        if (awayMs >= RETURN_TIMEOUT_MS) {
+          setDismissedThisVisit(false);
+          setVisible(true);
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [notice]);
+
   const handleDismiss = () => {
     setVisible(false);
     setDismissedThisVisit(true);
@@ -94,7 +119,7 @@ export const WelcomeNoticeGate: React.FC = () => {
   };
 
   // Never block the admin login screen or authenticated admin dashboard
-  if (activeTab === 'admin' || Boolean(adminUser && activeTab === 'admin')) {
+  if (activeTab === 'admin') {
     return null;
   }
 

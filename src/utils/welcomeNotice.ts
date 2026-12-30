@@ -50,7 +50,7 @@ export const DEFAULT_WELCOME_NOTICE_CONTENT: WelcomeNoticeContent = {
   title: 'WELCOME TO MENMEX DIGITAL SOLUTION',
   subtitle: 'Your Trusted Platform for Digital Document Services.',
   buttonText: 'GOT IT – CONTINUE',
-  displayFrequency: 'once_per_version',
+  displayFrequency: 'every_visit',
   sections: [
     {
       id: 'sec-intro',
@@ -159,7 +159,7 @@ export function sanitizeWelcomeNoticeContent(
     frequencyRaw as WelcomeNoticeDisplayFrequency
   )
     ? (frequencyRaw as WelcomeNoticeDisplayFrequency)
-    : 'once_per_version';
+    : 'every_visit';
 
   const rawSections = Array.isArray(src.sections) ? src.sections : fallback.sections;
   const seenIds = new Set<string>();

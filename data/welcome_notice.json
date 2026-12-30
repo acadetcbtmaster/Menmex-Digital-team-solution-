@@ -1,0 +1,154 @@
+{
+  "draft": {
+    "enabled": true,
+    "brandName": "MENMEX DIGITAL SOLUTION TEAM",
+    "brandTagline": "Your Trusted Platform for Digital Document Services",
+    "title": "WELCOME TO MENMEX DIGITAL SOLUTION",
+    "subtitle": "Your Trusted Platform for Digital Document Services.",
+    "buttonText": "GOT IT – CONTINUE",
+    "displayFrequency": "every_visit",
+    "sections": [
+      {
+        "id": "sec-intro",
+        "kind": "intro",
+        "icon": "layers",
+        "heading": "Welcome to Menmex Digital Solution Team!",
+        "body": "We make it easier for you to access and request various academic, admission, clearance, identification and other essential document services online."
+      },
+      {
+        "id": "sec-step-1",
+        "kind": "step",
+        "icon": "user-plus",
+        "stepLabel": "Step 1",
+        "heading": "SIGN UP OR LOG IN",
+        "body": "If you are a new user, click **Sign Up** to create an account.\n\nIf you already have an account, simply **log in** using your registered details."
+      },
+      {
+        "id": "sec-step-2",
+        "kind": "step",
+        "icon": "layout-dashboard",
+        "stepLabel": "Step 2",
+        "heading": "ACCESS DOCUMENT SERVICES",
+        "body": "After successfully logging in, navigate to your **Dashboard** and locate **Document Service**."
+      },
+      {
+        "id": "sec-step-3",
+        "kind": "step",
+        "icon": "folder-open",
+        "stepLabel": "Step 3",
+        "heading": "SELECT YOUR DOCUMENT CATEGORY",
+        "body": "Click on **Document Service**.\n\nYou will find the available categories, including:\n- Academic and Clearance Documents\n- Other Document Services"
+      },
+      {
+        "id": "sec-step-4",
+        "kind": "step",
+        "icon": "file-check",
+        "stepLabel": "Step 4",
+        "heading": "SELECT YOUR REQUIRED DOCUMENT",
+        "body": "Choose your preferred category to see the available document services.\n\nExamples of available services include:\n- Change of Course\n- JAMB Admission Letter\n- JAMB Original Result\n- Affidavit\n- Parent/Guardian Attestation\n- Local Government Certificate\n- Birth Certificate\n- NYSC Slip\n- And several other document-related services."
+      },
+      {
+        "id": "sec-step-5",
+        "kind": "step",
+        "icon": "credit-card",
+        "stepLabel": "Step 5",
+        "heading": "COMPLETE YOUR REQUEST",
+        "body": "Select your preferred service, review its requirements, proceed with payment where applicable, and carefully provide the requested information.\n\nAfter submitting your application successfully, your request will be received for processing."
+      },
+      {
+        "id": "sec-important",
+        "kind": "important",
+        "icon": "alert-triangle",
+        "stepLabel": "Important Notice",
+        "heading": "IMPORTANT NOTICE",
+        "body": "Please ensure that all information supplied is **correct and accurate**. Provide an **active WhatsApp number** where required so that you can receive updates regarding your document request."
+      },
+      {
+        "id": "sec-closing",
+        "kind": "closing",
+        "icon": "check-circle",
+        "heading": "Thank you for choosing Menmex Digital Solution Team.",
+        "body": "Making Digital Document Services Easier, Faster and More Accessible."
+      }
+    ]
+  },
+  "published": {
+    "enabled": true,
+    "brandName": "MENMEX DIGITAL SOLUTION TEAM",
+    "brandTagline": "Your Trusted Platform for Digital Document Services",
+    "title": "WELCOME TO MENMEX DIGITAL SOLUTION",
+    "subtitle": "Your Trusted Platform for Digital Document Services.",
+    "buttonText": "GOT IT – CONTINUE",
+    "displayFrequency": "every_visit",
+    "sections": [
+      {
+        "id": "sec-intro",
+        "kind": "intro",
+        "icon": "layers",
+        "heading": "Welcome to Menmex Digital Solution Team!",
+        "body": "We make it easier for you to access and request various academic, admission, clearance, identification and other essential document services online."
+      },
+      {
+        "id": "sec-step-1",
+        "kind": "step",
+        "icon": "user-plus",
+        "stepLabel": "Step 1",
+        "heading": "SIGN UP OR LOG IN",
+        "body": "If you are a new user, click **Sign Up** to create an account.\n\nIf you already have an account, simply **log in** using your registered details."
+      },
+      {
+        "id": "sec-step-2",
+        "kind": "step",
+        "icon": "layout-dashboard",
+        "stepLabel": "Step 2",
+        "heading": "ACCESS DOCUMENT SERVICES",
+        "body": "After successfully logging in, navigate to your **Dashboard** and locate **Document Service**."
+      },
+      {
+        "id": "sec-step-3",
+        "kind": "step",
+        "icon": "folder-open",
+        "stepLabel": "Step 3",
+        "heading": "SELECT YOUR DOCUMENT CATEGORY",
+        "body": "Click on **Document Service**.\n\nYou will find the available categories, including:\n- Academic and Clearance Documents\n- Other Document Services"
+      },
+      {
+        "id": "sec-step-4",
+        "kind": "step",
+        "icon": "file-check",
+        "stepLabel": "Step 4",
+        "heading": "SELECT YOUR REQUIRED DOCUMENT",
+        "body": "Choose your preferred category to see the available document services.\n\nExamples of available services include:\n- Change of Course\n- JAMB Admission Letter\n- JAMB Original Result\n- Affidavit\n- Parent/Guardian Attestation\n- Local Government Certificate\n- Birth Certificate\n- NYSC Slip\n- And several other document-related services."
+      },
+      {
+        "id": "sec-step-5",
+        "kind": "step",
+        "icon": "credit-card",
+        "stepLabel": "Step 5",
+        "heading": "COMPLETE YOUR REQUEST",
+        "body": "Select your preferred service, review its requirements, proceed with payment where applicable, and carefully provide the requested information.\n\nAfter submitting your application successfully, your request will be received for processing."
+      },
+      {
+        "id": "sec-important",
+        "kind": "important",
+        "icon": "alert-triangle",
+        "stepLabel": "Important Notice",
+        "heading": "IMPORTANT NOTICE",
+        "body": "Please ensure that all information supplied is **correct and accurate**. Provide an **active WhatsApp number** where required so that you can receive updates regarding your document request."
+      },
+      {
+        "id": "sec-closing",
+        "kind": "closing",
+        "icon": "check-circle",
+        "heading": "Thank you for choosing Menmex Digital Solution Team.",
+        "body": "Making Digital Document Services Easier, Faster and More Accessible."
+      }
+    ]
+  },
+  "publishedVersion": 1,
+  "draftUpdatedAt": "2026-12-30T08:06:41.113Z",
+  "draftUpdatedBy": "System Default",
+  "publishedAt": "2026-12-30T08:06:41.113Z",
+  "publishedBy": "System Default",
+  "updatedAt": "2026-12-30T08:06:41.113Z"
+}

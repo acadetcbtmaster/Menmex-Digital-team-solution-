@@ -41,15 +41,30 @@ function normalizeRecord(raw: any): WelcomeNoticeRecord {
     typeof raw.publishedVersion === 'number' && Number.isFinite(raw.publishedVersion) && raw.publishedVersion >= 1
       ? Math.floor(raw.publishedVersion)
       : 1;
+  const draftUpdatedBy = typeof raw.draftUpdatedBy === 'string' ? raw.draftUpdatedBy : null;
+  const publishedBy = typeof raw.publishedBy === 'string' ? raw.publishedBy : 'System Default';
+
+  // Non-destructive default update: only untouched initial seed switches to every_visit
+  const isUntouchedSeed =
+    publishedVersion === 1 &&
+    publishedBy === 'System Default' &&
+    draftUpdatedBy === 'System Default';
+
+  if (isUntouchedSeed && published.displayFrequency === 'once_per_version') {
+    published.displayFrequency = 'every_visit';
+  }
+  if (isUntouchedSeed && draft.displayFrequency === 'once_per_version') {
+    draft.displayFrequency = 'every_visit';
+  }
 
   return {
     draft,
     published,
     publishedVersion,
     draftUpdatedAt: typeof raw.draftUpdatedAt === 'string' ? raw.draftUpdatedAt : null,
-    draftUpdatedBy: typeof raw.draftUpdatedBy === 'string' ? raw.draftUpdatedBy : null,
+    draftUpdatedBy,
     publishedAt: typeof raw.publishedAt === 'string' ? raw.publishedAt : now,
-    publishedBy: typeof raw.publishedBy === 'string' ? raw.publishedBy : 'System Default',
+    publishedBy,
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : now
   };
 }
