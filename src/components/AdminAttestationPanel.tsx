@@ -22,6 +22,7 @@ import {
   getRequestStatusBadgeClasses,
   getRequestStatusStyle
 } from '../utils/statusStyles.ts';
+import { StatusMessageQuickSend } from './StatusMessageQuickSend.tsx';
 import {
   Search,
   FileText,
@@ -1093,60 +1094,18 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                       </div>
                     </div>
 
-                    {/* Dedicated WhatsApp Quick Response Banner */}
-                    {(() => {
-                      const rawWa = (selectedApp.whatsappNumber || '').trim();
-                      const waFormatted = rawWa ? formatWhatsAppForStorage(rawWa) : '';
-                      const waValid = Boolean(rawWa && isValidWhatsAppNumber(rawWa));
-                      const waMessage = buildApplicationReceivedWhatsAppMessage(
-                        selectedApp.studentFullName || selectedApp.parentFullName,
-                        'Parent/Guardian Attestation Letter',
-                        {
-                          referenceNumber: selectedApp.referenceNumber,
-                          actor: adminUser
-                            ? {
-                                name: adminUser.name,
-                                roleLabel: adminUser.roleLabel || adminUser.role,
-                                adminCode: adminUser.adminCode || (adminUser.isSuperAdmin ? 'SA-001' : ''),
-                                isSuperAdmin: Boolean(adminUser.isSuperAdmin || adminUser.adminRole === 'super_admin')
-                              }
-                            : undefined
-                        }
-                      );
-                      const waHref = waValid ? buildWhatsAppChatUrl(rawWa, waMessage) : null;
-
-                      return (
-                        <div className="mt-3 p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 block">
-                              WhatsApp Number
-                            </span>
-                            {waValid ? (
-                              <span className="font-mono-nums text-sm font-bold text-[#111827] block mt-0.5">
-                                {waFormatted}
-                              </span>
-                            ) : (
-                              <span className="text-xs text-slate-600 block mt-0.5">
-                                {rawWa
-                                  ? `Invalid WhatsApp number format (${rawWa}). Please verify before contacting.`
-                                  : 'No WhatsApp number was provided by this applicant.'}
-                              </span>
-                            )}
-                          </div>
-                          {waHref && (
-                            <a
-                              href={waHref}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shrink-0 transition-colors whitespace-nowrap"
-                            >
-                              <MessageCircle className="w-4 h-4 shrink-0" />
-                              <span>Chat on WhatsApp</span>
-                            </a>
-                          )}
-                        </div>
-                      );
-                    })()}
+                    {/* Categorized Status Message & Direct WhatsApp / Email Sender */}
+                    <div className="mt-3">
+                      <StatusMessageQuickSend
+                        customerName={selectedApp.studentFullName || selectedApp.parentFullName}
+                        serviceTitle="Parent/Guardian Attestation Letter"
+                        referenceNumber={selectedApp.referenceNumber}
+                        currentStatus={selectedApp.status}
+                        whatsappNumber={selectedApp.whatsappNumber}
+                        customerEmail={selectedApp.studentEmail}
+                        defaultNote={selectedApp.correctionNote || selectedApp.rejectionReason || ''}
+                      />
+                    </div>
 
                     {/* Auto-Approval & Email Delivery Status */}
                     {(selectedApp.autoApproveDueAt || selectedApp.autoApproved || selectedApp.autoEmailStatus) && (

@@ -38,10 +38,12 @@ import {
 import { AdminAccountsStore, normalizeAdminCode } from './server/adminAccountsStore.ts';
 import { PasswordResetStore } from './server/passwordResetStore.ts';
 import { WelcomeNoticeStore } from './server/welcomeNoticeStore.ts';
+import { StatusMessageTemplatesStore } from './server/statusMessageTemplatesStore.ts';
 import {
   buildPasswordResetEmailHtml,
   getEmailSetupStatus,
   sendPasswordResetEmail,
+  sendStatusUpdateEmail,
   setEmailBrandingResolver
 } from './server/emailService.ts';
 import { ALL_ADMIN_PERMISSIONS, normalizePermissions } from './src/types/adminAuth.ts';
@@ -264,6 +266,7 @@ async function tryReconnectPostgres(options: { manual?: boolean } = {}): Promise
     adminAccountsStore.setPool(pgPool);
     passwordResetStore.setPool(pgPool);
     welcomeNoticeStore.setPool(pgPool);
+    statusMessageTemplatesStore.setPool(pgPool);
 
     await attestationRepo.initialize();
     await affidavitRepo.initialize();
@@ -271,6 +274,7 @@ async function tryReconnectPostgres(options: { manual?: boolean } = {}): Promise
     await adminAccountsStore.initialize();
     await passwordResetStore.initialize();
     await welcomeNoticeStore.initialize();
+    await statusMessageTemplatesStore.initialize();
 
     clearBackgroundDbReconnect();
     console.log('[DATABASE] Reconnected to Cloud PostgreSQL and reloaded live data.');
@@ -334,6 +338,7 @@ async function initDatabase(): Promise<void> {
       adminAccountsStore.setPool(null);
       passwordResetStore.setPool(null);
       welcomeNoticeStore.setPool(null);
+      statusMessageTemplatesStore.setPool(null);
       activePool.end().catch(() => {});
       if (!unresolvable) {
         scheduleBackgroundDbReconnect();
@@ -369,6 +374,7 @@ async function saveDatabase(data: AppDatabase): Promise<void> {
         adminAccountsStore.setPool(null);
         passwordResetStore.setPool(null);
         welcomeNoticeStore.setPool(null);
+        statusMessageTemplatesStore.setPool(null);
         unreachablePool.end().catch(() => {});
       } else {
         console.error('[DATABASE] Error writing to Cloud PostgreSQL:', err);
@@ -384,6 +390,7 @@ const adminNotificationService = new AdminNotificationService(pgPool);
 const adminAccountsStore = new AdminAccountsStore(pgPool);
 const passwordResetStore = new PasswordResetStore(pgPool);
 const welcomeNoticeStore = new WelcomeNoticeStore(pgPool);
+const statusMessageTemplatesStore = new StatusMessageTemplatesStore(pgPool);
 
 // Resolve live sub-admin active state & permissions on every protected request
 setAdminSessionResolver(async (userId: string) => {
@@ -428,6 +435,7 @@ const dbInitPromise = initDatabase()
   .then(() => adminAccountsStore.initialize())
   .then(() => passwordResetStore.initialize())
   .then(() => welcomeNoticeStore.initialize())
+  .then(() => statusMessageTemplatesStore.initialize())
   .catch(err => console.warn('[DATABASE] Init fallback engaged:', err?.message || err));
 
 app.use(
@@ -546,6 +554,119 @@ app.put(
       });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err?.message || 'Failed to update notice status.' });
+    }
+  }
+);
+
+// ==================== ADMIN STATUS MESSAGE TEMPLATES & DIRECT EMAIL DISPATCH ====================
+
+app.get(
+  '/api/admin/status-messages',
+  requirePermission(['manage_applications', 'site_settings']),
+  async (_req, res) => {
+    try {
+      const templates = await statusMessageTemplatesStore.getTemplates();
+      res.json({ success: true, templates });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to load status message templates.' });
+    }
+  }
+);
+
+app.put(
+  '/api/admin/status-messages',
+  requirePermission(['manage_applications', 'site_settings']),
+  async (req: any, res) => {
+    try {
+      const rawTemplates = req.body?.templates;
+      if (!Array.isArray(rawTemplates)) {
+        return res.status(400).json({ success: false, message: 'Templates array is required.' });
+      }
+      const adminLabel = req.auth?.adminCode
+        ? `${req.auth?.name || 'Administrator'} [${req.auth.adminCode}]`
+        : req.auth?.name || req.auth?.email || 'Administrator';
+      const templates = await statusMessageTemplatesStore.saveTemplates(rawTemplates, adminLabel);
+      res.json({
+        success: true,
+        message: 'Status message templates saved successfully.',
+        templates
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to save status message templates.' });
+    }
+  }
+);
+
+app.post(
+  '/api/admin/status-messages/reset',
+  requirePermission(['manage_applications', 'site_settings']),
+  async (req: any, res) => {
+    try {
+      const adminLabel = req.auth?.adminCode
+        ? `${req.auth?.name || 'Administrator'} [${req.auth.adminCode}]`
+        : req.auth?.name || req.auth?.email || 'Administrator';
+      const templates = await statusMessageTemplatesStore.resetDefaults(adminLabel);
+      res.json({
+        success: true,
+        message: 'Status message templates reset to defaults.',
+        templates
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to reset templates.' });
+    }
+  }
+);
+
+app.post(
+  '/api/admin/status-messages/send-email',
+  requirePermission('manage_applications'),
+  async (req: any, res) => {
+    try {
+      const to = String(req.body?.to || '').trim();
+      const subject = String(req.body?.subject || '').trim().slice(0, 220);
+      const messageBody = String(req.body?.messageBody || '').trim().slice(0, 5000);
+      const statusLabel = String(req.body?.statusLabel || 'Application Update').trim().slice(0, 80);
+      const serviceTitle = String(req.body?.serviceTitle || '').trim().slice(0, 160);
+      const referenceNumber = String(req.body?.referenceNumber || '').trim().slice(0, 80);
+      const category = String(req.body?.category || 'processing').trim();
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+        return res.status(400).json({ success: false, message: 'Please provide a valid recipient email address.' });
+      }
+      if (!messageBody) {
+        return res.status(400).json({ success: false, message: 'Message content cannot be empty.' });
+      }
+
+      const toneMap: Record<string, 'blue' | 'green' | 'amber' | 'navy'> = {
+        received: 'navy',
+        processing: 'blue',
+        review_required: 'amber',
+        approved: 'green',
+        completed: 'green',
+        rejected: 'navy'
+      };
+
+      const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0] || req.protocol || 'http';
+      const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0] || req.get('host') || `localhost:${PORT}`;
+      const result = await sendStatusUpdateEmail({
+        to,
+        serviceTitle: serviceTitle || undefined,
+        referenceNumber: referenceNumber || undefined,
+        statusLabel,
+        subject: subject || `${statusLabel} — ${serviceTitle || 'MENMEX DIGITAL SOLUTION TEAM'}`,
+        messageBody,
+        badgeTone: toneMap[category] || 'blue',
+        overridePublicUrl: `${proto}://${host}`
+      });
+
+      res.status(result.status === 'failed' ? 500 : 200).json({
+        success: result.status !== 'failed',
+        status: result.status,
+        sentTo: result.sentTo,
+        message: result.message
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Unable to send status email.' });
     }
   }
 );

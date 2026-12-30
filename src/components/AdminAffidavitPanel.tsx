@@ -29,6 +29,7 @@ import {
   getAttributionSummary,
   getRequestStatusStyle
 } from '../utils/statusStyles.ts';
+import { StatusMessageQuickSend } from './StatusMessageQuickSend.tsx';
 import { ensureTypedBlob, triggerBlobDownload } from '../utils/fileActions.ts';
 import {
   AlertCircle,
@@ -1669,69 +1670,24 @@ export const AdminAffidavitPanel: React.FC<{ initialTab?: 'applications' | 'cata
                         d.documentCategory === 'signature'
                     ) || null;
                   const rawWaNumber = String(selectedApp.whatsappNumber || snap.whatsappNumber || '').trim();
-                  const formattedWaNumber = rawWaNumber ? formatWhatsAppForStorage(rawWaNumber) : '';
                   const customerFullName =
                     [snap.firstName, snap.middleName, snap.surname].filter(Boolean).join(' ').trim() ||
                     selectedApp.userFullName ||
                     'Applicant';
-                  const waMessage = buildApplicationReceivedWhatsAppMessage(
-                    customerFullName,
-                    selectedApp.affidavitTitleSnapshot,
-                    {
-                      referenceNumber: selectedApp.referenceNumber,
-                      actor: adminUser
-                        ? {
-                            name: adminUser.name,
-                            roleLabel: adminUser.roleLabel || adminUser.role,
-                            adminCode: adminUser.adminCode || (adminUser.isSuperAdmin ? 'SA-001' : ''),
-                            isSuperAdmin: Boolean(adminUser.isSuperAdmin || adminUser.adminRole === 'super_admin')
-                          }
-                        : undefined
-                    }
-                  );
-                  const waChatUrl = rawWaNumber ? buildWhatsAppChatUrl(rawWaNumber, waMessage) : null;
+                  const customerEmailAddr = String(snap.email || selectedApp.userEmail || '').trim();
 
                   return (
                     <div className="space-y-4">
-                      {/* Dedicated Applicant WhatsApp Contact & Quick Response */}
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
-                        <div className="flex items-start gap-2.5 min-w-0">
-                          <span className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                            <MessageCircle className="w-4 h-4" />
-                          </span>
-                          <div className="min-w-0">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
-                              WhatsApp Number
-                            </div>
-                            {rawWaNumber ? (
-                              <div className="text-sm font-bold text-[#111827] font-mono break-all">
-                                {formattedWaNumber || rawWaNumber}
-                              </div>
-                            ) : (
-                              <div className="text-xs font-medium text-slate-600">
-                                No WhatsApp number provided by applicant.
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {waChatUrl ? (
-                          <a
-                            href={waChatUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors shrink-0"
-                          >
-                            <MessageCircle className="w-4 h-4" />
-                            <span>Chat on WhatsApp</span>
-                          </a>
-                        ) : (
-                          <span className="min-h-[34px] px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-[11px] font-semibold text-slate-500 inline-flex items-center justify-center gap-1.5 shrink-0">
-                            <MessageCircle className="w-3.5 h-3.5" />
-                            <span>{rawWaNumber ? 'Invalid WhatsApp Number' : 'Unavailable'}</span>
-                          </span>
-                        )}
-                      </div>
+                      {/* Categorized Status Message & Direct WhatsApp / Email Sender */}
+                      <StatusMessageQuickSend
+                        customerName={customerFullName}
+                        serviceTitle={selectedApp.affidavitTitleSnapshot}
+                        referenceNumber={selectedApp.referenceNumber}
+                        currentStatus={selectedApp.status}
+                        whatsappNumber={rawWaNumber}
+                        customerEmail={customerEmailAddr}
+                        defaultNote={selectedApp.correctionNote || selectedApp.rejectionReason || ''}
+                      />
 
                       <div className="flex flex-col md:flex-row gap-4">
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs flex-1">

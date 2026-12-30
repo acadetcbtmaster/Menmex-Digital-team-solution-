@@ -13,6 +13,7 @@ import { AdminUnifiedApplicationsPanel } from '../components/AdminUnifiedApplica
 import { AdminAccountsPanel } from '../components/AdminAccountsPanel.tsx';
 import { EmailSetupPanel } from '../components/EmailSetupPanel.tsx';
 import { AdminWelcomeNoticePanel } from '../components/AdminWelcomeNoticePanel.tsx';
+import { AdminStatusMessagesPanel } from '../components/AdminStatusMessagesPanel.tsx';
 import { 
   ShieldCheck, 
   Lock, 
@@ -96,12 +97,12 @@ export const AdminDashboardView: React.FC = () => {
   const [passwordChangeStatus, setPasswordChangeStatus] = useState<{ type: 'idle' | 'loading' | 'success' | 'error'; message?: string }>({ type: 'idle' });
 
   // Organized Admin Navigation (RBAC-filtered per admin account)
-  type AdminSection = 'overview' | 'applications' | 'users' | 'services' | 'payments' | 'documents' | 'welcome-notice' | 'settings' | 'admins';
+  type AdminSection = 'overview' | 'applications' | 'status-messages' | 'users' | 'services' | 'payments' | 'documents' | 'welcome-notice' | 'settings' | 'admins';
   const [adminSection, setAdminSection] = useState<AdminSection>('overview');
 
   // Active Admin Sub-Section
   const [activeAdminTab, setActiveAdminTab] = useState<
-    'overview' | 'all-applications' | 'enquiries' | 'attestation' | 'affidavits' | 'articles' | 'projects' | 'services' | 'founder' | 'announcements' | 'contacts' | 'settings' | 'automation' | 'welcome-notice' | 'security' | 'attestation-users' | 'attestation-service' | 'attestation-payments' | 'attestation-documents' | 'document-catalog' | 'affidavit-catalog' | 'document-templates' | 'admin-accounts'
+    'overview' | 'all-applications' | 'status-messages' | 'enquiries' | 'attestation' | 'affidavits' | 'articles' | 'projects' | 'services' | 'founder' | 'announcements' | 'contacts' | 'settings' | 'automation' | 'welcome-notice' | 'security' | 'attestation-users' | 'attestation-service' | 'attestation-payments' | 'attestation-documents' | 'document-catalog' | 'affidavit-catalog' | 'document-templates' | 'admin-accounts'
   >('overview');
 
   const isSuperAdmin = Boolean(
@@ -116,6 +117,7 @@ export const AdminDashboardView: React.FC = () => {
     setAdminSection(section);
     if (section === 'overview') setActiveAdminTab('overview');
     else if (section === 'applications') setActiveAdminTab('all-applications');
+    else if (section === 'status-messages') setActiveAdminTab('status-messages');
     else if (section === 'users') {
       if (hasPerm('manage_users')) setActiveAdminTab('attestation-users');
       else if (hasPerm('manage_applications')) setActiveAdminTab('contacts');
@@ -588,6 +590,7 @@ export const AdminDashboardView: React.FC = () => {
   }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard, visible: true },
     { id: 'applications', label: 'Applications', icon: FileText, visible: hasPerm('manage_applications') },
+    { id: 'status-messages', label: 'Status Messages', icon: MessageCircle, visible: hasPerm('manage_applications') || hasPerm('site_settings') },
     { id: 'users', label: 'Users', icon: Users, visible: hasPerm('manage_users') || isSuperAdmin },
     { id: 'services', label: 'Services', icon: Briefcase, visible: hasPerm('manage_services') || hasPerm('manage_documents') || hasPerm('manage_content') },
     { id: 'payments', label: 'Payments', icon: CreditCard, visible: hasPerm('manage_payments') },
@@ -1046,6 +1049,10 @@ export const AdminDashboardView: React.FC = () => {
 
           {activeAdminTab === 'welcome-notice' && (hasPerm('site_settings') || hasPerm('manage_content')) && (
             <AdminWelcomeNoticePanel />
+          )}
+
+          {adminSection === 'status-messages' && (hasPerm('manage_applications') || hasPerm('site_settings')) && (
+            <AdminStatusMessagesPanel />
           )}
 
           {adminSection === 'admins' && isSuperAdmin && <AdminAccountsPanel />}

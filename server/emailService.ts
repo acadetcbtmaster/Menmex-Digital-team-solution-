@@ -743,3 +743,70 @@ export async function sendVerificationEmail(params: {
   });
 }
 
+export async function sendStatusUpdateEmail(params: {
+  to: string;
+  customerName?: string;
+  serviceTitle?: string;
+  referenceNumber?: string;
+  statusLabel: string;
+  subject: string;
+  messageBody: string;
+  badgeTone?: 'blue' | 'green' | 'amber' | 'navy';
+  overridePublicUrl?: string;
+}): Promise<ManualDeliveryEmailResult> {
+  const branding = getResolvedEmailBranding(params.overridePublicUrl);
+  const safeBodyLines = String(params.messageBody || '')
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => line.trimEnd());
+
+  // Build paragraph blocks while preserving blank-line spacing
+  const introParagraphs: string[] = [];
+  let buffer: string[] = [];
+  for (const line of safeBodyLines) {
+    if (!line.trim()) {
+      if (buffer.length > 0) {
+        introParagraphs.push(buffer.map((l) => escapeEmailHtml(l)).join('<br />'));
+        buffer = [];
+      }
+    } else {
+      buffer.push(line);
+    }
+  }
+  if (buffer.length > 0) {
+    introParagraphs.push(buffer.map((l) => escapeEmailHtml(l)).join('<br />'));
+  }
+
+  const detailRows: { label: string; value: string; monospace?: boolean }[] = [];
+  if (params.serviceTitle) detailRows.push({ label: 'Service', value: params.serviceTitle });
+  if (params.referenceNumber) detailRows.push({ label: 'Reference', value: params.referenceNumber, monospace: true });
+  detailRows.push({ label: 'Status', value: params.statusLabel });
+
+  const portalUrl = `${branding.publicAppUrl.replace(/\/$/, '')}/?view=student-portal`;
+  const cleanSubject = String(params.subject || '').trim() || `Application Update — ${params.statusLabel}`;
+
+  const html = renderBrandedEmailHtml({
+    branding,
+    preheader: `${params.statusLabel}: ${params.serviceTitle || 'Your application update'}`,
+    eyebrow: 'Application Update',
+    title: params.statusLabel,
+    subtitle: params.serviceTitle || 'MENMEX DIGITAL SOLUTION TEAM',
+    badgeText: params.statusLabel,
+    badgeTone: params.badgeTone || 'blue',
+    greetingName: '',
+    introParagraphs,
+    detailRows,
+    buttons: [{ label: 'Open My Portal', url: portalUrl, variant: 'primary' }],
+    securityNote:
+      'If you have any questions about this update, simply reply to this email or contact us on WhatsApp.',
+    footerReason: 'You received this email because of an active application with MENMEX DIGITAL SOLUTION TEAM.'
+  });
+
+  return sendEmailMessage({
+    to: params.to,
+    subject: cleanSubject,
+    text: params.messageBody,
+    html,
+    logTag: 'STATUS_UPDATE_EMAIL'
+  });
+}
