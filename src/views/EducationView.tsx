@@ -49,7 +49,7 @@ export const EducationView: React.FC = () => {
   const handleShareWhatsApp = (e: React.MouseEvent, title: string) => {
     e.stopPropagation();
     const text = encodeURIComponent(
-      `*${title}*\n\nRead official update from MNX Educational Information Centre:\n${window.location.origin}#education`
+      `*${title}*\n\nRead update from MENMEX DIGITAL SOLUTION Educational Information Centre:\n${window.location.origin}#education`
     );
     window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
   };
@@ -284,10 +284,10 @@ export const EducationView: React.FC = () => {
               Direct Application & Verification Support
             </span>
             <h3 className="text-xl font-bold text-[#111827]">
-              Stuck on Your O'Level Upload, Profile Code, or Screening Portal?
+              Require Assistance With Your Admission or Portal Process?
             </h3>
             <p className="text-xs sm:text-sm text-slate-600">
-              Submit your enquiry to the MenMex Educational Assistance Desk for direct, accredited procedural support.
+              Submit your enquiry to the MENMEX DIGITAL SOLUTION advisory desk for guidance on O'Level uploads, profile codes, or screening requirements.
             </p>
           </div>
 

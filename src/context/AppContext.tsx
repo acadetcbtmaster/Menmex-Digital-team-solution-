@@ -606,7 +606,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       slug: (article.title || 'untitled').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, ''),
       category: article.category || 'Educational News',
       isOfficialAnnouncement: Boolean(article.isOfficialAnnouncement),
-      officialSource: article.officialSource || 'MNX DIGITAL TEAM SOLUTIONS Educational Advisory',
+      officialSource: article.officialSource || 'MENMEX DIGITAL SOLUTION Educational Advisory',
       officialSourceUrl: article.officialSourceUrl || '',
       publishDate: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
       readTime: article.readTime || '4 min read',
@@ -614,7 +614,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       content: article.content || '',
       featuredImage: article.featuredImage || '',
       tags: Array.isArray(article.tags) ? article.tags : ['Admissions', 'Updates'],
-      author: article.author || 'Isaiah (MNX DIGITAL TEAM SOLUTIONS)',
+      author: article.author || 'Isaiah — MENMEX DIGITAL SOLUTION',
       views: 1
     };
     const updatedDb = { ...data, articles: [newArt, ...data.articles] };

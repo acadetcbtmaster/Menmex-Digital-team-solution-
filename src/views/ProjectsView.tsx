@@ -36,14 +36,14 @@ export const ProjectsView: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-[#EFF6FF] rounded-3xl p-7 sm:p-10 border border-sky-200/70">
           <div className="max-w-3xl space-y-3">
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-sky-200 text-xs font-semibold text-[#2563EB]">
-              Digital Engineering & Platforms
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-sky-200 text-xs font-bold text-[#2563EB]">
+              Projects &amp; Portfolio
             </span>
-            <h1 className="text-2xl sm:text-4xl font-extrabold text-[#111827] tracking-tight">
-              Our Projects & Portfolio
+            <h1 className="text-2xl sm:text-4xl font-bold text-[#111827] tracking-tight">
+              Projects &amp; Portfolio
             </h1>
             <p className="text-slate-600 text-sm leading-relaxed">
-              Explore selected digital platforms, examination engines, school management suites, and commercial applications engineered or managed by MenMex Digital Solution Team.
+              Selected web platforms, examination portals, school management tools, and business applications developed or managed by MENMEX DIGITAL SOLUTION.
             </p>
           </div>
         </div>
@@ -153,7 +153,7 @@ export const ProjectsView: React.FC = () => {
 
               <div className="px-6 py-4 border-t border-[#E5E7EB] flex items-center justify-between">
                 <span className="text-xs text-slate-500">
-                  Managed by MenMex Digital
+                  Managed by MENMEX DIGITAL SOLUTION
                 </span>
 
                 {project.externalUrl ? (
@@ -179,22 +179,22 @@ export const ProjectsView: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-[#EFF6FF] rounded-3xl p-7 sm:p-9 border border-sky-200/70 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="space-y-1.5 max-w-2xl">
-            <span className="text-[#2563EB] text-xs font-semibold uppercase tracking-wider block">
-              Custom Engineering & Architecture
+            <span className="text-[#2563EB] text-xs font-bold uppercase tracking-wider block">
+              Web Development Services
             </span>
             <h3 className="text-xl font-bold text-[#111827]">
-              Do You Require a Custom Web Platform or School Portal?
+              Require a Website or Institutional Portal?
             </h3>
             <p className="text-xs sm:text-sm text-slate-600">
-              We design and engineer bespoke web platforms, CBT examination engines, school portals, and digital marketplaces tailored to your workflow.
+              We build business websites, school portals, examination systems, and custom web applications based on your project scope.
             </p>
           </div>
 
           <button
             onClick={handleCommissionProject}
-            className="px-6 py-2.5 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] hover:opacity-95 text-white font-semibold text-xs sm:text-sm rounded-xl transition-opacity cursor-pointer shrink-0"
+            className="px-6 py-2.5 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] hover:opacity-95 text-white font-bold text-xs sm:text-sm rounded-xl transition-opacity cursor-pointer shrink-0"
           >
-            Commission a Platform
+            Request a Project Quote
           </button>
         </div>
       </section>

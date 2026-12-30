@@ -89,7 +89,7 @@ const AppContent: React.FC = () => {
       {!hidePublicChrome && (
         <aside aria-label="WhatsApp quick support">
           <a
-            href={`https://wa.me/${(data?.settings?.contactDetails?.whatsapp || '07053157243').replace(/^0/, '234').replace(/[^0-9]/g, '')}?text=Hello%20MenMex%20Digital%20Solution%20Team,%20I%20need%20assistance.`}
+            href={`https://wa.me/${(data?.settings?.contactDetails?.whatsapp || '07053157243').replace(/^0/, '234').replace(/[^0-9]/g, '')}?text=Hello%20MENMEX%20DIGITAL%20SOLUTION%2C%20I%20would%20like%20assistance.`}
             target="_blank"
             rel="noopener noreferrer"
             className="fixed bottom-5 right-5 z-40 bg-emerald-600 hover:bg-emerald-700 text-white p-3.5 rounded-full shadow-lg transition-all flex items-center gap-2 group cursor-pointer"

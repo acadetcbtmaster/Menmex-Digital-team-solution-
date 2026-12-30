@@ -144,14 +144,14 @@ export const ConsultancyView: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-[#EFF6FF] rounded-3xl p-7 sm:p-10 border border-sky-200/70">
           <div className="max-w-3xl space-y-3">
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-sky-200 text-xs font-semibold text-[#2563EB]">
-              Professional Service Enquiry System
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-sky-200 text-xs font-bold text-[#2563EB]">
+              Service Enquiry
             </span>
-            <h1 className="text-2xl sm:text-4xl font-extrabold text-[#111827] tracking-tight">
-              Request Professional Online Consultancy
+            <h1 className="text-2xl sm:text-4xl font-bold text-[#111827] tracking-tight">
+              Request Online Consultancy
             </h1>
             <p className="text-slate-600 text-sm leading-relaxed">
-              Submit your specific educational, registration, or software inquiry directly to our advisory desk. Every submission generates an official tracking reference.
+              Submit your educational, registration, or technology enquiry to the MENMEX DIGITAL SOLUTION advisory desk. Each submission receives a tracking reference number.
             </p>
           </div>
         </div>
@@ -289,9 +289,9 @@ export const ConsultancyView: React.FC = () => {
               <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-950 text-xs flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
-                  <span className="font-bold block">Instant 3-Channel Automated Dispatch</span>
+                  <span className="font-bold block">Direct Notification</span>
                   <p className="text-emerald-800 text-[11px] leading-relaxed">
-                    Upon submission, your request is automatically dispatched to our Admin Dashboard, Email, and WhatsApp.
+                    Once submitted, your enquiry is logged in our admin queue and forwarded to our advisory team via email and WhatsApp.
                   </p>
                 </div>
               </div>
@@ -303,11 +303,11 @@ export const ConsultancyView: React.FC = () => {
                   className="w-full py-3 px-6 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] hover:opacity-95 text-white font-bold text-xs sm:text-sm rounded-xl transition-opacity flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   <Send className="w-4 h-4" />
-                  <span>{submitting ? 'Routing to Admin, Email & WhatsApp...' : 'Submit & Automatically Notify Team'}</span>
+                  <span>{submitting ? 'Submitting Enquiry...' : 'Submit Enquiry'}</span>
                 </button>
                 <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500 mt-2.5">
                   <Lock className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Private and encrypted transmission. Never shared publicly.</span>
+                  <span>Submitted details are kept confidential and used only to respond to your request.</span>
                 </div>
               </div>
             </form>
@@ -379,38 +379,38 @@ export const ConsultancyView: React.FC = () => {
               )}
             </div>
 
-            {/* Commitment Card */}
+            {/* Service Standard Card */}
             <div className="bg-[#EFF6FF] rounded-3xl p-6 border border-sky-200/70 space-y-4">
-              <span className="text-[#2563EB] text-xs font-semibold uppercase tracking-wider block">
-                The MenMex Commitment
+              <span className="text-[#2563EB] text-xs font-bold uppercase tracking-wider block">
+                MENMEX DIGITAL SOLUTION
               </span>
               <h3 className="text-base font-bold text-[#111827] leading-tight">
-                Accredited Verification & Transparent Service
+                Our Advisory Standard
               </h3>
               <div className="space-y-2.5 text-xs text-slate-700">
                 <div className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
-                  <span>Verified institutional cross-checking against official portals.</span>
+                  <span>Requirements checked against official institutional portals where applicable.</span>
                 </div>
                 <div className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
-                  <span>Dedicated assignment to a domain specialist advisor.</span>
+                  <span>Each enquiry reviewed and tracked by reference number.</span>
                 </div>
                 <div className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
-                  <span>Immediate follow-up via WhatsApp or scheduled telephone call.</span>
+                  <span>Follow-up provided via WhatsApp, email, or telephone.</span>
                 </div>
               </div>
 
               <div className="pt-2 border-t border-sky-200/70">
                 <a
-                  href={`https://wa.me/${(data?.settings?.contactDetails?.whatsapp || '07053157243').replace(/^0/, '234').replace(/[^0-9]/g, '')}?text=Hello%20Menmex%20Digital%20Solution%20team%20network,%20I%20have%20an%20urgent%20enquiry.`}
+                  href={`https://wa.me/${(data?.settings?.contactDetails?.whatsapp || '07053157243').replace(/^0/, '234').replace(/[^0-9]/g, '')}?text=Hello%20MENMEX%20DIGITAL%20SOLUTION%2C%20I%20have%20an%20enquiry.`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
-                  <span>Need Immediate WhatsApp Help?</span>
+                  <span>Contact via WhatsApp</span>
                 </a>
               </div>
             </div>

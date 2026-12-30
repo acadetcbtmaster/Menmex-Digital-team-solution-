@@ -47,7 +47,7 @@ export const DocumentServicesView: React.FC = () => {
             <ArrowLeft className="w-4 h-4" />
             <span>Back</span>
           </button>
-          <span className="text-xs font-medium text-slate-500">MenMex Portal</span>
+          <span className="text-xs font-normal text-slate-500">MENMEX DIGITAL SOLUTION</span>
         </div>
 
         {/* Page Title & Subtitle */}
@@ -55,11 +55,11 @@ export const DocumentServicesView: React.FC = () => {
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center mb-3">
             <FileText className="w-6 h-6" />
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111827] tracking-tight">
-            DOCUMENT SERVICES
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#111827] tracking-tight">
+            Document Services
           </h1>
           <p className="text-sm sm:text-base text-slate-600 max-w-2xl leading-relaxed">
-            Explore and access the documents and official digital services you need, all in one place.
+            Browse available document categories to review requirements, fees, and submit an online application.
           </p>
         </div>
 

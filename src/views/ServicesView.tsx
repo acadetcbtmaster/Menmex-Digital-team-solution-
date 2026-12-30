@@ -45,14 +45,14 @@ export const ServicesView: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-[#EFF6FF] rounded-3xl p-7 sm:p-10 border border-sky-200/70">
           <div className="max-w-3xl space-y-3">
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-sky-200 text-xs font-semibold text-[#2563EB]">
-              Capabilities & Service Departments
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-sky-200 text-xs font-bold text-[#2563EB]">
+              Service Departments
             </span>
-            <h1 className="text-2xl sm:text-4xl font-extrabold text-[#111827] tracking-tight">
-              Our Services & Business Departments
+            <h1 className="text-2xl sm:text-4xl font-bold text-[#111827] tracking-tight">
+              Services &amp; Departments
             </h1>
             <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-              MenMex Digital Solution Team delivers student document processing, admission support, web engineering, and consultancy across dedicated departments.
+              MENMEX DIGITAL SOLUTION delivers online document processing, admission support, web development, and advisory services through structured departments.
             </p>
           </div>
         </div>
@@ -79,8 +79,8 @@ export const ServicesView: React.FC = () => {
               <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8] transition-colors">
                 Document Services
               </h2>
-              <p className="text-xs sm:text-sm font-semibold text-[#1E293B] leading-relaxed">
-                Explore and access official affidavits, attestation letters, and verified student document categories in one place.
+              <p className="text-xs sm:text-sm font-normal text-[#1E293B] leading-relaxed">
+                Access affidavits, Parent/Guardian Attestation letters, and other available document application categories.
               </p>
             </div>
           </div>
@@ -128,9 +128,9 @@ export const ServicesView: React.FC = () => {
 
                   {/* Target Clients */}
                   <div className="pt-1">
-                    <span className="text-[11px] font-extrabold text-[#0F172A] uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                    <span className="text-[11px] font-bold text-[#0F172A] uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
                       <Users className="w-3.5 h-3.5 text-[#1D4ED8]" />
-                      <span>Primary Beneficiaries</span>
+                      <span>Who This Service Is For</span>
                     </span>
                     <div className="flex flex-wrap gap-1.5">
                       {service.targetClients.map((client, idx) => (
@@ -167,9 +167,9 @@ export const ServicesView: React.FC = () => {
                     ))}
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-sky-200/80 flex items-center justify-between text-[11px] text-slate-600 font-semibold">
-                    <span>Direct Consultancy Available</span>
-                    <span className="font-extrabold text-emerald-700">Active & Servicing</span>
+                  <div className="mt-4 pt-3 border-t border-sky-200/80 flex items-center justify-between text-[11px] text-slate-600 font-normal">
+                    <span>Direct Advisory Support Available</span>
+                    <span className="font-bold text-emerald-700">Available</span>
                   </div>
                 </div>
 
@@ -183,10 +183,10 @@ export const ServicesView: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
         <div className="bg-[#EFF6FF] rounded-3xl p-8 border border-sky-200/70 max-w-3xl mx-auto space-y-3">
           <h3 className="text-lg sm:text-xl font-bold text-[#111827]">
-            Need a Custom Combination of Services?
+            Require Multiple Services or a Custom Scope?
           </h3>
           <p className="text-xs sm:text-sm text-slate-600">
-            We structure integrated solutions — from document processing and admission guidance to full school portals and business automation.
+            Submit a single enquiry describing your requirements, and our team will outline the appropriate process, fees, and timeline.
           </p>
           <div className="pt-2">
             <button
@@ -194,9 +194,9 @@ export const ServicesView: React.FC = () => {
                 setActiveTab('consultancy');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="px-6 py-2.5 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] hover:opacity-95 text-white font-semibold text-xs sm:text-sm rounded-xl transition-opacity cursor-pointer"
+              className="px-6 py-2.5 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] hover:opacity-95 text-white font-bold text-xs sm:text-sm rounded-xl transition-opacity cursor-pointer"
             >
-              Open Unified Consultancy Form
+              Submit a Service Enquiry
             </button>
           </div>
         </div>

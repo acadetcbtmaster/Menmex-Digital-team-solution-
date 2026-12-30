@@ -29,7 +29,7 @@ export const EnquirySuccessModal: React.FC<EnquirySuccessModalProps> = ({
     const rawNum = data?.settings?.contactDetails?.whatsapp || '07053157243';
     const cleanNum = rawNum.replace(/^0/, '234').replace(/[^0-9]/g, '');
     const text = encodeURIComponent(
-      `Hello Menmex Digital Solution team network,\n\nMy name is ${fullName}. I just submitted an online request regarding *${serviceCategory}*.\n\nMy Reference Number is: *${referenceNumber}*.\n\nPlease advise on next steps.`
+      `Hello MENMEX DIGITAL SOLUTION,\n\nMy name is ${fullName}. I have submitted an enquiry regarding *${serviceCategory}*.\n\nReference Number: *${referenceNumber}*.\n\nPlease advise on the next steps.`
     );
     window.open(`https://wa.me/${cleanNum}?text=${text}`, '_blank');
   };
@@ -48,10 +48,10 @@ export const EnquirySuccessModal: React.FC<EnquirySuccessModalProps> = ({
             <CheckCircle className="w-6 h-6" />
           </div>
           <h2 className="text-xl font-bold tracking-tight text-[#111827]">
-            Request Automatically Dispatched
+            Enquiry Submitted
           </h2>
-          <p className="text-xs text-[#2563EB] mt-1 font-medium">
-            Multi-channel notification sent: Admin Panel, Email & WhatsApp
+          <p className="text-xs text-[#2563EB] mt-1 font-normal">
+            Your request has been logged and forwarded to our team.
           </p>
         </div>
 
@@ -81,44 +81,44 @@ export const EnquirySuccessModal: React.FC<EnquirySuccessModalProps> = ({
 
           <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 space-y-2 text-xs">
             <span className="font-bold text-emerald-950 text-[11px] uppercase tracking-wider block">
-              Automated Website Dispatch Status
+              Submission Status
             </span>
-            <div className="flex items-center gap-2 text-emerald-900 font-medium">
+            <div className="flex items-center gap-2 text-emerald-900 font-normal">
               <CheckCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span>Admin Panel: Instant request logged & active</span>
+              <span>Admin Panel: Request recorded with tracking reference</span>
             </div>
-            <div className="flex items-center gap-2 text-emerald-900 font-medium">
+            <div className="flex items-center gap-2 text-emerald-900 font-normal">
               <CheckCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span>Email: Direct alert sent to executive inbox</span>
+              <span>Email: Notification sent to our support inbox</span>
             </div>
-            <div className="flex items-center gap-2 text-emerald-900 font-medium">
+            <div className="flex items-center gap-2 text-emerald-900 font-normal">
               <CheckCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span>WhatsApp: Automated notification sent</span>
+              <span>WhatsApp: Alert queued for follow-up</span>
             </div>
           </div>
 
           <div className="text-xs text-slate-600 space-y-1.5 leading-relaxed">
             <p>
-              Your request has been saved and routed directly to our team.
+              Please retain your reference number for follow-up enquiries.
             </p>
             <p>
-              The <strong>{serviceCategory}</strong> team will follow up via WhatsApp or Email.
+              Our <strong>{serviceCategory}</strong> desk will respond via WhatsApp or email.
             </p>
           </div>
 
           <div className="space-y-2 pt-1">
             <button
               onClick={handleOpenWhatsApp}
-              className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <MessageCircle className="w-4 h-4" />
-              <span>Chat Direct on WhatsApp (Optional)</span>
+              <span>Contact Us on WhatsApp</span>
             </button>
             <button
               onClick={onClose}
-              className="w-full py-2.5 px-4 bg-[#EFF6FF] hover:bg-sky-100 text-[#2563EB] font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2.5 px-4 bg-[#EFF6FF] hover:bg-sky-100 text-[#2563EB] font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <span>Back to MenMex Portal</span>
+              <span>Return to Portal</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

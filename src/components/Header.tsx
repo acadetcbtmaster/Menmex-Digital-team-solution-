@@ -16,14 +16,14 @@ export const Header: React.FC = () => {
 
   const allDrawerLinks = [
     { id: 'home', label: 'Home' },
-    { id: 'services', label: 'Our Services' },
+    { id: 'services', label: 'Services' },
     { id: 'document-services', label: 'Document Services' },
-    { id: 'education', label: 'Educational Updates' },
+    { id: 'education', label: 'Educational Information' },
     { id: 'projects', label: 'Projects' },
-    { id: 'resources', label: 'Resources' },
+    { id: 'resources', label: 'Resources & FAQs' },
     { id: 'consultancy', label: 'Consultancy' },
-    { id: 'about', label: 'About MenMex' },
-    { id: 'contact', label: 'Contact Support' }
+    { id: 'about', label: 'About Us' },
+    { id: 'contact', label: 'Contact Us' }
   ];
 
   const handleNavClick = (id: string) => {
@@ -36,7 +36,7 @@ export const Header: React.FC = () => {
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E5E7EB] text-[#111827]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between gap-3 h-16 min-w-0">
-          {/* Left: MenMex Logo & Branding */}
+          {/* Left: MENMEX DIGITAL SOLUTION Logo & Branding */}
           <button
             type="button"
             onClick={() => handleNavClick('home')}
@@ -45,20 +45,20 @@ export const Header: React.FC = () => {
             {data?.settings?.logoUrl ? (
               <img
                 src={data.settings.logoUrl}
-                alt={data?.settings?.brandName || 'MenMex Logo'}
+                alt="MENMEX DIGITAL SOLUTION Logo"
                 className="h-9 w-9 rounded-xl object-contain border border-[#E5E7EB] bg-[#EFF6FF] p-1 shrink-0"
               />
             ) : (
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] flex items-center justify-center text-white font-extrabold text-sm shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] flex items-center justify-center text-white font-bold text-sm shrink-0">
                 M
               </div>
             )}
             <div className="flex flex-col min-w-0 leading-tight">
-              <span className="text-sm sm:text-base font-extrabold tracking-tight text-[#111827] truncate">
-                MenMex
+              <span className="text-xs sm:text-sm font-bold tracking-tight text-[#111827] truncate">
+                MENMEX DIGITAL
               </span>
-              <span className="text-[11px] font-medium text-slate-500 truncate">
-                Digital Solution Team
+              <span className="text-[11px] font-bold text-[#2563EB] tracking-wide truncate">
+                SOLUTION
               </span>
             </div>
           </button>

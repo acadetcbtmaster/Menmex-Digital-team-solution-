@@ -32,26 +32,26 @@ export const Footer: React.FC = () => {
               {data?.settings?.logoUrl ? (
                 <img
                   src={data.settings.logoUrl}
-                  alt={data?.settings?.brandName || 'MenMex Logo'}
+                  alt="MENMEX DIGITAL SOLUTION Logo"
                   className="h-9 w-9 rounded-xl object-contain border border-[#E5E7EB] bg-[#EFF6FF] p-1 shrink-0"
                 />
               ) : (
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] flex items-center justify-center text-white font-extrabold text-sm shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] flex items-center justify-center text-white font-bold text-sm shrink-0">
                   M
                 </div>
               )}
               <div>
-                <div className="text-sm sm:text-base font-extrabold text-[#111827]">
-                  MenMex Digital Solution Team
+                <div className="text-sm sm:text-base font-bold text-[#111827]">
+                  MENMEX DIGITAL SOLUTION
                 </div>
                 <div className="text-xs text-slate-500">
-                  Student & Digital Solution Platform
+                  Digital Documentation &amp; Advisory Services
                 </div>
               </div>
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed max-w-sm">
-              Reliable online student documentation, admission support, educational guidance, and digital services.
+              Online document processing, educational information, registration assistance, web development, and advisory services for students, individuals, and organisations.
             </p>
 
             <div className="space-y-1.5 text-xs text-[#111827]">
@@ -78,41 +78,56 @@ export const Footer: React.FC = () => {
           {/* Quick Links */}
           <div className="md:col-span-3 space-y-2.5">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#111827]">
-              Platform
+              Quick Links
             </h3>
             <ul className="space-y-2 text-xs">
               <li>
-                <button type="button" onClick={() => handleNav('attestation')} className="hover:text-[#2563EB] cursor-pointer">
+                <button type="button" onClick={() => handleNav('document-services')} className="font-normal hover:text-[#2563EB] cursor-pointer">
+                  Document Services
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => handleNav('attestation')} className="font-normal hover:text-[#2563EB] cursor-pointer">
                   Parent/Guardian Attestation
                 </button>
               </li>
               <li>
-                <button type="button" onClick={() => handleNav('student-portal')} className="hover:text-[#2563EB] cursor-pointer">
-                  Student Dashboard
+                <button type="button" onClick={() => handleNav('student-portal')} className="font-normal hover:text-[#2563EB] cursor-pointer">
+                  User Dashboard
                 </button>
               </li>
               <li>
-                <button type="button" onClick={() => handleNav('services')} className="hover:text-[#2563EB] cursor-pointer">
-                  Our Services
+                <button type="button" onClick={() => handleNav('services')} className="font-normal hover:text-[#2563EB] cursor-pointer">
+                  Services
                 </button>
               </li>
               <li>
-                <button type="button" onClick={() => handleNav('education')} className="hover:text-[#2563EB] cursor-pointer">
+                <button type="button" onClick={() => handleNav('education')} className="font-normal hover:text-[#2563EB] cursor-pointer">
                   Educational Information
                 </button>
               </li>
               <li>
-                <button type="button" onClick={() => handleNav('about')} className="hover:text-[#2563EB] cursor-pointer">
+                <button type="button" onClick={() => handleNav('resources')} className="font-normal hover:text-[#2563EB] cursor-pointer">
+                  FAQs &amp; Resources
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => handleNav('about')} className="font-normal hover:text-[#2563EB] cursor-pointer">
                   About Us
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => handleNav('contact')} className="font-normal hover:text-[#2563EB] cursor-pointer">
+                  Contact Us
                 </button>
               </li>
             </ul>
           </div>
 
-          {/* Socials & Support */}
+          {/* Contact & Channels */}
           <div className="md:col-span-4 space-y-2.5">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#111827]">
-              Connect With Us
+              Official Channels
             </h3>
             <div className="flex flex-wrap gap-2">
               {socialLinks.map((social) => (
@@ -121,7 +136,7 @@ export const Footer: React.FC = () => {
                   href={social.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#EFF6FF] hover:bg-blue-100/70 text-[#2563EB] text-xs font-semibold border border-[#E5E7EB] transition-colors"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#EFF6FF] hover:bg-blue-100/70 text-[#2563EB] text-xs font-bold border border-[#E5E7EB] transition-colors"
                 >
                   <span>{social.label}</span>
                   <ArrowUpRight className="w-3 h-3" />
@@ -133,9 +148,9 @@ export const Footer: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleNav('about')}
-                className="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-[#2563EB] cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-normal text-slate-600 hover:text-[#2563EB] cursor-pointer"
               >
-                <span>Founder: {data?.founder?.name || 'Isaiah (MenMex)'}</span>
+                <span>Founder: {data?.founder?.name || 'Isaiah — MENMEX DIGITAL SOLUTION'}</span>
                 <VerifiedBadge size="xs" />
               </button>
             </div>
@@ -143,10 +158,10 @@ export const Footer: React.FC = () => {
         </div>
 
         <div className="mt-8 pt-6 border-t border-[#E5E7EB] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-          <p>© {currentYear} MenMex Digital Solution Team. All rights reserved.</p>
+          <p>© {currentYear} MENMEX DIGITAL SOLUTION. All rights reserved.</p>
           <div className="flex items-center gap-3">
             <span className="font-mono-nums text-[11px] text-slate-500">
-              {(data?.settings?.websiteViews ?? 1428).toLocaleString()} platform visits
+              {(data?.settings?.websiteViews ?? 1428).toLocaleString()} site visits
             </span>
             <button
               type="button"

@@ -49,17 +49,17 @@ export const AboutView: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-[#EFF6FF] rounded-3xl p-7 sm:p-10 border border-sky-200/70">
           <div className="max-w-3xl space-y-3">
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-sky-200 text-xs font-semibold text-[#2563EB]">
-              Corporate Overview & Identity
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-sky-200 text-xs font-bold text-[#2563EB]">
+              About the Organisation
             </span>
-            <h1 className="text-2xl sm:text-4xl font-extrabold text-[#111827] tracking-tight">
-              About Menmex Digital Solution team network
+            <h1 className="text-2xl sm:text-4xl font-bold text-[#111827] tracking-tight">
+              About MENMEX DIGITAL SOLUTION
             </h1>
-            <p className="text-[#2563EB] text-sm sm:text-base font-medium italic">
-              "{data.settings.brandSlogan}"
+            <p className="text-[#2563EB] text-sm sm:text-base font-bold">
+              {data.settings.brandSlogan}
             </p>
             <p className="text-slate-600 text-sm leading-relaxed">
-              Menmex Digital Solution team network is a multi-service digital solutions, online consultancy, and student document platform operating across technology, education, information dissemination, and business development.
+              MENMEX DIGITAL SOLUTION is a digital services, document processing, and advisory organisation serving students, individuals, educational institutions, and businesses. We combine online application workflows with direct advisory support to handle documentation, registration assistance, educational information, and web development.
             </p>
           </div>
         </div>
@@ -73,11 +73,11 @@ export const AboutView: React.FC = () => {
               <Compass className="w-6 h-6" />
             </div>
             <div>
-              <span className="text-[11px] font-bold text-[#2563EB] uppercase tracking-wider">Strategic Destination</span>
-              <h2 className="text-xl font-bold text-[#111827] mt-0.5">Vision Statement</h2>
+              <span className="text-[11px] font-bold text-[#2563EB] uppercase tracking-wider">Direction</span>
+              <h2 className="text-xl font-bold text-[#111827] mt-0.5">Our Vision</h2>
             </div>
             <p className="text-slate-600 text-sm leading-relaxed">
-              "To become a recognised and trusted digital solutions and information brand, empowering individuals and businesses through technology, accessible information, professional services and innovation."
+              To be a dependable digital services and educational information organisation known for accurate documentation, clear communication, and practical technology support.
             </p>
           </div>
 
@@ -86,11 +86,11 @@ export const AboutView: React.FC = () => {
               <Target className="w-6 h-6" />
             </div>
             <div>
-              <span className="text-[11px] font-bold text-[#2563EB] uppercase tracking-wider">Purpose & Execution</span>
-              <h2 className="text-xl font-bold text-[#111827] mt-0.5">Mission Statement</h2>
+              <span className="text-[11px] font-bold text-[#2563EB] uppercase tracking-wider">Purpose</span>
+              <h2 className="text-xl font-bold text-[#111827] mt-0.5">Our Mission</h2>
             </div>
             <p className="text-slate-600 text-sm leading-relaxed">
-              "To simplify digital processes, provide accessible and reliable information, deliver practical technology solutions and support individuals and organisations in achieving their educational, professional and business objectives."
+              To provide structured online document services, timely educational information, and practical digital solutions that help students, individuals, and organisations complete essential processes accurately.
             </p>
           </div>
         </div>
@@ -100,14 +100,14 @@ export const AboutView: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-white rounded-3xl border border-[#E5E7EB] p-7 sm:p-9 space-y-6">
           <div>
-            <span className="text-xs font-semibold text-[#2563EB] uppercase tracking-wider">
-              Strategic Blueprint
+            <span className="text-xs font-bold text-[#2563EB] uppercase tracking-wider">
+              What We Do
             </span>
             <h2 className="text-2xl font-bold text-[#111827] tracking-tight mt-1">
               Core Objectives
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 mt-1">
-              The foundational targets guiding our day-to-day operations and advisory services.
+              The operational priorities guiding our services and client support desk.
             </p>
           </div>
 
@@ -155,7 +155,7 @@ export const AboutView: React.FC = () => {
 
               <div className="mt-3 flex items-center gap-2 flex-wrap">
                 <GoogleVerifiedBusinessCard
-                  businessName={data.founder.googleBusinessName || 'Menmex Digital team solution Network'}
+                  businessName={data.founder.googleBusinessName || 'MENMEX DIGITAL SOLUTION'}
                   category={data.founder.googleBusinessCategory || 'Educational consultant'}
                   verificationText={data.founder.googleVerificationText || 'You manage this Business Profile'}
                 />
@@ -179,7 +179,7 @@ export const AboutView: React.FC = () => {
                   <div className="relative">
                     <img
                       src={data.founder.founderImage}
-                      alt={data?.founder?.name || 'Isaiah (MNX DIGITAL TEAM SOLUTIONS)'}
+                      alt={data?.founder?.name || 'Isaiah — MENMEX DIGITAL SOLUTION'}
                       className="w-full aspect-square rounded-2xl object-cover border-2 border-[#38BDF8]"
                       referrerPolicy="no-referrer"
                     />
@@ -237,7 +237,7 @@ export const AboutView: React.FC = () => {
                 </div>
 
                 <div className="text-xs text-slate-600">
-                  <span className="font-semibold text-[#111827] block">Menmex Digital team solution Network</span>
+                  <span className="font-bold text-[#111827] block">MENMEX DIGITAL SOLUTION</span>
                   <span>Educational consultant · Managed by Isaiah</span>
                 </div>
 
@@ -266,9 +266,9 @@ export const AboutView: React.FC = () => {
                     onClick={() => {
                       if (navigator.share) {
                         navigator.share({
-                          title: 'Menmex Digital Solution team network',
+                          title: 'MENMEX DIGITAL SOLUTION',
                           url: window.location.href,
-                          text: 'Menmex Digital team solution Network - Educational consultant & Digital Services',
+                          text: 'MENMEX DIGITAL SOLUTION — Document Services, Educational Information & Digital Advisory',
                         }).catch(() => {});
                       } else {
                         navigator.clipboard.writeText(window.location.href);
@@ -384,12 +384,12 @@ export const AboutView: React.FC = () => {
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div className="p-4 rounded-2xl bg-[#EFF6FF] border border-sky-200/70">
-                    <span className="font-bold text-[#111827] block">MNX EduPortal & CBT Platform</span>
-                    <span className="text-slate-600 text-[11px] mt-0.5 block">High-concurrency online examination and screening portal.</span>
+                    <span className="font-bold text-[#111827] block">MENMEX EduPortal &amp; CBT Platform</span>
+                    <span className="text-slate-600 text-[11px] mt-0.5 block">Online examination and institutional screening portal.</span>
                   </div>
                   <div className="p-4 rounded-2xl bg-[#EFF6FF] border border-sky-200/70">
-                    <span className="font-bold text-[#111827] block">Educational Verification Advisory</span>
-                    <span className="text-slate-600 text-[11px] mt-0.5 block">Nationwide guidance on JAMB CAPS, Post-UTME, and attestation letters.</span>
+                    <span className="font-bold text-[#111827] block">Educational Advisory Services</span>
+                    <span className="text-slate-600 text-[11px] mt-0.5 block">Guidance on JAMB CAPS, Post-UTME screening, and attestation documentation.</span>
                   </div>
                 </div>
               </div>
@@ -402,14 +402,14 @@ export const AboutView: React.FC = () => {
       {/* 5. Target Audience */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto mb-8 space-y-1.5">
-          <span className="text-xs font-semibold text-[#2563EB] uppercase tracking-wider">
+          <span className="text-xs font-bold text-[#2563EB] uppercase tracking-wider">
             Who We Serve
           </span>
           <h2 className="text-2xl font-bold text-[#111827] tracking-tight">
-            Target Audience & Client Communities
+            Client Groups
           </h2>
           <p className="text-sm text-slate-600">
-            Tailored digital frameworks addressing the distinct requirements of each audience segment.
+            Our services are structured to support the practical needs of each client group.
           </p>
         </div>
 
@@ -428,29 +428,29 @@ export const AboutView: React.FC = () => {
         </div>
       </section>
 
-      {/* 6. Core Brand Values */}
+      {/* 6. Commitment to Service Delivery */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-[#EFF6FF] rounded-3xl p-7 sm:p-10 border border-sky-200/70">
           <div className="max-w-2xl mb-8 space-y-1">
-            <span className="text-xs font-semibold text-[#2563EB] uppercase tracking-wider block">
-              Ethical Standards
+            <span className="text-xs font-bold text-[#2563EB] uppercase tracking-wider block">
+              Standards of Practice
             </span>
             <h2 className="text-2xl font-bold text-[#111827] tracking-tight">
-              6 Core Brand Values
+              Commitment to Service Delivery
             </h2>
             <p className="text-xs sm:text-sm text-slate-600">
-              Upholding excellence, transparency, and dependable execution in every digital encounter.
+              The principles applied to every application, enquiry, and project managed by MENMEX DIGITAL SOLUTION.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {[
-              { title: '1. Professionalism', desc: 'Maintaining professional standards in service delivery.' },
-              { title: '2. Integrity', desc: 'Promoting honesty, transparency and responsible communication.' },
-              { title: '3. Reliability', desc: 'Providing dependable information and services.' },
-              { title: '4. Innovation', desc: 'Embracing technology and improved digital processes.' },
-              { title: '5. Accessibility', desc: 'Making digital services and information easier to access.' },
-              { title: '6. Excellence', desc: 'Maintaining quality in every area of operation.' },
+              { title: '1. Professionalism', desc: 'Maintaining professional standards in communication and service delivery.' },
+              { title: '2. Integrity', desc: 'Conducting operations honestly with clear requirements and transparent fees.' },
+              { title: '3. Reliability', desc: 'Providing accurate information and consistent follow-through on submitted requests.' },
+              { title: '4. Practicality', desc: 'Using clear online processes that reduce unnecessary steps for applicants.' },
+              { title: '5. Accessibility', desc: 'Keeping services and guidance straightforward to access on mobile and desktop devices.' },
+              { title: '6. Accountability', desc: 'Assigning tracking references and maintaining proper records for every enquiry.' },
             ].map((val) => (
               <div key={val.title} className="bg-white p-5 rounded-2xl border border-[#E5E7EB]">
                 <span className="font-bold text-[#111827] text-sm block">{val.title}</span>

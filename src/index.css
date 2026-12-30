@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: Arial, Helvetica, sans-serif;
+  --font-mono: Arial, Helvetica, sans-serif;
+}
+
 :root {
   --brand-sky: #38BDF8;
   --brand-royal: #2563EB;
@@ -13,7 +18,9 @@
 @layer base {
   html,
   body {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: Arial, Helvetica, sans-serif;
+    font-weight: 400;
+    font-style: normal;
     background-color: #ffffff;
     color: #111827;
     scroll-behavior: smooth;
@@ -22,6 +29,29 @@
     width: 100%;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: Arial, Helvetica, sans-serif;
+    font-weight: 700;
+    font-style: normal;
+  }
+
+  p {
+    font-family: Arial, Helvetica, sans-serif;
+    font-weight: 400;
+    line-height: 1.6;
+  }
+
+  button {
+    font-family: Arial, Helvetica, sans-serif;
+    font-weight: 700;
+  }
+
+  label {
+    font-family: Arial, Helvetica, sans-serif;
   }
 
   *,
@@ -41,7 +71,7 @@
 }
 
 .font-mono-nums {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: Arial, Helvetica, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 

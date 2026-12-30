@@ -149,11 +149,11 @@ export const AttestationServiceView: React.FC = () => {
               {(service?.requirements && service.requirements.length > 0
                 ? service.requirements
                 : [
-                    'Active student account on MenMex',
+                    'Active user account on MENMEX DIGITAL SOLUTION',
                     'Complete institutional recipient details (Institution, Designation, Address, City, State)',
                     'Student full name and official registration number',
-                    'Parent or Guardian details and residential address',
-                    'Make the required processing payment'
+                    'Parent or guardian details and residential address',
+                    'Completed payment verification for the required processing fee'
                   ]
               ).map((req, idx) => (
                 <li key={idx} className="flex items-start gap-2.5 leading-relaxed">

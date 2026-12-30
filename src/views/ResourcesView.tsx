@@ -55,28 +55,28 @@ export const ResourcesView: React.FC = () => {
   const faqs = [
     {
       q: "Why is my JAMB CAPS showing 'Not Admitted' even though I scored above the departmental cut-off?",
-      a: "Admission is processed in batches (Merit, Catchment, ELDS). Reasons may include pending O'Level upload verification, subject combination mismatch on JAMB IBASS, quota exhaustion, or institutional delay in transmitting candidate rosters. MenMex can verify your CAPS status.",
+      a: "Admission is processed in batches (Merit, Catchment, ELDS). Common reasons include pending O'Level upload verification, a subject combination mismatch on JAMB IBASS, quota limits, or delayed submission of institutional lists. MENMEX DIGITAL SOLUTION can review your CAPS status with you.",
     },
     {
       q: "Can I upload my O'Level results to JAMB CAPS by myself using a smartphone?",
-      a: "No. JAMB regulations prohibit uploading O'Level certificates via personal smartphones. Uploads must be authenticated through an accredited JAMB CBT centre.",
+      a: "No. JAMB regulations prohibit uploading O'Level certificates via personal smartphones. Uploads must be completed through an accredited JAMB CBT centre.",
     },
     {
-      q: 'What is the difference between an Official Announcement and General Guidance on MenMex?',
-      a: 'Official announcements are statutory directives issued directly by authorities like JAMB or Federal Ministries and linked to the regulatory source. General guidance represents step-by-step advisory authored by MenMex consultants.',
+      q: 'What is the difference between an Official Announcement and General Guidance on this website?',
+      a: 'Official announcements summarise directives published by regulatory bodies such as JAMB or Federal Ministries and link to the official source. General guidance covers step-by-step advice prepared by the MENMEX DIGITAL SOLUTION advisory team.',
     },
     {
-      q: 'How does the MenMex Parent/Guardian Attestation service work?',
-      a: 'Create a student account, select Parent/Guardian Attestation, complete payment verification, fill in your institution, student, and parent/guardian details, and download your official A4 PDF letter once approved by the admin team.',
+      q: 'How does the Parent/Guardian Attestation Letter service work?',
+      a: 'Create or sign in to your user account, select Parent/Guardian Attestation Letter, complete payment verification, submit your institution, student, and parent or guardian details, and download your approved A4 PDF letter once processed.',
     },
     {
-      q: 'What types of websites and software does MenMex Digital Solution Team develop?',
-      a: 'MenMex builds corporate business websites, school portals, CBT examination platforms, e-commerce marketplaces, and customized workflow automation systems.',
+      q: 'What types of websites and software does MENMEX DIGITAL SOLUTION develop?',
+      a: 'We build corporate websites, school portals, CBT examination platforms, online storefronts, and custom web applications tailored to organisational requirements.',
     },
   ];
 
   const handleDownloadChecklist = (title: string) => {
-    const content = `# MENMEX DIGITAL SOLUTION TEAM - OFFICIAL CHECKLIST\n\nTitle: ${title}\nPublished by: MNX Educational Advisory\nDate: 2026\n\n1. Ensure NIN is correctly linked to your active mobile telephone line.\n2. Confirm exact UTME subject combinations via JAMB IBASS.\n3. Always upload verified O'Level grades at an accredited CBT centre.\n4. Monitor JAMB CAPS regularly on desktop view.\n\nNeed assistance? Reach MenMex Consultancy Desk.`;
+    const content = `# MENMEX DIGITAL SOLUTION - OFFICIAL CHECKLIST\n\nTitle: ${title}\nPublished by: MENMEX DIGITAL SOLUTION Educational Advisory\nDate: 2026\n\n1. Ensure NIN is correctly linked to your active mobile telephone line.\n2. Confirm exact UTME subject combinations via JAMB IBASS.\n3. Always upload verified O'Level grades at an accredited CBT centre.\n4. Monitor JAMB CAPS regularly on desktop view.\n\nNeed assistance? Contact the MENMEX DIGITAL SOLUTION support desk.`;
     const blob = new Blob([content], { type: 'text/markdown' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -169,7 +169,7 @@ export const ResourcesView: React.FC = () => {
               Actionable Process Guides & Documents
             </h2>
             <p className="text-xs sm:text-sm text-slate-600">
-              Download summary instructions curated by the MenMex Educational Advisory Desk.
+              Download reference checklists prepared by the MENMEX DIGITAL SOLUTION educational advisory team.
             </p>
           </div>
 
@@ -258,16 +258,16 @@ export const ResourcesView: React.FC = () => {
 
           <div className="pt-4 text-center">
             <p className="text-xs text-slate-500 mb-3">
-              Don't see your specific question addressed here?
+              If your question is not answered above, you may submit a direct enquiry.
             </p>
             <button
               onClick={() => {
                 setActiveTab('consultancy');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="px-6 py-2.5 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] hover:opacity-95 text-white text-xs sm:text-sm font-semibold rounded-xl transition-opacity cursor-pointer inline-flex items-center gap-2"
+              className="px-6 py-2.5 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] hover:opacity-95 text-white text-xs sm:text-sm font-bold rounded-xl transition-opacity cursor-pointer inline-flex items-center gap-2"
             >
-              <span>Submit a Direct Inquiry to Our Desk</span>
+              <span>Submit an Enquiry</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

@@ -53,14 +53,14 @@ export const ContactView: React.FC = () => {
       });
 
       if (res.success) {
-        setSuccessMsg('Your message has been delivered to Menmex Digital Solution team network. Automated alerts have been routed to our admin panel, email, and WhatsApp.');
+        setSuccessMsg('Your message has been received by MENMEX DIGITAL SOLUTION. Our support team will respond using the contact details you provided.');
         setName('');
         setEmail('');
         setPhone('');
         setSubject('');
         setMessage('');
       } else {
-        setErrorMsg(res.message || 'Could not deliver message.');
+        setErrorMsg(res.message || 'Unable to submit your message. Please try again.');
       }
     } catch {
       setErrorMsg('Network error delivering message.');
@@ -76,14 +76,14 @@ export const ContactView: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-[#EFF6FF] rounded-3xl p-7 sm:p-10 border border-sky-200/70">
           <div className="max-w-3xl space-y-3">
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-sky-200 text-xs font-semibold text-[#2563EB]">
-              Direct Communication Desk
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-sky-200 text-xs font-bold text-[#2563EB]">
+              Contact &amp; Support
             </span>
-            <h1 className="text-2xl sm:text-4xl font-extrabold text-[#111827] tracking-tight">
-              Contact Menmex Digital Solution team network
+            <h1 className="text-2xl sm:text-4xl font-bold text-[#111827] tracking-tight">
+              Contact MENMEX DIGITAL SOLUTION
             </h1>
             <p className="text-slate-600 text-sm leading-relaxed">
-              Reach our student support and digital consultancy desks directly via official channels, WhatsApp chat, email, or the contact form below.
+              Reach our support and advisory desk via telephone, WhatsApp, email, or the enquiry form below.
             </p>
           </div>
         </div>
@@ -97,11 +97,11 @@ export const ContactView: React.FC = () => {
           <div className="lg:col-span-5 space-y-6">
             <div className="bg-white rounded-3xl border border-[#E5E7EB] p-6 sm:p-7 space-y-5">
               <div>
-                <span className="text-xs font-semibold text-[#2563EB] uppercase tracking-wider block">
-                  Official Registry Details
+                <span className="text-xs font-bold text-[#2563EB] uppercase tracking-wider block">
+                  Official Details
                 </span>
                 <h2 className="text-xl font-bold text-[#111827] mt-0.5">
-                  Corporate Contact Information
+                  Contact Information
                 </h2>
               </div>
 
@@ -125,12 +125,12 @@ export const ContactView: React.FC = () => {
                   <div>
                     <span className="text-slate-500 text-xs block">WhatsApp Advisory Desk</span>
                     <a
-                      href={`https://wa.me/${data.settings.contactDetails.whatsapp.replace(/^0/, '234').replace(/[^0-9]/g, '')}?text=Hello%20Menmex%20Digital%20Solution%20team%20network,%20I%20would%20like%20to%20reach%20your%20consultancy%20desk.`}
+                      href={`https://wa.me/${data.settings.contactDetails.whatsapp.replace(/^0/, '234').replace(/[^0-9]/g, '')}?text=Hello%20MENMEX%20DIGITAL%20SOLUTION%2C%20I%20would%20like%20to%20reach%20your%20support%20desk.`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-semibold text-emerald-700 hover:underline"
+                      className="font-bold text-emerald-700 hover:underline"
                     >
-                      {data.settings.contactDetails.whatsapp} (Instant Chat)
+                      {data.settings.contactDetails.whatsapp} (WhatsApp)
                     </a>
                   </div>
                 </div>
@@ -174,13 +174,13 @@ export const ContactView: React.FC = () => {
 
               <div className="pt-1">
                 <a
-                  href={`https://wa.me/${data.settings.contactDetails.whatsapp.replace(/^0/, '234').replace(/[^0-9]/g, '')}?text=Hello%20Menmex%20Digital%20Solution%20team%20network,%20I%20am%20contacting%20you%20from%20your%20official%20website.`}
+                  href={`https://wa.me/${data.settings.contactDetails.whatsapp.replace(/^0/, '234').replace(/[^0-9]/g, '')}?text=Hello%20MENMEX%20DIGITAL%20SOLUTION%2C%20I%20am%20contacting%20you%20via%20your%20website.`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <MessageCircle className="w-4 h-4" />
-                  <span>Open Direct WhatsApp Conversation</span>
+                  <span>Contact on WhatsApp</span>
                 </a>
               </div>
             </div>
@@ -333,9 +333,9 @@ export const ContactView: React.FC = () => {
               <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-950 text-xs flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
-                  <span className="font-bold block">Automated Dispatch Enabled</span>
+                  <span className="font-bold block">Direct Delivery</span>
                   <p className="text-emerald-800 text-[11px] leading-relaxed">
-                    This form automatically alerts our team via Admin Dashboard, Email, and WhatsApp instantly.
+                    Submitted enquiries are recorded in our support queue and forwarded to our team via email and WhatsApp notification.
                   </p>
                 </div>
               </div>
@@ -347,7 +347,7 @@ export const ContactView: React.FC = () => {
                   className="w-full py-3 px-6 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] hover:opacity-95 text-white font-bold text-xs sm:text-sm rounded-xl transition-opacity flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   <Send className="w-4 h-4" />
-                  <span>{submitting ? 'Transmitting to Admin, Email & WhatsApp...' : 'Transmit Message to MenMex'}</span>
+                  <span>{submitting ? 'Sending Message...' : 'Send Message'}</span>
                 </button>
               </div>
             </form>
