@@ -392,19 +392,31 @@ const passwordResetStore = new PasswordResetStore(pgPool);
 const welcomeNoticeStore = new WelcomeNoticeStore(pgPool);
 const statusMessageTemplatesStore = new StatusMessageTemplatesStore(pgPool);
 
+const RESERVED_SUB_ADMIN_TITLE_RE = /^(super\s*admin(istrator)?(\s*\(founder\s*&\s*ceo\))?|founder(\s*&\s*ceo)?|ceo)$/i;
+
+function sanitizeSubAdminRoleLabel(raw: string | null | undefined): string {
+  const cleaned = String(raw || '').trim();
+  if (!cleaned || RESERVED_SUB_ADMIN_TITLE_RE.test(cleaned)) {
+    return 'Admin';
+  }
+  return cleaned;
+}
+
 // Resolve live sub-admin active state & permissions on every protected request
 setAdminSessionResolver(async (userId: string) => {
   const acc = await adminAccountsStore.findById(userId);
   if (!acc || !acc.isActive) return null;
+  const effectiveIsSuper = Boolean(acc.isSuperAdmin && acc.id === 'admin');
+  const effectiveCode = await adminAccountsStore.ensureAdminCode(acc.id, acc.adminCode, effectiveIsSuper);
   return {
     active: true,
-    isSuperAdmin: acc.isSuperAdmin,
-    permissions: acc.isSuperAdmin ? [...ALL_ADMIN_PERMISSIONS] : acc.permissions,
+    isSuperAdmin: effectiveIsSuper,
+    permissions: effectiveIsSuper ? [...ALL_ADMIN_PERMISSIONS] : acc.permissions,
     fullName: acc.fullName,
     email: acc.email,
     username: acc.username,
-    roleLabel: acc.isSuperAdmin ? 'Super Admin (Founder & CEO)' : acc.roleLabel,
-    adminCode: acc.adminCode || (acc.isSuperAdmin ? 'SA-001' : '')
+    roleLabel: effectiveIsSuper ? 'Super Admin (Founder & CEO)' : sanitizeSubAdminRoleLabel(acc.roleLabel),
+    adminCode: effectiveIsSuper ? 'SA-001' : effectiveCode
   };
 });
 
@@ -933,15 +945,18 @@ app.post('/api/auth/login', async (req, res) => {
         return res.status(401).json({ success: false, message: 'Incorrect email/username or password.' });
       }
       await adminAccountsStore.touchLastLogin(subAdmin.id);
-      const perms = subAdmin.isSuperAdmin ? [...ALL_ADMIN_PERMISSIONS] : normalizePermissions(subAdmin.permissions);
-      const effectiveRoleLabel = subAdmin.isSuperAdmin ? 'Super Admin (Founder & CEO)' : (subAdmin.roleLabel || 'Administrator');
-      const effectiveCode = subAdmin.adminCode || (subAdmin.isSuperAdmin ? 'SA-001' : '');
+      const effectiveIsSuper = Boolean(subAdmin.isSuperAdmin && subAdmin.id === 'admin');
+      const perms = effectiveIsSuper ? [...ALL_ADMIN_PERMISSIONS] : normalizePermissions(subAdmin.permissions);
+      const effectiveRoleLabel = effectiveIsSuper
+        ? 'Super Admin (Founder & CEO)'
+        : sanitizeSubAdminRoleLabel(subAdmin.roleLabel);
+      const effectiveCode = await adminAccountsStore.ensureAdminCode(subAdmin.id, subAdmin.adminCode, effectiveIsSuper);
       const token = signSessionToken({
         userId: subAdmin.id,
         role: 'admin',
         name: subAdmin.fullName,
         email: subAdmin.email,
-        adminRole: subAdmin.isSuperAdmin ? 'super_admin' : 'sub_admin',
+        adminRole: effectiveIsSuper ? 'super_admin' : 'sub_admin',
         roleLabel: effectiveRoleLabel,
         adminCode: effectiveCode,
         permissions: perms
@@ -959,8 +974,8 @@ app.post('/api/auth/login', async (req, res) => {
           name: subAdmin.fullName,
           role: effectiveRoleLabel,
           roleLabel: effectiveRoleLabel,
-          isSuperAdmin: subAdmin.isSuperAdmin,
-          adminRole: subAdmin.isSuperAdmin ? 'super_admin' : 'sub_admin',
+          isSuperAdmin: effectiveIsSuper,
+          adminRole: effectiveIsSuper ? 'super_admin' : 'sub_admin',
           permissions: perms
         }
       });
@@ -1040,18 +1055,19 @@ app.get('/api/auth/me', async (req, res) => {
     clearAdminSessionCookie(res);
     return res.status(401).json({ success: false, message: 'Administrator account is no longer active.' });
   }
+  const strictSuper = Boolean(resolved.isSuperAdmin && session.userId === 'admin');
   res.json({
     success: true,
     user: {
       id: session.userId,
       username: resolved.username || session.email,
-      adminCode: resolved.adminCode || (resolved.isSuperAdmin ? 'SA-001' : ''),
+      adminCode: strictSuper ? 'SA-001' : (resolved.adminCode || ''),
       email: resolved.email || session.email,
       name: resolved.fullName || session.name || 'Administrator',
-      role: resolved.isSuperAdmin ? 'Super Admin (Founder & CEO)' : (resolved.roleLabel || 'Administrator'),
-      roleLabel: resolved.isSuperAdmin ? 'Super Admin (Founder & CEO)' : (resolved.roleLabel || 'Administrator'),
-      isSuperAdmin: resolved.isSuperAdmin,
-      adminRole: resolved.isSuperAdmin ? 'super_admin' : 'sub_admin',
+      role: strictSuper ? 'Super Admin (Founder & CEO)' : sanitizeSubAdminRoleLabel(resolved.roleLabel),
+      roleLabel: strictSuper ? 'Super Admin (Founder & CEO)' : sanitizeSubAdminRoleLabel(resolved.roleLabel),
+      isSuperAdmin: strictSuper,
+      adminRole: strictSuper ? 'super_admin' : 'sub_admin',
       permissions: resolved.permissions
     }
   });
@@ -1076,7 +1092,13 @@ app.post('/api/admin/accounts', requireSuperAdmin, async (req: any, res) => {
     const username = rawUsername || email.split('@')[0]?.replace(/[^a-z0-9._-]/g, '') || '';
     const adminCode = normalizeAdminCode(req.body?.adminCode);
     const password = String(req.body?.password || '');
-    const roleLabel = String(req.body?.roleLabel || 'Administrator').trim().slice(0, 80);
+    const roleLabel = String(req.body?.roleLabel || 'Admin').trim().slice(0, 80);
+    if (RESERVED_SUB_ADMIN_TITLE_RE.test(roleLabel)) {
+      return res.status(400).json({
+        success: false,
+        message: 'That title is reserved for the Founder & CEO account. Please choose a staff role such as Application Processor or Application Admin.'
+      });
+    }
     const permissions = normalizePermissions(req.body?.permissions);
     const isActive = req.body?.isActive !== false;
 
@@ -1175,7 +1197,14 @@ app.put('/api/admin/accounts/:id', requireSuperAdmin, async (req, res) => {
       updates.email = em;
     }
     if (req.body?.roleLabel !== undefined) {
-      updates.roleLabel = String(req.body.roleLabel || 'Administrator').trim().slice(0, 80);
+      const nextRole = String(req.body.roleLabel || 'Admin').trim().slice(0, 80);
+      if (!existing.isSuperAdmin && RESERVED_SUB_ADMIN_TITLE_RE.test(nextRole)) {
+        return res.status(400).json({
+          success: false,
+          message: 'That title is reserved for the Founder & CEO account. Please choose a staff role such as Application Processor or Application Admin.'
+        });
+      }
+      updates.roleLabel = nextRole;
     }
     if (req.body?.permissions !== undefined) {
       updates.permissions = normalizePermissions(req.body.permissions);

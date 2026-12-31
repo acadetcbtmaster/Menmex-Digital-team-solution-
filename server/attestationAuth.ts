@@ -42,7 +42,7 @@ export function setAdminSessionResolver(resolver: AdminSessionResolver): void {
 
 export async function resolveActiveAdminSession(session: AuthSessionPayload): Promise<ResolvedAdminSession | null> {
   if (session.role !== 'admin') return null;
-  if (session.userId === 'admin' || session.adminRole === 'super_admin' || !session.adminRole) {
+  if (session.userId === 'admin') {
     return {
       active: true,
       isSuperAdmin: true,
@@ -75,7 +75,7 @@ export async function resolveActiveAdminSession(session: AuthSessionPayload): Pr
     permissions: Array.isArray(session.permissions) ? session.permissions : ['view_overview'],
     fullName: session.name,
     email: session.email,
-    roleLabel: session.roleLabel || 'Administrator',
+    roleLabel: session.roleLabel || 'Admin',
     adminCode: session.adminCode || ''
   };
 }

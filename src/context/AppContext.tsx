@@ -254,9 +254,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         authFetch('/api/auth/me', {}, 'admin')
       ]);
 
+      let loadedAdminFromAuthMe = false;
       if (adminRes.ok) {
         const adminJson = await adminRes.json();
         if (adminJson.success && adminJson.user) {
+          loadedAdminFromAuthMe = true;
           setAdminUser(adminJson.user);
         }
       }
@@ -264,13 +266,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (studentRes.ok) {
         const json = await studentRes.json();
         if (json.success && json.user) {
-          if (json.user.role === 'admin') {
-            setAdminUser({
-              username: 'admin',
-              name: json.user.fullName || 'Isaiah (MNX)',
-              role: 'Super Administrator',
-              permissions: ['manage_content', 'manage_enquiries', 'manage_projects', 'site_settings', 'manage_automation', 'manage_attestations']
-            });
+          if (json.user.role === 'admin' && json.user.id === 'admin') {
+            if (!loadedAdminFromAuthMe) {
+              setAdminUser({
+                id: 'admin',
+                username: 'admin',
+                adminCode: 'SA-001',
+                name: json.user.fullName || 'Isaiah',
+                role: 'Super Admin (Founder & CEO)',
+                roleLabel: 'Super Admin (Founder & CEO)',
+                isSuperAdmin: true,
+                adminRole: 'super_admin',
+                permissions: ['manage_content', 'manage_enquiries', 'manage_projects', 'site_settings', 'manage_automation', 'manage_attestations']
+              });
+            }
             setStudentUser(null);
             setStudentToken(null);
           } else {

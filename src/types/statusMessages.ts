@@ -25,6 +25,7 @@ export const STATUS_MESSAGE_PLACEHOLDERS: { token: string; description: string }
   { token: '{{status}}', description: 'Current status label' },
   { token: '{{adminIntro}}', description: 'Position, name & code of the responding admin' },
   { token: '{{adminName}}', description: 'Logged-in admin name' },
+  { token: '{{adminUsername}}', description: 'Logged-in admin username' },
   { token: '{{adminRole}}', description: 'Logged-in admin role/title' },
   { token: '{{adminCode}}', description: 'Logged-in admin unique code' },
   { token: '{{note}}', description: 'Optional note, correction reason, or update details' },
@@ -210,31 +211,59 @@ export function resolveStatusMessageCategory(status?: string | null): StatusMess
 }
 
 export interface AdminMessageActor {
+  id?: string | null;
+  username?: string | null;
   name?: string | null;
   roleLabel?: string | null;
   adminCode?: string | null;
   isSuperAdmin?: boolean;
 }
 
+const RESERVED_CEO_TITLE_RE = /^(super\s*admin(istrator)?(\s*\(founder\s*&\s*ceo\))?|founder(\s*&\s*ceo)?|ceo)$/i;
+
+function resolveStrictSuperAdmin(actor?: AdminMessageActor | null): boolean {
+  if (!actor) return false;
+  const cleanId = String(actor.id || '').trim();
+  if (cleanId) {
+    return cleanId === 'admin';
+  }
+  return actor.isSuperAdmin === true;
+}
+
+function resolveDisplayRoleForSubAdmin(rawRole: string): string {
+  const cleaned = String(rawRole || '').trim();
+  if (!cleaned || RESERVED_CEO_TITLE_RE.test(cleaned)) {
+    return 'Admin';
+  }
+  return cleaned;
+}
+
 export function buildAdminIntroLine(actor?: AdminMessageActor | null): string {
-  if (!actor || (!actor.name && !actor.roleLabel && !actor.adminCode && !actor.isSuperAdmin)) {
+  if (!actor || (!actor.name && !actor.username && !actor.roleLabel && !actor.adminCode && !actor.isSuperAdmin && !actor.id)) {
     return '';
   }
   const actorName = String(actor.name || '').trim();
   const rawRole = String(actor.roleLabel || '').trim();
-  const isSuper = Boolean(actor.isSuperAdmin || /super\s*admin/i.test(rawRole));
+  const rawUsername = String(actor.username || '').trim();
+  const isSuper = resolveStrictSuperAdmin(actor);
   const code = String(actor.adminCode || '').trim();
-  const codeSegment = code ? ` [Code: ${code}]` : '';
 
   if (isSuper) {
+    const codeSegment = code ? ` [Code: ${code}]` : ' [Code: SA-001]';
     return `I am ${actorName || 'Isaiah'} — Super Admin (Founder & CEO)${codeSegment}, handling your request now.`;
   }
-  const role = rawRole || 'Admin';
+
+  const role = resolveDisplayRoleForSubAdmin(rawRole);
   const displayName = actorName || 'Team Officer';
-  const label = displayName.toLowerCase().startsWith(role.toLowerCase())
-    ? displayName
-    : `${role} ${displayName}`;
-  return `I am ${label}${codeSegment}, responding to your request now.`;
+  const idParts: string[] = [];
+  if (rawUsername && !rawUsername.includes('@') && rawUsername.toLowerCase() !== 'admin') {
+    idParts.push(`@${rawUsername}`);
+  }
+  if (code && code.toUpperCase() !== 'SA-001') {
+    idParts.push(`Code: ${code}`);
+  }
+  const idSegment = idParts.length > 0 ? ` (${idParts.join(' | ')})` : '';
+  return `I am ${displayName} — ${role}${idSegment}, responding to your request now.`;
 }
 
 export function renderStatusMessageTemplate(
@@ -256,12 +285,15 @@ export function renderStatusMessageTemplate(
   const status = String(vars.status || '').trim() || 'Update';
   const rawNote = String(vars.note || '').trim();
   const noteBlock = rawNote ? `\nNote: ${rawNote}\n` : '';
+  const isSuper = resolveStrictSuperAdmin(vars.actor);
   const adminIntro = buildAdminIntroLine(vars.actor);
-  const adminName = String(vars.actor?.name || '').trim() || (vars.actor?.isSuperAdmin ? 'Isaiah' : 'Administrator');
-  const adminRole = vars.actor?.isSuperAdmin
+  const adminName = String(vars.actor?.name || '').trim() || (isSuper ? 'Isaiah' : 'Administrator');
+  const adminUsername = String(vars.actor?.username || '').trim() || (isSuper ? 'admin' : '');
+  const adminRole = isSuper
     ? 'Super Admin (Founder & CEO)'
-    : String(vars.actor?.roleLabel || '').trim() || 'Admin';
-  const adminCode = String(vars.actor?.adminCode || '').trim() || (vars.actor?.isSuperAdmin ? 'SA-001' : '');
+    : resolveDisplayRoleForSubAdmin(String(vars.actor?.roleLabel || ''));
+  const rawCode = String(vars.actor?.adminCode || '').trim();
+  const adminCode = isSuper ? (rawCode || 'SA-001') : (rawCode.toUpperCase() === 'SA-001' ? '' : rawCode);
 
   let rendered = String(rawTemplate || '');
   rendered = rendered
@@ -272,6 +304,7 @@ export function renderStatusMessageTemplate(
     .replace(/\{\{\s*brandName\s*\}\}/gi, brandName)
     .replace(/\{\{\s*adminIntro\s*\}\}/gi, adminIntro)
     .replace(/\{\{\s*adminName\s*\}\}/gi, adminName)
+    .replace(/\{\{\s*adminUsername\s*\}\}/gi, adminUsername)
     .replace(/\{\{\s*adminRole\s*\}\}/gi, adminRole)
     .replace(/\{\{\s*adminCode\s*\}\}/gi, adminCode)
     .replace(/\{\{\s*note\s*\}\}/gi, noteBlock);

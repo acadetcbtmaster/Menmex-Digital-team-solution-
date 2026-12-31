@@ -83,18 +83,25 @@ export const StatusMessageQuickSend: React.FC<StatusMessageQuickSendProps> = ({
     };
   }, [authFetch]);
 
-  const actor = useMemo(
-    () =>
-      adminUser
-        ? {
-            name: adminUser.name,
-            roleLabel: adminUser.roleLabel || adminUser.role,
-            adminCode: adminUser.adminCode || (adminUser.isSuperAdmin ? 'SA-001' : ''),
-            isSuperAdmin: Boolean(adminUser.isSuperAdmin || adminUser.adminRole === 'super_admin')
-          }
-        : undefined,
-    [adminUser]
-  );
+  const actor = useMemo(() => {
+    if (!adminUser) return undefined;
+    const strictIsSuper = Boolean(
+      adminUser.id === 'admin' ||
+        (!adminUser.id && adminUser.isSuperAdmin === true && adminUser.adminRole === 'super_admin')
+    );
+    return {
+      id: adminUser.id || (strictIsSuper ? 'admin' : ''),
+      username: adminUser.username || '',
+      name: adminUser.name,
+      roleLabel: strictIsSuper
+        ? 'Super Admin (Founder & CEO)'
+        : adminUser.roleLabel || adminUser.role || 'Admin',
+      adminCode: strictIsSuper
+        ? adminUser.adminCode || 'SA-001'
+        : adminUser.adminCode || '',
+      isSuperAdmin: strictIsSuper
+    };
+  }, [adminUser]);
 
   const activeTemplate = useMemo(
     () => templates.find((t) => t.category === selectedCategory) || templates[0],

@@ -211,6 +211,18 @@ export class AdminAccountsStore {
     return `ADM-${String(seq).padStart(3, '0')}`;
   }
 
+  public async ensureAdminCode(id: string, currentCode: string | null | undefined, isSuperAdmin: boolean): Promise<string> {
+    const normalized = normalizeAdminCode(currentCode);
+    if (normalized) return normalized;
+    const assigned = isSuperAdmin ? 'SA-001' : await this.generateNextAdminCode();
+    try {
+      await this.update(id, { adminCode: assigned });
+    } catch {
+      // Return generated code even if persistence temporarily fails
+    }
+    return assigned;
+  }
+
   public async findByCode(adminCode: string): Promise<AdminAccountRecord | null> {
     const clean = normalizeAdminCode(adminCode);
     if (!clean) return null;

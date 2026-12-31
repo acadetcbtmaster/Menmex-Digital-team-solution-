@@ -107,7 +107,9 @@ export const AdminDashboardView: React.FC = () => {
   >('overview');
 
   const isSuperAdmin = Boolean(
-    adminUser && (adminUser.isSuperAdmin === true || adminUser.adminRole === 'super_admin' || !adminUser.adminRole)
+    adminUser &&
+      (adminUser.id === 'admin' ||
+        (adminUser.isSuperAdmin === true && adminUser.adminRole === 'super_admin'))
   );
   const hasPerm = (perm: string): boolean => {
     if (isSuperAdmin) return true;

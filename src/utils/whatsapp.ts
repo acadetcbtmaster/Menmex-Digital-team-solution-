@@ -51,11 +51,15 @@ export function toWhatsAppDigits(raw: string | null | undefined): string | null 
 }
 
 export interface AdminWhatsAppActor {
+  id?: string | null;
+  username?: string | null;
   name?: string | null;
   roleLabel?: string | null;
   adminCode?: string | null;
   isSuperAdmin?: boolean;
 }
+
+const RESERVED_CEO_TITLE_RE = /^(super\s*admin(istrator)?(\s*\(founder\s*&\s*ceo\))?|founder(\s*&\s*ceo)?|ceo)$/i;
 
 export interface WhatsAppApplicationMessageOptions {
   referenceNumber?: string | null;
@@ -74,23 +78,30 @@ export function buildApplicationReceivedWhatsAppMessage(
 
   const actor = options?.actor;
   let responderLine = '';
-  if (actor && (actor.name || actor.roleLabel || actor.adminCode || actor.isSuperAdmin)) {
+  if (actor && (actor.name || actor.username || actor.roleLabel || actor.adminCode || actor.isSuperAdmin || actor.id)) {
     const actorName = String(actor.name || '').trim();
     const rawRole = String(actor.roleLabel || '').trim();
-    const isSuper = Boolean(actor.isSuperAdmin || /super\s*admin/i.test(rawRole));
+    const rawUsername = String(actor.username || '').trim();
+    const cleanId = String(actor.id || '').trim();
+    const isSuper = cleanId ? cleanId === 'admin' : actor.isSuperAdmin === true;
     const code = String(actor.adminCode || '').trim();
-    const codeSegment = code ? ` [Code: ${code}]` : '';
 
     if (isSuper) {
       const displayName = actorName || 'Isaiah';
+      const codeSegment = code ? ` [Code: ${code}]` : ' [Code: SA-001]';
       responderLine = `I am ${displayName} — Super Admin (Founder & CEO)${codeSegment}, handling your request now.`;
     } else {
-      const role = rawRole || 'Admin';
+      const role = !rawRole || RESERVED_CEO_TITLE_RE.test(rawRole) ? 'Admin' : rawRole;
       const displayName = actorName || 'Team Officer';
-      const label = displayName.toLowerCase().startsWith(role.toLowerCase())
-        ? displayName
-        : `${role} ${displayName}`;
-      responderLine = `I am ${label}${codeSegment}, responding to your request now.`;
+      const idParts: string[] = [];
+      if (rawUsername && !rawUsername.includes('@') && rawUsername.toLowerCase() !== 'admin') {
+        idParts.push(`@${rawUsername}`);
+      }
+      if (code && code.toUpperCase() !== 'SA-001') {
+        idParts.push(`Code: ${code}`);
+      }
+      const idSegment = idParts.length > 0 ? ` (${idParts.join(' | ')})` : '';
+      responderLine = `I am ${displayName} — ${role}${idSegment}, responding to your request now.`;
     }
   }
 
