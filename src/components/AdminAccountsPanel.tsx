@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  Copy,
   Edit3,
   Eye,
   EyeOff,
+  Key,
   Loader2,
   Plus,
   Shield,
@@ -44,6 +47,66 @@ export const AdminAccountsPanel: React.FC = () => {
     'manage_applications',
     'manage_users'
   ]);
+
+  // Super Admin password reset / temporary password modal
+  const [resetTarget, setResetTarget] = useState<AdminAccountPublic | null>(null);
+  const [customResetPassword, setCustomResetPassword] = useState('');
+  const [resettingPassword, setResettingPassword] = useState(false);
+  const [issuedPassword, setIssuedPassword] = useState<string | null>(null);
+  const [resetError, setResetError] = useState('');
+  const [copiedIssued, setCopiedIssued] = useState(false);
+
+  const openPasswordReset = (acc: AdminAccountPublic) => {
+    setResetTarget(acc);
+    setCustomResetPassword('');
+    setIssuedPassword(null);
+    setResetError('');
+    setCopiedIssued(false);
+  };
+
+  const handleConfirmPasswordReset = async (mode: 'generate' | 'custom') => {
+    if (!resetTarget) return;
+    setResetError('');
+    if (mode === 'custom' && customResetPassword.trim().length < 6) {
+      setResetError('Enter at least 6 characters for a custom password.');
+      return;
+    }
+    setResettingPassword(true);
+    try {
+      const res = await authFetch(
+        `/api/admin/accounts/${encodeURIComponent(resetTarget.id)}/reset-password`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(mode === 'custom' ? { newPassword: customResetPassword.trim() } : {})
+        },
+        'admin'
+      );
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && json.temporaryPassword) {
+        setIssuedPassword(json.temporaryPassword);
+        setCustomResetPassword('');
+        setFeedback({ type: 'success', text: `New password set for ${resetTarget.fullName}.` });
+      } else {
+        setResetError(json?.message || 'Unable to reset administrator password.');
+      }
+    } catch {
+      setResetError('Network error resetting administrator password.');
+    } finally {
+      setResettingPassword(false);
+    }
+  };
+
+  const handleCopyIssued = async () => {
+    if (!issuedPassword) return;
+    try {
+      await navigator.clipboard.writeText(issuedPassword);
+      setCopiedIssued(true);
+      setTimeout(() => setCopiedIssued(false), 2000);
+    } catch {
+      setCopiedIssued(false);
+    }
+  };
 
   const loadAccounts = useCallback(async () => {
     setLoading(true);
@@ -568,6 +631,15 @@ export const AdminAccountsPanel: React.FC = () => {
                   </button>
                   <button
                     type="button"
+                    onClick={() => openPasswordReset(acc)}
+                    className="px-3 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-xs font-bold text-sky-800 inline-flex items-center gap-1.5 cursor-pointer"
+                    title="Generate or set a new password for this admin"
+                  >
+                    <Key className="w-3.5 h-3.5" />
+                    <span>Reset Password</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => void handleToggleActive(acc)}
                     className={`px-3 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
                       acc.isActive
@@ -592,6 +664,126 @@ export const AdminAccountsPanel: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Super Admin: Reset Staff Admin Password Modal */}
+      {resetTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-[#E5E7EB] w-full max-w-md p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
+              <h3 className="text-base font-extrabold text-[#111827] flex items-center gap-2">
+                <Key className="w-5 h-5 text-[#2563EB]" />
+                <span>Reset Admin Password</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setResetTarget(null)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="text-xs text-slate-600 space-y-1.5">
+              <p>
+                Account: <strong className="text-[#111827]">{resetTarget.fullName}</strong>{' '}
+                <span className="font-mono text-slate-500">(@{resetTarget.username})</span>
+              </p>
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                For security, existing passwords are stored one-way encrypted and cannot be viewed. Issue a new temporary password or set a custom one below — it will be shown once for you to copy.
+              </p>
+            </div>
+
+            {resetError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{resetError}</span>
+              </div>
+            )}
+
+            {issuedPassword ? (
+              <div className="space-y-3">
+                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                    New Password Set (Copy Now)
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 px-3 py-2 rounded-xl bg-white border border-emerald-200 font-mono text-sm font-bold text-[#111827] select-all break-all">
+                      {issuedPassword}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyIssued()}
+                      className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    >
+                      {copiedIssued ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedIssued ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-emerald-800">
+                    Share this privately with {resetTarget.fullName}. Once you close this window, it cannot be viewed again.
+                  </p>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setResetTarget(null)}
+                    className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Custom Password (optional, min 6 characters)
+                  </label>
+                  <input
+                    type="text"
+                    value={customResetPassword}
+                    onChange={(e) => setCustomResetPassword(e.target.value)}
+                    placeholder="Leave blank to auto-generate a strong password"
+                    className="w-full min-h-[42px] px-3.5 py-2 border border-slate-300 rounded-xl text-xs font-mono focus:border-[#2563EB] focus:outline-hidden"
+                  />
+                </div>
+                <div className="flex flex-wrap justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setResetTarget(null)}
+                    disabled={resettingPassword}
+                    className="px-4 py-2 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  {customResetPassword.trim().length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleConfirmPasswordReset('custom')}
+                      disabled={resettingPassword}
+                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {resettingPassword && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>Set Custom Password</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleConfirmPasswordReset('generate')}
+                      disabled={resettingPassword}
+                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {resettingPassword && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <Key className="w-3.5 h-3.5" />
+                      <span>Generate Temp Password</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -1239,6 +1240,73 @@ app.delete('/api/admin/accounts/:id', requireSuperAdmin, async (req, res) => {
   }
 });
 
+function generateTemporaryPassword(length = 12): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '!@#$%&*';
+  const all = upper + lower + digits + symbols;
+  const chars = [
+    upper[crypto.randomInt(upper.length)],
+    lower[crypto.randomInt(lower.length)],
+    digits[crypto.randomInt(digits.length)],
+    symbols[crypto.randomInt(symbols.length)]
+  ];
+  while (chars.length < length) {
+    chars.push(all[crypto.randomInt(all.length)]);
+  }
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    const tmp = chars[i];
+    chars[i] = chars[j];
+    chars[j] = tmp;
+  }
+  return chars.join('');
+}
+
+// Super Admin: Issue a new temporary or custom password for a sub-admin account (stored one-way scrypt hashed)
+app.post('/api/admin/accounts/:id/reset-password', requireSuperAdmin, async (req: any, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    const existing = await adminAccountsStore.findById(id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Admin account not found.' });
+    }
+    if (existing.isSuperAdmin || existing.id === 'admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Use the Security tab to change the Super Admin password.'
+      });
+    }
+    const customPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : '';
+    if (customPassword && customPassword.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'Custom password must be at least 6 characters long.'
+      });
+    }
+    const temporaryPassword = customPassword || generateTemporaryPassword(12);
+    await adminAccountsStore.update(id, { passwordHash: hashPassword(temporaryPassword) });
+    await attestationRepo.addAuditLog({
+      id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      applicationId: null,
+      userId: null,
+      actorRole: 'admin',
+      action: 'super_admin_reset_staff_password',
+      details: { targetAdminId: id, targetUsername: existing.username, issuedBy: req.auth?.adminCode || 'SA-001' },
+      createdAt: new Date().toISOString()
+    }).catch(() => {});
+    res.json({
+      success: true,
+      temporaryPassword,
+      account: { id: existing.id, fullName: existing.fullName, username: existing.username, email: existing.email },
+      message: `New password set for ${existing.fullName}. Copy it now — it will not be shown again.`
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Unable to reset admin password.' });
+  }
+});
+
 // Admin Password Update endpoint (Super Admin only)
 app.post('/api/admin/change-password', requireSuperAdmin, async (req, res) => {
   const { currentPassword, newPassword } = req.body;
@@ -1953,6 +2021,117 @@ app.delete('/api/contacts/:id', requirePermission('manage_applications'), async 
   }
   await saveDatabase(db);
   res.json({ success: true, message: 'Contact message deleted permanently.' });
+});
+
+// Admin Edit Customer User Registration Details
+app.put('/api/admin/attestation/users/:id', requirePermission('manage_users'), async (req: any, res) => {
+  try {
+    const userId = String(req.params.id || '').trim();
+    const existing = await attestationRepo.findUserById(userId);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'User account not found.' });
+    }
+    if (existing.role === 'admin' || existing.id === 'admin') {
+      return res.status(403).json({ success: false, message: 'Built-in administrator accounts cannot be edited here.' });
+    }
+
+    const updates: {
+      fullName?: string;
+      email?: string;
+      phoneNumber?: string;
+      emailVerified?: boolean;
+    } = {};
+
+    if (req.body?.fullName !== undefined) {
+      const cleanName = String(req.body.fullName || '').trim().slice(0, 120);
+      if (cleanName.length < 2) {
+        return res.status(400).json({ success: false, message: 'Full name must be at least 2 characters.' });
+      }
+      updates.fullName = cleanName;
+    }
+    if (req.body?.email !== undefined) {
+      const cleanEmail = String(req.body.email || '').trim().toLowerCase().slice(0, 160);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
+      }
+      if (cleanEmail !== existing.email.toLowerCase()) {
+        const dup = await attestationRepo.findUserByEmail(cleanEmail);
+        if (dup && dup.id !== existing.id) {
+          return res.status(409).json({ success: false, message: 'Another account already uses this email address.' });
+        }
+      }
+      updates.email = cleanEmail;
+    }
+    if (req.body?.phoneNumber !== undefined) {
+      const cleanPhone = String(req.body.phoneNumber || '').trim().slice(0, 30);
+      const digits = cleanPhone.replace(/\D/g, '');
+      if (cleanPhone && (digits.length < 7 || digits.length > 15)) {
+        return res.status(400).json({ success: false, message: 'Phone number must contain 7 to 15 digits.' });
+      }
+      updates.phoneNumber = cleanPhone;
+    }
+    if (req.body?.emailVerified !== undefined) {
+      updates.emailVerified = Boolean(req.body.emailVerified);
+    }
+
+    const updated = await attestationRepo.updateUserProfile(userId, updates);
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'User account not found.' });
+    }
+    const { passwordHash: _pw, emailVerificationToken: _tok, ...safeUser } = updated;
+    await attestationRepo.addAuditLog({
+      id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      applicationId: null,
+      userId: existing.id,
+      actorRole: 'admin',
+      action: 'admin_user_updated',
+      details: { updatedBy: req.auth?.adminCode || req.auth?.name || 'admin', fields: Object.keys(updates) },
+      createdAt: new Date().toISOString()
+    }).catch(() => {});
+    res.json({ success: true, user: safeUser, message: 'User account updated successfully.' });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Failed to update user account.' });
+  }
+});
+
+// Super Admin: Issue a new temporary or custom password for a registered customer user (stored one-way scrypt hashed)
+app.post('/api/admin/attestation/users/:id/reset-password', requireSuperAdmin, async (req: any, res) => {
+  try {
+    const userId = String(req.params.id || '').trim();
+    const existing = await attestationRepo.findUserById(userId);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'User account not found.' });
+    }
+    if (existing.role === 'admin' || existing.id === 'admin') {
+      return res.status(403).json({ success: false, message: 'Use the Security tab to change the Super Admin password.' });
+    }
+    const customPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : '';
+    if (customPassword && customPassword.length < 6) {
+      return res.status(400).json({ success: false, message: 'Custom password must be at least 6 characters long.' });
+    }
+    const temporaryPassword = customPassword || generateTemporaryPassword(12);
+    const updated = await attestationRepo.updateUserPassword(userId, hashPassword(temporaryPassword));
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'Unable to update user password.' });
+    }
+    await attestationRepo.addAuditLog({
+      id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      applicationId: null,
+      userId: existing.id,
+      actorRole: 'admin',
+      action: 'super_admin_reset_user_password',
+      details: { targetUserId: userId, email: existing.email, issuedBy: req.auth?.adminCode || 'SA-001' },
+      createdAt: new Date().toISOString()
+    }).catch(() => {});
+    res.json({
+      success: true,
+      temporaryPassword,
+      user: { id: existing.id, fullName: existing.fullName, email: existing.email },
+      message: `New password set for ${existing.fullName}. Copy it now — it will not be shown again.`
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Unable to reset user password.' });
+  }
 });
 
 // Admin Delete Customer User Account (with FK-safe cleanup across PG & local JSON)

@@ -46,7 +46,11 @@ import {
   Info,
   X,
   MessageCircle,
-  Mail
+  Mail,
+  Key,
+  Copy,
+  Check,
+  Save
 } from 'lucide-react';
 
 export type AdminAttestationSubView = 'applications' | 'payments' | 'users' | 'service' | 'documents';
@@ -139,6 +143,29 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
   const [deleteCascadeApp, setDeleteCascadeApp] = useState(false);
   const [deleteUserTarget, setDeleteUserTarget] = useState<UserProfileRecord | null>(null);
   const [deletingUser, setDeletingUser] = useState(false);
+
+  // Edit / inspect user registration details & Super Admin password reset
+  const isSuperAdmin = Boolean(
+    adminUser &&
+      (adminUser.id === 'admin' ||
+        (!adminUser.id && adminUser.isSuperAdmin === true && adminUser.adminRole === 'super_admin'))
+  );
+  const [editUserTarget, setEditUserTarget] = useState<UserProfileRecord | null>(null);
+  const [editUserForm, setEditUserForm] = useState({
+    fullName: '',
+    email: '',
+    phoneNumber: '',
+    emailVerified: false
+  });
+  const [savingUserEdit, setSavingUserEdit] = useState(false);
+  const [editUserError, setEditUserError] = useState('');
+
+  const [resetUserTarget, setResetUserTarget] = useState<UserProfileRecord | null>(null);
+  const [customUserPassword, setCustomUserPassword] = useState('');
+  const [resettingUserPassword, setResettingUserPassword] = useState(false);
+  const [issuedUserPassword, setIssuedUserPassword] = useState<string | null>(null);
+  const [resetUserError, setResetUserError] = useState('');
+  const [copiedUserPassword, setCopiedUserPassword] = useState(false);
 
   // Application filtering, deletion & detail inspection
   const [searchQuery, setSearchQuery] = useState('');
@@ -578,6 +605,104 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
       showToast('error', 'Network error deleting user account.');
     } finally {
       setDeletingUser(false);
+    }
+  };
+
+  const openEditUser = (u: UserProfileRecord) => {
+    setEditUserTarget(u);
+    setEditUserForm({
+      fullName: u.fullName || '',
+      email: u.email || '',
+      phoneNumber: u.phoneNumber || '',
+      emailVerified: Boolean(u.emailVerified)
+    });
+    setEditUserError('');
+  };
+
+  const handleSaveUserEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editUserTarget) return;
+    setEditUserError('');
+    setSavingUserEdit(true);
+    try {
+      const res = await authFetch(
+        `/api/admin/attestation/users/${encodeURIComponent(editUserTarget.id)}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fullName: editUserForm.fullName.trim(),
+            email: editUserForm.email.trim(),
+            phoneNumber: editUserForm.phoneNumber.trim(),
+            emailVerified: editUserForm.emailVerified
+          })
+        },
+        'admin'
+      );
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && json.user) {
+        showToast('success', json.message || 'User account updated.');
+        setEditUserTarget(null);
+        await loadUsers();
+      } else {
+        setEditUserError(json?.message || 'Unable to update user account.');
+      }
+    } catch {
+      setEditUserError('Network error updating user account.');
+    } finally {
+      setSavingUserEdit(false);
+    }
+  };
+
+  const openResetUserPassword = (u: UserProfileRecord) => {
+    setResetUserTarget(u);
+    setCustomUserPassword('');
+    setIssuedUserPassword(null);
+    setResetUserError('');
+    setCopiedUserPassword(false);
+  };
+
+  const handleResetUserPassword = async (mode: 'generate' | 'custom') => {
+    if (!resetUserTarget) return;
+    setResetUserError('');
+    if (mode === 'custom' && customUserPassword.trim().length < 6) {
+      setResetUserError('Enter at least 6 characters for a custom password.');
+      return;
+    }
+    setResettingUserPassword(true);
+    try {
+      const res = await authFetch(
+        `/api/admin/attestation/users/${encodeURIComponent(resetUserTarget.id)}/reset-password`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(mode === 'custom' ? { newPassword: customUserPassword.trim() } : {})
+        },
+        'admin'
+      );
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && json.temporaryPassword) {
+        setIssuedUserPassword(json.temporaryPassword);
+        setCustomUserPassword('');
+        showToast('success', `New password issued for ${resetUserTarget.fullName}.`);
+      } else {
+        setResetUserError(json?.message || 'Unable to reset user password.');
+      }
+    } catch {
+      setResetUserError('Network error resetting user password.');
+    } finally {
+      setResettingUserPassword(false);
+    }
+  };
+
+  const handleCopyUserPassword = async () => {
+    if (!issuedUserPassword) return;
+    try {
+      await navigator.clipboard.writeText(issuedUserPassword);
+      setCopiedUserPassword(true);
+      setTimeout(() => setCopiedUserPassword(false), 2000);
+    } catch {
+      setCopiedUserPassword(false);
     }
   };
 
@@ -1806,15 +1931,37 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                       </td>
                       <td className="py-3 px-4 text-right">
                         {u.role !== 'admin' && (
-                          <button
-                            type="button"
-                            onClick={() => setDeleteUserTarget(u)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold cursor-pointer"
-                            title="Delete old user account"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Delete</span>
-                          </button>
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditUser(u)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EFF6FF] hover:bg-blue-100 text-[#2563EB] border border-blue-200 font-semibold cursor-pointer"
+                              title="View and edit registration details"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </button>
+                            {isSuperAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => openResetUserPassword(u)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-semibold cursor-pointer"
+                                title="Super Admin: Generate or set a new password"
+                              >
+                                <Key className="w-3.5 h-3.5" />
+                                <span>Reset Password</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setDeleteUserTarget(u)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold cursor-pointer"
+                              title="Delete old user account"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -2167,6 +2314,280 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                 <span>Delete Transaction</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: EDIT / VIEW USER REGISTRATION DETAILS ==================== */}
+      {editUserTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveUserEdit}
+            className="bg-white rounded-3xl border border-[#E5E7EB] w-full max-w-lg p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
+              <div className="flex items-center gap-3 min-w-0">
+                {editUserTarget.profilePhotoUrl ? (
+                  <img
+                    src={editUserTarget.profilePhotoUrl}
+                    alt={editUserTarget.fullName}
+                    className="w-10 h-10 rounded-full object-cover border border-[#E5E7EB] shrink-0"
+                  />
+                ) : (
+                  <div className="w-10 h-10 rounded-full bg-[#EFF6FF] border border-[#38BDF8]/40 flex items-center justify-center font-bold text-[#2563EB] shrink-0">
+                    {editUserTarget.fullName.charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <h3 className="text-base font-extrabold text-[#111827] truncate">
+                    User Account Details
+                  </h3>
+                  <p className="text-[11px] text-slate-500 font-mono truncate">ID: {editUserTarget.id}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditUserTarget(null)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200 text-[11px]">
+              <div>
+                <div className="text-slate-500 font-semibold">Registered On</div>
+                <div className="text-[#111827] font-mono font-bold mt-0.5">
+                  {new Date(editUserTarget.createdAt).toLocaleString()}
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-500 font-semibold">Last Updated</div>
+                <div className="text-[#111827] font-mono font-bold mt-0.5">
+                  {new Date(editUserTarget.updatedAt).toLocaleString()}
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-500 font-semibold">Account Role</div>
+                <div className="text-[#111827] font-bold mt-0.5 capitalize">{editUserTarget.role}</div>
+              </div>
+              <div>
+                <div className="text-slate-500 font-semibold">Password Status</div>
+                <div className="text-emerald-700 font-bold mt-0.5">Encrypted (One-Way)</div>
+              </div>
+            </div>
+
+            {editUserError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{editUserError}</span>
+              </div>
+            )}
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-[#111827] mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={editUserForm.fullName}
+                  onChange={(e) => setEditUserForm((prev) => ({ ...prev, fullName: e.target.value }))}
+                  className="w-full min-h-[42px] px-3.5 py-2 border border-slate-300 rounded-xl focus:border-[#2563EB] focus:outline-hidden"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#111827] mb-1">Email Address *</label>
+                <input
+                  type="email"
+                  required
+                  value={editUserForm.email}
+                  onChange={(e) => setEditUserForm((prev) => ({ ...prev, email: e.target.value }))}
+                  className="w-full min-h-[42px] px-3.5 py-2 border border-slate-300 rounded-xl focus:border-[#2563EB] focus:outline-hidden"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#111827] mb-1">Phone Number</label>
+                <input
+                  type="tel"
+                  value={editUserForm.phoneNumber}
+                  onChange={(e) => setEditUserForm((prev) => ({ ...prev, phoneNumber: e.target.value }))}
+                  className="w-full min-h-[42px] px-3.5 py-2 border border-slate-300 rounded-xl font-mono focus:border-[#2563EB] focus:outline-hidden"
+                />
+              </div>
+
+              <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editUserForm.emailVerified}
+                  onChange={(e) => setEditUserForm((prev) => ({ ...prev, emailVerified: e.target.checked }))}
+                  className="w-4 h-4 accent-[#2563EB]"
+                />
+                <span className="font-semibold text-[#111827]">Email address marked as verified</span>
+              </label>
+            </div>
+
+            {isSuperAdmin && (
+              <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 flex items-center justify-between gap-3">
+                <div className="text-[11px] text-sky-900">
+                  <div className="font-bold">Super Admin Password Access</div>
+                  <p className="text-sky-700">Issue a new temporary or custom password for this user.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = editUserTarget;
+                    setEditUserTarget(null);
+                    openResetUserPassword(target);
+                  }}
+                  className="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <Key className="w-3.5 h-3.5" />
+                  <span>Reset Password</span>
+                </button>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
+              <button
+                type="button"
+                onClick={() => setEditUserTarget(null)}
+                disabled={savingUserEdit}
+                className="px-4 py-2 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingUserEdit}
+                className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {savingUserEdit ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                <span>Save Changes</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== MODAL: SUPER ADMIN RESET USER PASSWORD ==================== */}
+      {resetUserTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-[#E5E7EB] w-full max-w-md p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
+              <h3 className="text-base font-extrabold text-[#111827] flex items-center gap-2">
+                <Key className="w-5 h-5 text-[#2563EB]" />
+                <span>Reset User Password</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setResetUserTarget(null)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="text-xs text-slate-600 space-y-1.5">
+              <p>
+                User: <strong className="text-[#111827]">{resetUserTarget.fullName}</strong>{' '}
+                <span className="text-slate-500">({resetUserTarget.email})</span>
+              </p>
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                For security, existing passwords are stored one-way encrypted and cannot be viewed. Issue a new temporary password or set a custom one below — it will be shown once for you to copy.
+              </p>
+            </div>
+
+            {resetUserError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{resetUserError}</span>
+              </div>
+            )}
+
+            {issuedUserPassword ? (
+              <div className="space-y-3">
+                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                    New Password Set (Copy Now)
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 px-3 py-2 rounded-xl bg-white border border-emerald-200 font-mono text-sm font-bold text-[#111827] select-all break-all">
+                      {issuedUserPassword}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyUserPassword()}
+                      className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    >
+                      {copiedUserPassword ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedUserPassword ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-emerald-800">
+                    Share this privately with {resetUserTarget.fullName}. Once you close this window, it cannot be viewed again.
+                  </p>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setResetUserTarget(null)}
+                    className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Custom Password (optional, min 6 characters)
+                  </label>
+                  <input
+                    type="text"
+                    value={customUserPassword}
+                    onChange={(e) => setCustomUserPassword(e.target.value)}
+                    placeholder="Leave blank to auto-generate a strong password"
+                    className="w-full min-h-[42px] px-3.5 py-2 border border-slate-300 rounded-xl text-xs font-mono focus:border-[#2563EB] focus:outline-hidden"
+                  />
+                </div>
+                <div className="flex flex-wrap justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setResetUserTarget(null)}
+                    disabled={resettingUserPassword}
+                    className="px-4 py-2 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  {customUserPassword.trim().length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleResetUserPassword('custom')}
+                      disabled={resettingUserPassword}
+                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {resettingUserPassword && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>Set Custom Password</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleResetUserPassword('generate')}
+                      disabled={resettingUserPassword}
+                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {resettingUserPassword && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <Key className="w-3.5 h-3.5" />
+                      <span>Generate Temp Password</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

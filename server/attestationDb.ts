@@ -463,25 +463,28 @@ export class AttestationRepository {
 
   public async updateUserProfile(
     id: string,
-    updates: Partial<Pick<UserProfileRecord, 'fullName' | 'phoneNumber' | 'profilePhotoUrl' | 'emailVerified' | 'emailVerificationToken'>>
+    updates: Partial<Pick<UserProfileRecord, 'fullName' | 'email' | 'phoneNumber' | 'profilePhotoUrl' | 'emailVerified' | 'emailVerificationToken'>>
   ): Promise<UserProfileRecord | null> {
     const now = new Date().toISOString();
+    const normalizedEmail = updates.email !== undefined ? updates.email.trim().toLowerCase() : undefined;
     if (this.pgPool) {
       const existing = await this.findUserById(id);
       if (!existing) return null;
       const res = await this.pgPool.query(
         `UPDATE user_profiles SET
           full_name = $2,
-          phone_number = $3,
-          profile_photo_url = $4,
-          email_verified = $5,
-          email_verification_token = $6,
-          updated_at = $7
+          email = $3,
+          phone_number = $4,
+          profile_photo_url = $5,
+          email_verified = $6,
+          email_verification_token = $7,
+          updated_at = $8
          WHERE id = $1
          RETURNING *`,
         [
           id,
           updates.fullName ?? existing.fullName,
+          normalizedEmail ?? existing.email,
           updates.phoneNumber ?? existing.phoneNumber,
           updates.profilePhotoUrl !== undefined ? updates.profilePhotoUrl : existing.profilePhotoUrl || '',
           updates.emailVerified !== undefined ? updates.emailVerified : existing.emailVerified,
@@ -499,6 +502,7 @@ export class AttestationRepository {
     this.localStore.userProfiles[idx] = {
       ...this.localStore.userProfiles[idx],
       ...updates,
+      ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
       updatedAt: now
     };
     writeLocalFile(this.localStore);
