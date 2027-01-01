@@ -26,6 +26,7 @@ import {
   resolveActiveAdminSession,
   setAdminSessionCookie,
   setAdminSessionResolver,
+  setSessionCookie,
   signSessionToken,
   verifyPassword
 } from './server/attestationAuth.ts';
@@ -1304,6 +1305,232 @@ app.post('/api/admin/accounts/:id/reset-password', requireSuperAdmin, async (req
     });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err?.message || 'Unable to reset admin password.' });
+  }
+});
+
+// ==================== SUPER ADMIN: ONE-TIME ACCESS CODES (DOES NOT CHANGE PASSWORD) ====================
+const ACCESS_CODE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+interface AdminAccessCodeEntry {
+  targetType: 'user' | 'sub_admin';
+  targetId: string;
+  targetLabel: string;
+  expiresAt: number;
+  createdBy: string;
+}
+const adminAccessCodes = new Map<string, AdminAccessCodeEntry>();
+
+function pruneExpiredAccessCodes(): void {
+  const now = Date.now();
+  for (const [hash, entry] of adminAccessCodes.entries()) {
+    if (entry.expiresAt <= now) {
+      adminAccessCodes.delete(hash);
+    }
+  }
+}
+
+function normalizeAccessCode(raw: string | null | undefined): string {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, '');
+}
+
+function hashAccessCode(code: string): string {
+  return crypto.createHash('sha256').update(normalizeAccessCode(code)).digest('hex');
+}
+
+function generateUniqueAccessCode(): string {
+  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const seg = (len: number) =>
+    Array.from({ length: len }, () => alphabet[crypto.randomInt(alphabet.length)]).join('');
+  return `MNX-${seg(4)}-${seg(4)}`;
+}
+
+// Super Admin: Generate a unique one-time login code for a sub-admin (leaves their password untouched)
+app.post('/api/admin/accounts/:id/access-code', requireSuperAdmin, async (req: any, res) => {
+  try {
+    pruneExpiredAccessCodes();
+    const id = String(req.params.id || '').trim();
+    const existing = await adminAccountsStore.findById(id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Admin account not found.' });
+    }
+    if (existing.isSuperAdmin || existing.id === 'admin') {
+      return res.status(403).json({ success: false, message: 'Cannot issue an access code for the owner account.' });
+    }
+    if (!existing.isActive) {
+      return res.status(400).json({ success: false, message: 'Activate this admin account first before issuing a login code.' });
+    }
+    const accessCode = generateUniqueAccessCode();
+    const expiresAt = Date.now() + ACCESS_CODE_TTL_MS;
+    adminAccessCodes.set(hashAccessCode(accessCode), {
+      targetType: 'sub_admin',
+      targetId: existing.id,
+      targetLabel: existing.fullName,
+      expiresAt,
+      createdBy: req.auth?.adminCode || 'SA-001'
+    });
+    await attestationRepo.addAuditLog({
+      id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      applicationId: null,
+      userId: null,
+      actorRole: 'admin',
+      action: 'super_admin_issued_staff_access_code',
+      details: { targetAdminId: existing.id, targetUsername: existing.username, issuedBy: req.auth?.adminCode || 'SA-001' },
+      createdAt: new Date().toISOString()
+    }).catch(() => {});
+    res.json({
+      success: true,
+      accessCode,
+      expiresAt: new Date(expiresAt).toISOString(),
+      expiresInMinutes: 15,
+      message: `One-time admin access code created for ${existing.fullName}. Their own password was NOT changed.`
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Unable to generate access code.' });
+  }
+});
+
+// Super Admin: Generate a unique one-time login code for a customer user (leaves their password untouched)
+app.post('/api/admin/attestation/users/:id/access-code', requireSuperAdmin, async (req: any, res) => {
+  try {
+    pruneExpiredAccessCodes();
+    const userId = String(req.params.id || '').trim();
+    const existing = await attestationRepo.findUserById(userId);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'User account not found.' });
+    }
+    if (existing.role === 'admin' || existing.id === 'admin') {
+      return res.status(403).json({ success: false, message: 'Cannot issue an access code for the owner account.' });
+    }
+    const accessCode = generateUniqueAccessCode();
+    const expiresAt = Date.now() + ACCESS_CODE_TTL_MS;
+    adminAccessCodes.set(hashAccessCode(accessCode), {
+      targetType: 'user',
+      targetId: existing.id,
+      targetLabel: existing.fullName,
+      expiresAt,
+      createdBy: req.auth?.adminCode || 'SA-001'
+    });
+    await attestationRepo.addAuditLog({
+      id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      applicationId: null,
+      userId: existing.id,
+      actorRole: 'admin',
+      action: 'super_admin_issued_user_access_code',
+      details: { targetUserId: existing.id, email: existing.email, issuedBy: req.auth?.adminCode || 'SA-001' },
+      createdAt: new Date().toISOString()
+    }).catch(() => {});
+    res.json({
+      success: true,
+      accessCode,
+      expiresAt: new Date(expiresAt).toISOString(),
+      expiresInMinutes: 15,
+      message: `One-time admin access code created for ${existing.fullName}. Their own password was NOT changed.`
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Unable to generate access code.' });
+  }
+});
+
+// Super Admin: Redeem a one-time access code to sign into a user or staff admin account
+app.post('/api/admin/access-code/login', requireSuperAdmin, async (req: any, res) => {
+  try {
+    pruneExpiredAccessCodes();
+    const rawCode = normalizeAccessCode(req.body?.code);
+    if (!rawCode || rawCode.length < 8) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid access code.' });
+    }
+    const codeHash = hashAccessCode(rawCode);
+    const entry = adminAccessCodes.get(codeHash);
+    if (!entry || entry.expiresAt <= Date.now()) {
+      if (entry) adminAccessCodes.delete(codeHash);
+      return res.status(401).json({ success: false, message: 'Access code is invalid or expired. Please generate a new code.' });
+    }
+    // Single-use: consume immediately
+    adminAccessCodes.delete(codeHash);
+
+    if (entry.targetType === 'user') {
+      const user = await attestationRepo.findUserById(entry.targetId);
+      if (!user) {
+        return res.status(404).json({ success: false, message: 'User account no longer exists.' });
+      }
+      const token = signSessionToken({
+        userId: user.id,
+        role: 'student',
+        name: user.fullName,
+        email: user.email
+      });
+      setSessionCookie(res, token);
+      const { passwordHash: _pw, emailVerificationToken: _tok, ...safeUser } = user;
+      await attestationRepo.addAuditLog({
+        id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        applicationId: null,
+        userId: user.id,
+        actorRole: 'admin',
+        action: 'super_admin_used_user_access_code',
+        details: { targetUserId: user.id, usedBy: req.auth?.adminCode || 'SA-001' },
+        createdAt: new Date().toISOString()
+      }).catch(() => {});
+      return res.json({
+        success: true,
+        targetType: 'user',
+        token,
+        user: safeUser,
+        message: `Signed into ${user.fullName}'s account. Their password remains unchanged.`
+      });
+    }
+
+    const subAdmin = await adminAccountsStore.findById(entry.targetId);
+    if (!subAdmin || !subAdmin.isActive) {
+      return res.status(404).json({ success: false, message: 'Administrator account is missing or disabled.' });
+    }
+    const effectiveIsSuper = Boolean(subAdmin.isSuperAdmin && subAdmin.id === 'admin');
+    const perms = effectiveIsSuper ? [...ALL_ADMIN_PERMISSIONS] : normalizePermissions(subAdmin.permissions);
+    const effectiveRoleLabel = effectiveIsSuper
+      ? 'Super Admin (Founder & CEO)'
+      : sanitizeSubAdminRoleLabel(subAdmin.roleLabel);
+    const effectiveCode = await adminAccountsStore.ensureAdminCode(subAdmin.id, subAdmin.adminCode, effectiveIsSuper);
+    const token = signSessionToken({
+      userId: subAdmin.id,
+      role: 'admin',
+      name: subAdmin.fullName,
+      email: subAdmin.email,
+      adminRole: effectiveIsSuper ? 'super_admin' : 'sub_admin',
+      roleLabel: effectiveRoleLabel,
+      adminCode: effectiveCode,
+      permissions: perms
+    });
+    setAdminSessionCookie(res, token);
+    await attestationRepo.addAuditLog({
+      id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      applicationId: null,
+      userId: null,
+      actorRole: 'admin',
+      action: 'super_admin_used_staff_access_code',
+      details: { targetAdminId: subAdmin.id, targetUsername: subAdmin.username, usedBy: req.auth?.adminCode || 'SA-001' },
+      createdAt: new Date().toISOString()
+    }).catch(() => {});
+    return res.json({
+      success: true,
+      targetType: 'sub_admin',
+      token,
+      user: {
+        id: subAdmin.id,
+        username: subAdmin.username,
+        adminCode: effectiveCode,
+        email: subAdmin.email,
+        name: subAdmin.fullName,
+        role: effectiveRoleLabel,
+        roleLabel: effectiveRoleLabel,
+        isSuperAdmin: effectiveIsSuper,
+        adminRole: effectiveIsSuper ? 'super_admin' : 'sub_admin',
+        permissions: perms
+      },
+      message: `Opened ${subAdmin.fullName}'s admin view. Their password remains unchanged.`
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Unable to verify access code.' });
   }
 });
 

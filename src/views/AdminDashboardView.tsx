@@ -14,6 +14,7 @@ import { AdminAccountsPanel } from '../components/AdminAccountsPanel.tsx';
 import { EmailSetupPanel } from '../components/EmailSetupPanel.tsx';
 import { AdminWelcomeNoticePanel } from '../components/AdminWelcomeNoticePanel.tsx';
 import { AdminStatusMessagesPanel } from '../components/AdminStatusMessagesPanel.tsx';
+import { ThemeSwitcher } from '../components/ThemeSwitcher.tsx';
 import { 
   ShieldCheck, 
   Lock, 
@@ -633,7 +634,7 @@ export const AdminDashboardView: React.FC = () => {
   const adminSections = allAdminSections.filter((s) => s.visible);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#111827] flex flex-col">
+    <div className="app-shell-root min-h-screen bg-[#F8FAFC] text-[#111827] flex flex-col">
       {/* Live In-App Siren & Banner Watcher for New Applications */}
       <AdminLiveAlarmWatcher
         onOpenTab={(tab) => {
@@ -700,6 +701,7 @@ export const AdminDashboardView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <ThemeSwitcher compact />
           <button
             type="button"
             onClick={() => setActiveTab('home')}

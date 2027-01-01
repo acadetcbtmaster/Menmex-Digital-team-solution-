@@ -74,6 +74,8 @@ interface AppContextType {
     passwordConfirmation: string;
   }) => Promise<{ success: boolean; message?: string; verificationToken?: string }>;
   studentLogout: () => Promise<void>;
+  applyStudentSession: (user: UserProfileRecord, token: string | null) => void;
+  applyAdminSession: (user: AdminUser, token: string | null) => void;
   refreshStudentProfile: () => Promise<void>;
   authFetch: (url: string, options?: RequestInit, roleHint?: 'student' | 'admin') => Promise<Response>;
   submitEnquiry: (enquiry: Omit<EnquiryRecord, 'id' | 'referenceNumber' | 'status' | 'submittedAt'>) => Promise<{ success: boolean; referenceNumber?: string; message?: string }>;
@@ -506,6 +508,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await fetch('/api/student/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
   };
 
+  const applyStudentSession = (user: UserProfileRecord, token: string | null) => {
+    setStudentUser(user);
+    setStudentToken(token);
+  };
+
+  const applyAdminSession = (user: AdminUser, token: string | null) => {
+    setAdminUser(user);
+    setAdminToken(token);
+  };
+
   // Submit enquiry
   const submitEnquiry = async (
     enquiryData: Omit<EnquiryRecord, 'id' | 'referenceNumber' | 'status' | 'submittedAt'>
@@ -923,6 +935,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         studentLogin,
         studentRegister,
         studentLogout,
+        applyStudentSession,
+        applyAdminSession,
         refreshStudentProfile,
         authFetch,
         submitEnquiry,

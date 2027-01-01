@@ -111,7 +111,7 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
   hideInternalNav = false,
   onUsersCountChange
 }) => {
-  const { authFetch, adminUser } = useApp();
+  const { authFetch, adminUser, applyStudentSession, setActiveTab } = useApp();
 
   const [internalSubView, setInternalSubView] = useState<AdminAttestationSubView>('applications');
   const subView = controlledSubView ?? internalSubView;
@@ -161,9 +161,11 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
   const [editUserError, setEditUserError] = useState('');
 
   const [resetUserTarget, setResetUserTarget] = useState<UserProfileRecord | null>(null);
-  const [customUserPassword, setCustomUserPassword] = useState('');
-  const [resettingUserPassword, setResettingUserPassword] = useState(false);
-  const [issuedUserPassword, setIssuedUserPassword] = useState<string | null>(null);
+  const [generatingUserCode, setGeneratingUserCode] = useState(false);
+  const [issuedUserCode, setIssuedUserCode] = useState<string | null>(null);
+  const [issuedUserExpiresAt, setIssuedUserExpiresAt] = useState<string | null>(null);
+  const [redeemUserCodeInput, setRedeemUserCodeInput] = useState('');
+  const [redeemingUserCode, setRedeemingUserCode] = useState(false);
   const [resetUserError, setResetUserError] = useState('');
   const [copiedUserPassword, setCopiedUserPassword] = useState(false);
 
@@ -656,49 +658,76 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
 
   const openResetUserPassword = (u: UserProfileRecord) => {
     setResetUserTarget(u);
-    setCustomUserPassword('');
-    setIssuedUserPassword(null);
+    setIssuedUserCode(null);
+    setIssuedUserExpiresAt(null);
+    setRedeemUserCodeInput('');
     setResetUserError('');
     setCopiedUserPassword(false);
   };
 
-  const handleResetUserPassword = async (mode: 'generate' | 'custom') => {
+  const handleGenerateUserAccessCode = async () => {
     if (!resetUserTarget) return;
     setResetUserError('');
-    if (mode === 'custom' && customUserPassword.trim().length < 6) {
-      setResetUserError('Enter at least 6 characters for a custom password.');
-      return;
-    }
-    setResettingUserPassword(true);
+    setGeneratingUserCode(true);
     try {
       const res = await authFetch(
-        `/api/admin/attestation/users/${encodeURIComponent(resetUserTarget.id)}/reset-password`,
+        `/api/admin/attestation/users/${encodeURIComponent(resetUserTarget.id)}/access-code`,
+        { method: 'POST' },
+        'admin'
+      );
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && json.accessCode) {
+        setIssuedUserCode(json.accessCode);
+        setIssuedUserExpiresAt(json.expiresAt || null);
+        setRedeemUserCodeInput(json.accessCode);
+        showToast('success', `One-time access code generated for ${resetUserTarget.fullName}. Their password was NOT changed.`);
+      } else {
+        setResetUserError(json?.message || 'Unable to generate access code.');
+      }
+    } catch {
+      setResetUserError('Network error generating access code.');
+    } finally {
+      setGeneratingUserCode(false);
+    }
+  };
+
+  const handleRedeemUserAccessCode = async () => {
+    const clean = redeemUserCodeInput.trim();
+    if (!clean) {
+      setResetUserError('Enter the access code first.');
+      return;
+    }
+    setResetUserError('');
+    setRedeemingUserCode(true);
+    try {
+      const res = await authFetch(
+        '/api/admin/access-code/login',
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(mode === 'custom' ? { newPassword: customUserPassword.trim() } : {})
+          body: JSON.stringify({ code: clean })
         },
         'admin'
       );
       const json = await res.json().catch(() => null);
-      if (res.ok && json?.success && json.temporaryPassword) {
-        setIssuedUserPassword(json.temporaryPassword);
-        setCustomUserPassword('');
-        showToast('success', `New password issued for ${resetUserTarget.fullName}.`);
+      if (res.ok && json?.success && json.user && json.targetType === 'user') {
+        setResetUserTarget(null);
+        applyStudentSession(json.user, json.token || null);
+        setActiveTab('student-portal');
       } else {
-        setResetUserError(json?.message || 'Unable to reset user password.');
+        setResetUserError(json?.message || 'Could not sign in with that access code.');
       }
     } catch {
-      setResetUserError('Network error resetting user password.');
+      setResetUserError('Network error redeeming access code.');
     } finally {
-      setResettingUserPassword(false);
+      setRedeemingUserCode(false);
     }
   };
 
   const handleCopyUserPassword = async () => {
-    if (!issuedUserPassword) return;
+    if (!issuedUserCode) return;
     try {
-      await navigator.clipboard.writeText(issuedUserPassword);
+      await navigator.clipboard.writeText(issuedUserCode);
       setCopiedUserPassword(true);
       setTimeout(() => setCopiedUserPassword(false), 2000);
     } catch {
@@ -1946,10 +1975,10 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                                 type="button"
                                 onClick={() => openResetUserPassword(u)}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-semibold cursor-pointer"
-                                title="Super Admin: Generate or set a new password"
+                                title="Super Admin: Generate one-time login code (user's password stays unchanged)"
                               >
                                 <Key className="w-3.5 h-3.5" />
-                                <span>Reset Password</span>
+                                <span>Access Code</span>
                               </button>
                             )}
                             <button
@@ -2432,8 +2461,8 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
             {isSuperAdmin && (
               <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 flex items-center justify-between gap-3">
                 <div className="text-[11px] text-sky-900">
-                  <div className="font-bold">Super Admin Password Access</div>
-                  <p className="text-sky-700">Issue a new temporary or custom password for this user.</p>
+                  <div className="font-bold">Super Admin One-Time Access Code</div>
+                  <p className="text-sky-700">Open this user&apos;s account without changing their password.</p>
                 </div>
                 <button
                   type="button"
@@ -2445,7 +2474,7 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                   className="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
                   <Key className="w-3.5 h-3.5" />
-                  <span>Reset Password</span>
+                  <span>Access Code</span>
                 </button>
               </div>
             )}
@@ -2472,14 +2501,14 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
         </div>
       )}
 
-      {/* ==================== MODAL: SUPER ADMIN RESET USER PASSWORD ==================== */}
+      {/* ==================== MODAL: SUPER ADMIN ONE-TIME USER ACCESS CODE ==================== */}
       {resetUserTarget && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl border border-[#E5E7EB] w-full max-w-md p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
               <h3 className="text-base font-extrabold text-[#111827] flex items-center gap-2">
                 <Key className="w-5 h-5 text-[#2563EB]" />
-                <span>Reset User Password</span>
+                <span>Admin Access Code</span>
               </h3>
               <button
                 type="button"
@@ -2496,7 +2525,7 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                 <span className="text-slate-500">({resetUserTarget.email})</span>
               </p>
               <p className="text-[11px] text-slate-500 leading-relaxed">
-                For security, existing passwords are stored one-way encrypted and cannot be viewed. Issue a new temporary password or set a custom one below — it will be shown once for you to copy.
+                Generates a unique one-time login code (expires in 15 minutes) that <strong>only you (Super Admin)</strong> can use. {resetUserTarget.fullName}&apos;s own password will <strong>NOT</strong> change until they reset it themselves.
               </p>
             </div>
 
@@ -2507,15 +2536,15 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
               </div>
             )}
 
-            {issuedUserPassword ? (
+            {issuedUserCode ? (
               <div className="space-y-3">
                 <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-                    New Password Set (Copy Now)
+                    One-Time Code Generated
                   </div>
                   <div className="flex items-center gap-2">
-                    <code className="flex-1 px-3 py-2 rounded-xl bg-white border border-emerald-200 font-mono text-sm font-bold text-[#111827] select-all break-all">
-                      {issuedUserPassword}
+                    <code className="flex-1 px-3 py-2 rounded-xl bg-white border border-emerald-200 font-mono text-sm font-bold text-[#111827] select-all tracking-wider">
+                      {issuedUserCode}
                     </code>
                     <button
                       type="button"
@@ -2526,66 +2555,53 @@ export const AdminAttestationPanel: React.FC<AdminAttestationPanelProps> = ({
                       <span>{copiedUserPassword ? 'Copied' : 'Copy'}</span>
                     </button>
                   </div>
-                  <p className="text-[11px] text-emerald-800">
-                    Share this privately with {resetUserTarget.fullName}. Once you close this window, it cannot be viewed again.
-                  </p>
+                  {issuedUserExpiresAt && (
+                    <p className="text-[11px] text-emerald-800">
+                      Expires at {new Date(issuedUserExpiresAt).toLocaleTimeString()} · Single-use only. Your Admin session stays active.
+                    </p>
+                  )}
                 </div>
-                <div className="flex justify-end">
+
+                <div className="flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setResetUserTarget(null)}
-                    className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                    disabled={redeemingUserCode}
+                    className="px-4 py-2 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                   >
-                    Done
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleRedeemUserAccessCode()}
+                    disabled={redeemingUserCode}
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {redeemingUserCode && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>Open User Account</span>
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Custom Password (optional, min 6 characters)
-                  </label>
-                  <input
-                    type="text"
-                    value={customUserPassword}
-                    onChange={(e) => setCustomUserPassword(e.target.value)}
-                    placeholder="Leave blank to auto-generate a strong password"
-                    className="w-full min-h-[42px] px-3.5 py-2 border border-slate-300 rounded-xl text-xs font-mono focus:border-[#2563EB] focus:outline-hidden"
-                  />
-                </div>
-                <div className="flex flex-wrap justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setResetUserTarget(null)}
-                    disabled={resettingUserPassword}
-                    className="px-4 py-2 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  {customUserPassword.trim().length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleResetUserPassword('custom')}
-                      disabled={resettingUserPassword}
-                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      {resettingUserPassword && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      <span>Set Custom Password</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => void handleResetUserPassword('generate')}
-                      disabled={resettingUserPassword}
-                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      {resettingUserPassword && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      <Key className="w-3.5 h-3.5" />
-                      <span>Generate Temp Password</span>
-                    </button>
-                  )}
-                </div>
+              <div className="flex flex-wrap justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setResetUserTarget(null)}
+                  disabled={generatingUserCode}
+                  className="px-4 py-2 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleGenerateUserAccessCode()}
+                  disabled={generatingUserCode}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {generatingUserCode && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <Key className="w-3.5 h-3.5" />
+                  <span>Generate Access Code</span>
+                </button>
               </div>
             )}
           </div>

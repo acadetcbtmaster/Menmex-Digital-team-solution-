@@ -89,3 +89,100 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ================= APP BACKGROUND THEMES ================= */
+html[data-app-theme="default"] .app-theme-backdrop {
+  background: #ffffff;
+}
+
+html[data-app-theme="navy"] .app-theme-backdrop {
+  background: linear-gradient(160deg, #061327 0%, #0d2347 55%, #123163 100%);
+}
+
+html[data-app-theme="black"] .app-theme-backdrop {
+  background: linear-gradient(160deg, #050507 0%, #0f1014 55%, #17181f 100%);
+}
+
+html[data-app-theme="green"] .app-theme-backdrop {
+  background: linear-gradient(160deg, #052016 0%, #0a3626 55%, #0f4d37 100%);
+}
+
+html[data-app-theme="pink"] .app-theme-backdrop {
+  background: linear-gradient(160deg, #fff1f6 0%, #fce7f3 55%, #f9d4e8 100%);
+}
+
+html[data-app-theme="peach"] .app-theme-backdrop {
+  background: linear-gradient(160deg, #fff4eb 0%, #ffe1c8 55%, #ffcfa9 100%);
+}
+
+/* Make base outer shells transparent so the selected theme / gallery photo shines through */
+html[data-app-theme="navy"] body,
+html[data-app-theme="black"] body,
+html[data-app-theme="green"] body,
+html[data-app-theme="pink"] body,
+html[data-app-theme="peach"] body,
+html[data-has-bg-photo="true"] body {
+  background-color: transparent !important;
+}
+
+html[data-app-theme="navy"] .app-shell-root,
+html[data-app-theme="black"] .app-shell-root,
+html[data-app-theme="green"] .app-shell-root,
+html[data-app-theme="pink"] .app-shell-root,
+html[data-app-theme="peach"] .app-shell-root,
+html[data-has-bg-photo="true"] .app-shell-root {
+  background-color: transparent !important;
+}
+
+html[data-app-theme="navy"] main > div,
+html[data-app-theme="black"] main > div,
+html[data-app-theme="green"] main > div,
+html[data-app-theme="pink"] main > div,
+html[data-app-theme="peach"] main > div,
+html[data-has-bg-photo="true"] main > div {
+  background-color: transparent !important;
+}
+
+/* Soft translucent surface treatment on light pastel themes & custom photos */
+html[data-app-theme="pink"] main section,
+html[data-app-theme="peach"] main section {
+  background-color: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(4px);
+}
+
+html[data-app-theme="pink"] header,
+html[data-app-theme="peach"] header {
+  background-color: rgba(255, 255, 255, 0.88) !important;
+}
+
+/* High-contrast glass styling on dark themes (Navy Blue, Black, Green) */
+html[data-app-theme="navy"] main section,
+html[data-app-theme="black"] main section,
+html[data-app-theme="green"] main section {
+  background-color: rgba(255, 255, 255, 0.9) !important;
+  border-radius: 1.5rem;
+  margin: 0.75rem auto;
+  max-width: 76rem;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+}
+
+html[data-app-theme="navy"] header,
+html[data-app-theme="black"] header,
+html[data-app-theme="green"] header {
+  background-color: rgba(255, 255, 255, 0.94) !important;
+}
+
+/* Let custom gallery photos shine visibly behind sections */
+html[data-has-bg-photo="true"] main section {
+  background-color: rgba(255, 255, 255, 0.84) !important;
+  backdrop-filter: blur(6px);
+  border-radius: 1.5rem;
+  margin: 0.75rem auto;
+  max-width: 76rem;
+}
+
+html[data-has-bg-photo="true"] header {
+  background-color: rgba(255, 255, 255, 0.9) !important;
+  backdrop-filter: blur(8px);
+}
+

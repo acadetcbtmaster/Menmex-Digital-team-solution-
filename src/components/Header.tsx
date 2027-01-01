@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { Menu, X, ArrowRight, User } from 'lucide-react';
+import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 
 export const Header: React.FC = () => {
   const { activeTab, setActiveTab, data, studentUser } = useApp();
@@ -87,8 +88,9 @@ export const Header: React.FC = () => {
             })}
           </nav>
 
-          {/* Right: Login & Get Started (or Dashboard when signed in) + Mobile Menu */}
+          {/* Right: Theme Switcher + Login & Get Started (or Dashboard when signed in) + Mobile Menu */}
           <div className="flex items-center gap-2 shrink-0">
+            <ThemeSwitcher />
             {studentUser ? (
               <button
                 type="button"

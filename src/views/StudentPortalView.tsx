@@ -12,6 +12,7 @@ import { AttestationDocumentPreview } from '../components/AttestationDocumentPre
 import { DocumentServiceIcon } from '../components/DocumentServiceIcon.tsx';
 import { ServiceCardVisual } from '../components/ServiceCardVisual.tsx';
 import { DocumentPreviewModal, type PreviewDocumentState } from '../components/DocumentPreviewModal.tsx';
+import { ThemeSwitcher } from '../components/ThemeSwitcher.tsx';
 import { ensureTypedBlob, triggerBlobDownload } from '../utils/fileActions.ts';
 import { AffidavitServicesView } from './AffidavitServicesView.tsx';
 import { openPaystackInline } from '../utils/paystackInline.ts';
@@ -1387,7 +1388,7 @@ export const StudentPortalView: React.FC = () => {
   const firstName = studentUser.fullName.split(' ')[0] || studentUser.fullName;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#111827] flex flex-col">
+    <div className="app-shell-root min-h-screen bg-[#F8FAFC] text-[#111827] flex flex-col">
       {/* APP HEADER */}
       <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-[#E5E7EB] px-4 sm:px-6 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -1428,6 +1429,8 @@ export const StudentPortalView: React.FC = () => {
             <ExternalLink className="w-3.5 h-3.5" />
             <span>Public Site</span>
           </button>
+
+          <ThemeSwitcher compact />
 
           {/* Notification Icon */}
           <button

@@ -5,6 +5,7 @@
 
 import React from 'react';
 import { AppProvider, useApp } from './context/AppContext.tsx';
+import { ThemeProvider } from './context/ThemeContext.tsx';
 import { Header } from './components/Header.tsx';
 import { Footer } from './components/Footer.tsx';
 import { ArticleModal } from './components/ArticleModal.tsx';
@@ -70,7 +71,7 @@ const AppContent: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-[#111827] font-sans w-full max-w-full overflow-x-hidden">
+    <div className="app-shell-root min-h-screen flex flex-col bg-transparent text-[#111827] font-sans w-full max-w-full overflow-x-hidden">
       {!hidePublicChrome && <Header />}
 
       <main className="flex-1 w-full max-w-full overflow-x-hidden">
@@ -108,8 +109,10 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <AppProvider>
-      <AppContent />
-    </AppProvider>
+    <ThemeProvider>
+      <AppProvider>
+        <AppContent />
+      </AppProvider>
+    </ThemeProvider>
   );
 }
