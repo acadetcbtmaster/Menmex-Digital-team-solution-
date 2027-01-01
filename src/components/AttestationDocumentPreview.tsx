@@ -91,6 +91,7 @@ export const AttestationDocumentPreview: React.FC<AttestationDocumentPreviewProp
 
   return (
     <div
+      data-print-paper="true"
       className="bg-white text-black border border-slate-300 shadow-md mx-auto w-full max-w-[720px] p-6 sm:p-11 select-text"
       style={{ fontFamily: '"Times New Roman", Times, Georgia, serif' }}
     >

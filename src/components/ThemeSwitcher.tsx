@@ -43,8 +43,8 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({ compact = false })
         className={`inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] hover:border-[#38BDF8] text-[#111827] transition-colors cursor-pointer ${
           compact ? 'min-h-[38px] px-2.5 py-1.5 text-xs font-semibold' : 'min-h-[40px] px-3 py-2 text-xs sm:text-sm font-semibold'
         }`}
-        title="Change background theme or add gallery photo"
-        aria-label="Theme settings"
+        title="Change app theme or add gallery photo"
+        aria-label="App theme settings"
       >
         <Palette className="w-4 h-4 text-[#2563EB]" />
         <span className="hidden sm:inline">Theme</span>
@@ -58,13 +58,13 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({ compact = false })
           />
           <div
             role="dialog"
-            aria-label="Background theme settings"
+            aria-label="App theme settings"
             className="fixed sm:absolute right-3 left-3 sm:left-auto sm:right-0 top-20 sm:top-full sm:mt-2 z-50 sm:w-80 bg-white text-[#111827] rounded-3xl border border-[#E5E7EB] shadow-2xl p-5 space-y-4"
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <Palette className="w-4 h-4 text-[#2563EB]" />
-                <h3 className="text-sm font-extrabold text-[#111827]">Background Theme</h3>
+                <h3 className="text-sm font-extrabold text-[#111827]">App Theme</h3>
               </div>
               <button
                 type="button"
