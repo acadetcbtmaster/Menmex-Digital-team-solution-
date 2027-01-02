@@ -21,54 +21,54 @@ export const Footer: React.FC = () => {
   ].filter((item) => Boolean(item.href));
 
   return (
-    <footer className="bg-white text-slate-600 border-t border-[#E5E7EB]">
+    <footer className="bg-white dark:bg-[#0C1424] text-[#5B677D] dark:text-[#8FA3BF] border-t border-[#E2E7EF] dark:border-[#1E2E46] transition-colors duration-200">
       <TicketFollowUpPort />
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
           {/* Brand */}
-          <div className="md:col-span-5 space-y-3">
-            <div className="flex items-center gap-2.5">
+          <div className="md:col-span-5 space-y-3.5">
+            <div className="flex items-center gap-3">
               {data?.settings?.logoUrl ? (
                 <img
                   src={data.settings.logoUrl}
                   alt="MENMEX DIGITAL SOLUTION TEAM Logo"
-                  className="h-9 w-9 rounded-xl object-contain border border-[#E5E7EB] bg-[#EFF6FF] p-1 shrink-0"
+                  className="h-9 w-9 rounded-lg object-contain border border-[#E2E7EF] dark:border-[#1E2E46] bg-[#F4F6FA] dark:bg-[#192943] p-1 shrink-0"
                 />
               ) : (
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] flex items-center justify-center text-white font-bold text-sm shrink-0">
+                <div className="w-9 h-9 rounded-lg bg-[#4161ED] flex items-center justify-center text-white font-semibold text-sm shrink-0">
                   M
                 </div>
               )}
               <div>
-                <div className="text-sm sm:text-base font-bold text-[#111827]">
+                <div className="text-[15px] font-semibold text-[#172033] dark:text-[#D9E3F1]">
                   MENMEX DIGITAL SOLUTION TEAM
                 </div>
-                <div className="text-xs text-slate-500">
+                <div className="text-xs text-[#5B677D] dark:text-[#8FA3BF]">
                   Digital Documentation &amp; Advisory Services
                 </div>
               </div>
             </div>
 
-            <p className="text-xs text-slate-600 leading-relaxed max-w-sm">
+            <p className="text-sm leading-relaxed max-w-sm">
               Online document processing, educational information, registration assistance, web development, and advisory services for students, individuals, and organisations.
             </p>
 
-            <div className="space-y-1.5 text-xs text-[#111827]">
+            <div className="space-y-1.5 text-sm text-[#172033] dark:text-[#D9E3F1]">
               <div className="flex flex-wrap items-center gap-4">
                 <span className="inline-flex items-center gap-1.5 font-mono-nums">
-                  <Phone className="w-3.5 h-3.5 text-[#2563EB]" />
+                  <Phone className="w-4 h-4 text-[#4161ED]" strokeWidth={1.75} />
                   <span>{data?.settings?.contactDetails?.phone || '07053157243'}</span>
                 </span>
                 {data?.settings?.contactDetails?.email && (
                   <span className="inline-flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5 text-[#2563EB]" />
+                    <Mail className="w-4 h-4 text-[#4161ED]" strokeWidth={1.75} />
                     <span>{data.settings.contactDetails.email}</span>
                   </span>
                 )}
               </div>
               {data?.settings?.contactDetails?.address && (
-                <p className="text-[11px] text-slate-500">
+                <p className="text-xs text-[#5B677D] dark:text-[#8FA3BF]">
                   {data.settings.contactDetails.address}
                 </p>
               )}
@@ -76,57 +76,37 @@ export const Footer: React.FC = () => {
           </div>
 
           {/* Quick Links */}
-          <div className="md:col-span-3 space-y-2.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#111827]">
+          <div className="md:col-span-3 space-y-3">
+            <h3 className="text-sm font-semibold text-[#172033] dark:text-[#D9E3F1]">
               Quick Links
             </h3>
-            <ul className="space-y-2 text-xs">
-              <li>
-                <button type="button" onClick={() => handleNav('document-services')} className="font-normal hover:text-[#2563EB] cursor-pointer">
-                  Document Services
-                </button>
-              </li>
-              <li>
-                <button type="button" onClick={() => handleNav('attestation')} className="font-normal hover:text-[#2563EB] cursor-pointer">
-                  Parent/Guardian Attestation
-                </button>
-              </li>
-              <li>
-                <button type="button" onClick={() => handleNav('student-portal')} className="font-normal hover:text-[#2563EB] cursor-pointer">
-                  User Dashboard
-                </button>
-              </li>
-              <li>
-                <button type="button" onClick={() => handleNav('services')} className="font-normal hover:text-[#2563EB] cursor-pointer">
-                  Services
-                </button>
-              </li>
-              <li>
-                <button type="button" onClick={() => handleNav('education')} className="font-normal hover:text-[#2563EB] cursor-pointer">
-                  Educational Information
-                </button>
-              </li>
-              <li>
-                <button type="button" onClick={() => handleNav('resources')} className="font-normal hover:text-[#2563EB] cursor-pointer">
-                  FAQs &amp; Resources
-                </button>
-              </li>
-              <li>
-                <button type="button" onClick={() => handleNav('about')} className="font-normal hover:text-[#2563EB] cursor-pointer">
-                  About Us
-                </button>
-              </li>
-              <li>
-                <button type="button" onClick={() => handleNav('contact')} className="font-normal hover:text-[#2563EB] cursor-pointer">
-                  Contact Us
-                </button>
-              </li>
+            <ul className="space-y-2 text-sm">
+              {[
+                { id: 'document-services', label: 'Document Services' },
+                { id: 'attestation', label: 'Parent/Guardian Attestation' },
+                { id: 'student-portal', label: 'User Dashboard' },
+                { id: 'services', label: 'Services' },
+                { id: 'education', label: 'Educational Information' },
+                { id: 'resources', label: 'FAQs & Resources' },
+                { id: 'about', label: 'About Us' },
+                { id: 'contact', label: 'Contact Us' }
+              ].map((link) => (
+                <li key={link.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleNav(link.id)}
+                    className="font-normal hover:text-[#4161ED] transition-colors cursor-pointer"
+                  >
+                    {link.label}
+                  </button>
+                </li>
+              ))}
             </ul>
           </div>
 
-          {/* Contact & Channels */}
-          <div className="md:col-span-4 space-y-2.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#111827]">
+          {/* Official Channels */}
+          <div className="md:col-span-4 space-y-3">
+            <h3 className="text-sm font-semibold text-[#172033] dark:text-[#D9E3F1]">
               Official Channels
             </h3>
             <div className="flex flex-wrap gap-2">
@@ -136,10 +116,10 @@ export const Footer: React.FC = () => {
                   href={social.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#EFF6FF] hover:bg-blue-100/70 text-[#2563EB] text-xs font-bold border border-[#E5E7EB] transition-colors"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#F4F6FA] dark:bg-[#192943] hover:bg-[#EEF2FF] dark:hover:bg-[#223557] text-[#172033] dark:text-[#D9E3F1] text-sm font-medium border border-[#DDE2E9] dark:border-[#1E2E46] transition-colors"
                 >
                   <span>{social.label}</span>
-                  <ArrowUpRight className="w-3 h-3" />
+                  <ArrowUpRight className="w-3.5 h-3.5 text-[#4161ED]" strokeWidth={1.75} />
                 </a>
               ))}
             </div>
@@ -148,7 +128,7 @@ export const Footer: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleNav('about')}
-                className="inline-flex items-center gap-1.5 text-xs font-normal text-slate-600 hover:text-[#2563EB] cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-sm font-normal text-[#5B677D] dark:text-[#8FA3BF] hover:text-[#4161ED] cursor-pointer transition-colors"
               >
                 <span>Founder: {data?.founder?.name || 'Isaiah — MENMEX DIGITAL SOLUTION TEAM'}</span>
                 <VerifiedBadge size="xs" />
@@ -157,10 +137,10 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
-        <div className="mt-8 pt-6 border-t border-[#E5E7EB] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+        <div className="mt-8 pt-6 border-t border-[#E2E7EF] dark:border-[#1E2E46] flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-[#5B677D] dark:text-[#8FA3BF]">
           <p>© {currentYear} MENMEX DIGITAL SOLUTION TEAM. All rights reserved.</p>
           <div className="flex items-center gap-3">
-            <span className="font-mono-nums text-[11px] text-slate-500">
+            <span className="font-mono-nums text-xs">
               {(data?.settings?.websiteViews ?? 1428).toLocaleString()} site visits
             </span>
             <button
@@ -168,9 +148,9 @@ export const Footer: React.FC = () => {
               onClick={() => handleNav('admin')}
               aria-label="Administrator Access"
               title="Administrator Access"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-[#2563EB] hover:bg-[#EFF6FF] transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-[#5B677D] dark:text-[#8FA3BF] hover:text-[#4161ED] hover:bg-[#F4F6FA] dark:hover:bg-[#192943] transition-colors cursor-pointer"
             >
-              <Lock className="w-3.5 h-3.5" />
+              <Lock className="w-4 h-4" strokeWidth={1.75} />
             </button>
           </div>
         </div>

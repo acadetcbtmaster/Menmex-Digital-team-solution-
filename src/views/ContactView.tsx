@@ -70,19 +70,18 @@ export const ContactView: React.FC = () => {
   };
 
   return (
-    <div className="bg-white py-10 sm:py-14 space-y-10">
-
+    <div className="bg-[#F4F6FA] dark:bg-[#080B1C] py-10 sm:py-12 space-y-8 transition-colors duration-200">
       {/* Header */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-[#EFF6FF] rounded-3xl p-7 sm:p-10 border border-sky-200/70">
-          <div className="max-w-3xl space-y-3">
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-sky-200 text-xs font-bold text-[#2563EB]">
+        <div className="bg-white dark:bg-[#101B2B] rounded-xl p-6 sm:p-8 border border-[#E2E7EF] dark:border-[#1E2E46]">
+          <div className="max-w-3xl space-y-2">
+            <p className="text-sm font-medium text-[#4161ED] dark:text-[#7C96FA]">
               Contact &amp; Support
-            </span>
-            <h1 className="text-2xl sm:text-4xl font-bold text-[#111827] tracking-tight">
+            </p>
+            <h1 className="text-[24px] sm:text-[28px] font-semibold text-[#172033] dark:text-[#D9E3F1] tracking-tight">
               Contact MENMEX DIGITAL SOLUTION TEAM
             </h1>
-            <p className="text-slate-600 text-sm leading-relaxed">
+            <p className="text-[#5B677D] dark:text-[#8FA3BF] text-[15px] leading-relaxed">
               Reach our support and advisory desk via telephone, WhatsApp, email, or the enquiry form below.
             </p>
           </div>
@@ -91,44 +90,43 @@ export const ContactView: React.FC = () => {
 
       {/* Main Grid */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left Column */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="bg-white rounded-3xl border border-[#E5E7EB] p-6 sm:p-7 space-y-5">
+            <div className="bg-white dark:bg-[#101B2B] rounded-xl border border-[#E2E7EF] dark:border-[#1E2E46] p-6 space-y-5">
               <div>
-                <span className="text-xs font-bold text-[#2563EB] uppercase tracking-wider block">
+                <span className="text-xs font-medium text-[#4161ED] dark:text-[#7C96FA] block">
                   Official Details
                 </span>
-                <h2 className="text-xl font-bold text-[#111827] mt-0.5">
+                <h2 className="text-[18px] sm:text-[20px] font-semibold text-[#172033] dark:text-[#D9E3F1] mt-0.5">
                   Contact Information
                 </h2>
               </div>
 
-              <div className="space-y-4 text-xs sm:text-sm text-slate-700">
+              <div className="space-y-4 text-sm text-[#172033] dark:text-[#D9E3F1]">
                 <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
-                    <Phone className="w-4 h-4" />
+                  <div className="w-9 h-9 rounded-lg bg-[#EEF2FF] dark:bg-[#192943] text-[#4161ED] dark:text-[#7C96FA] flex items-center justify-center shrink-0">
+                    <Phone className="w-4 h-4" strokeWidth={1.75} />
                   </div>
                   <div>
-                    <span className="text-slate-500 text-xs block">Telephone Support</span>
-                    <a href={`tel:${data.settings.contactDetails.phone}`} className="font-semibold text-[#111827] hover:text-[#2563EB]">
+                    <span className="text-[#5B677D] dark:text-[#8FA3BF] text-xs block">Telephone Support</span>
+                    <a href={`tel:${data.settings.contactDetails.phone}`} className="font-semibold hover:text-[#4161ED] font-mono-nums">
                       {data.settings.contactDetails.phone}
                     </a>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                    <MessageCircle className="w-4 h-4" />
+                  <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                    <MessageCircle className="w-4 h-4" strokeWidth={1.75} />
                   </div>
                   <div>
-                    <span className="text-slate-500 text-xs block">WhatsApp Advisory Desk</span>
+                    <span className="text-[#5B677D] dark:text-[#8FA3BF] text-xs block">WhatsApp Advisory Desk</span>
                     <a
-                      href={`https://wa.me/${data.settings.contactDetails.whatsapp.replace(/^0/, '234').replace(/[^0-9]/g, '')}?text=Hello%20MENMEX%20DIGITAL%20SOLUTION%2C%20I%20would%20like%20to%20reach%20your%20support%20desk.`}
+                      href={`https://wa.me/${data.settings.contactDetails.whatsapp.replace(/^0/, '234').replace(/[^0-9]/g, '')}?text=Hello%20MENMEX%20DIGITAL%20SOLUTION%20TEAM%2C%20I%20would%20like%20to%20reach%20your%20support%20desk.`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-bold text-emerald-700 hover:underline"
+                      className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline font-mono-nums"
                     >
                       {data.settings.contactDetails.whatsapp} (WhatsApp)
                     </a>
@@ -136,36 +134,36 @@ export const ContactView: React.FC = () => {
                 </div>
 
                 <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
-                    <Mail className="w-4 h-4" />
+                  <div className="w-9 h-9 rounded-lg bg-[#EEF2FF] dark:bg-[#192943] text-[#4161ED] dark:text-[#7C96FA] flex items-center justify-center shrink-0">
+                    <Mail className="w-4 h-4" strokeWidth={1.75} />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-slate-500 text-xs block">Official Email</span>
-                    <a href={`mailto:${data.settings.contactDetails.email}`} className="font-semibold text-[#111827] hover:text-[#2563EB] break-all">
+                    <span className="text-[#5B677D] dark:text-[#8FA3BF] text-xs block">Official Email</span>
+                    <a href={`mailto:${data.settings.contactDetails.email}`} className="font-semibold hover:text-[#4161ED] break-all">
                       {data.settings.contactDetails.email}
                     </a>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
-                    <MapPin className="w-4 h-4" />
+                  <div className="w-9 h-9 rounded-lg bg-[#EEF2FF] dark:bg-[#192943] text-[#4161ED] dark:text-[#7C96FA] flex items-center justify-center shrink-0">
+                    <MapPin className="w-4 h-4" strokeWidth={1.75} />
                   </div>
                   <div>
-                    <span className="text-slate-500 text-xs block">Address & Coverage</span>
-                    <span className="font-semibold text-[#111827] leading-snug block">
+                    <span className="text-[#5B677D] dark:text-[#8FA3BF] text-xs block">Address &amp; Coverage</span>
+                    <span className="font-medium leading-snug block">
                       {data.settings.contactDetails.address}
                     </span>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
-                    <Clock className="w-4 h-4" />
+                  <div className="w-9 h-9 rounded-lg bg-[#EEF2FF] dark:bg-[#192943] text-[#4161ED] dark:text-[#7C96FA] flex items-center justify-center shrink-0">
+                    <Clock className="w-4 h-4" strokeWidth={1.75} />
                   </div>
                   <div>
-                    <span className="text-slate-500 text-xs block">Operating Hours</span>
-                    <span className="font-semibold text-[#111827] block">
+                    <span className="text-[#5B677D] dark:text-[#8FA3BF] text-xs block">Operating Hours</span>
+                    <span className="font-medium block">
                       {data.settings.contactDetails.workingHours}
                     </span>
                   </div>
@@ -174,85 +172,66 @@ export const ContactView: React.FC = () => {
 
               <div className="pt-1">
                 <a
-                  href={`https://wa.me/${data.settings.contactDetails.whatsapp.replace(/^0/, '234').replace(/[^0-9]/g, '')}?text=Hello%20MENMEX%20DIGITAL%20SOLUTION%2C%20I%20am%20contacting%20you%20via%20your%20website.`}
+                  href={`https://wa.me/${data.settings.contactDetails.whatsapp.replace(/^0/, '234').replace(/[^0-9]/g, '')}?text=Hello%20MENMEX%20DIGITAL%20SOLUTION%20TEAM%2C%20I%20am%20contacting%20you%20via%20your%20website.`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full min-h-[44px] py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <MessageCircle className="w-4 h-4" />
+                  <MessageCircle className="w-4 h-4" strokeWidth={1.75} />
                   <span>Contact on WhatsApp</span>
                 </a>
               </div>
             </div>
 
-            <div className="bg-[#EFF6FF] rounded-3xl border border-sky-200/70 p-6 space-y-3.5">
-              <span className="text-xs font-bold text-[#111827] uppercase tracking-wider block">
+            <div className="bg-white dark:bg-[#101B2B] rounded-xl border border-[#E2E7EF] dark:border-[#1E2E46] p-6 space-y-3">
+              <span className="text-sm font-semibold text-[#172033] dark:text-[#D9E3F1] block">
                 Official Social Media Channels
               </span>
-              <div className="space-y-2 text-xs">
-                <a
-                  href={data.founder.socialLinks.facebook}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#38BDF8] text-[#111827] transition-colors"
-                >
-                  <span className="font-medium">Facebook Community Page</span>
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-                </a>
-                <a
-                  href={data.founder.socialLinks.whatsapp}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#38BDF8] text-[#111827] transition-colors"
-                >
-                  <span className="font-medium">WhatsApp Broadcast Channel</span>
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-                </a>
-                <a
-                  href={data.founder.socialLinks.youtube}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#38BDF8] text-[#111827] transition-colors"
-                >
-                  <span className="font-medium">YouTube Video Channel</span>
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-                </a>
-                <a
-                  href={data.founder.socialLinks.tiktok}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#38BDF8] text-[#111827] transition-colors"
-                >
-                  <span className="font-medium">TikTok Educational Account</span>
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-                </a>
+              <div className="space-y-2 text-sm">
+                {[
+                  { label: 'Facebook Community Page', href: data.founder.socialLinks.facebook },
+                  { label: 'WhatsApp Broadcast Channel', href: data.founder.socialLinks.whatsapp },
+                  { label: 'YouTube Video Channel', href: data.founder.socialLinks.youtube },
+                  { label: 'TikTok Educational Account', href: data.founder.socialLinks.tiktok }
+                ].map((ch) => (
+                  <a
+                    key={ch.label}
+                    href={ch.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-between p-3 rounded-lg bg-[#F4F6FA] dark:bg-[#192943] border border-[#DDE2E9] dark:border-[#263A59] hover:border-[#4161ED] text-[#172033] dark:text-[#D9E3F1] transition-colors"
+                  >
+                    <span className="font-medium">{ch.label}</span>
+                    <ExternalLink className="w-4 h-4 text-[#5B677D] dark:text-[#8FA3BF]" strokeWidth={1.75} />
+                  </a>
+                ))}
               </div>
             </div>
           </div>
 
           {/* Right Column */}
-          <div className="lg:col-span-7 bg-white rounded-3xl border border-[#E5E7EB] p-6 sm:p-9 space-y-6">
+          <div className="lg:col-span-7 bg-white dark:bg-[#101B2B] rounded-xl border border-[#E2E7EF] dark:border-[#1E2E46] p-6 sm:p-8 space-y-6">
             <div>
-              <span className="text-xs font-semibold text-[#2563EB] uppercase tracking-wider block">
+              <span className="text-xs font-medium text-[#4161ED] dark:text-[#7C96FA] block">
                 Reach Out Online
               </span>
-              <h2 className="text-2xl font-bold text-[#111827] mt-0.5">
+              <h2 className="text-[20px] font-semibold text-[#172033] dark:text-[#D9E3F1] mt-0.5">
                 Send an Official Message
               </h2>
-              <p className="text-xs sm:text-sm text-slate-600 mt-1">
+              <p className="text-sm text-[#5B677D] dark:text-[#8FA3BF] mt-1">
                 Fill in the form below for general enquiries, institutional partnerships, or student support.
               </p>
             </div>
 
             {successMsg && (
-              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2.5">
+              <div className="p-4 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <span>{successMsg}</span>
               </div>
             )}
 
             {errorMsg && (
-              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium">
+              <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-800 font-medium">
                 {errorMsg}
               </div>
             )}
@@ -260,8 +239,8 @@ export const ContactView: React.FC = () => {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-[#111827] uppercase tracking-wider mb-1.5">
-                    Your Name <span className="text-[#2563EB]">*</span>
+                  <label className="block text-[15px] font-semibold text-[#172033] dark:text-[#D9E3F1] mb-1.5">
+                    Your Name <span className="text-[#4161ED]">*</span>
                   </label>
                   <input
                     type="text"
@@ -269,13 +248,13 @@ export const ContactView: React.FC = () => {
                     placeholder="e.g. Chukwuma Eze"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl focus:bg-white focus:outline-none focus:border-[#2563EB]"
+                    className="portal-input w-full"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#111827] uppercase tracking-wider mb-1.5">
-                    Phone / WhatsApp Number <span className="text-[#2563EB]">*</span>
+                  <label className="block text-[15px] font-semibold text-[#172033] dark:text-[#D9E3F1] mb-1.5">
+                    Phone / WhatsApp Number <span className="text-[#4161ED]">*</span>
                   </label>
                   <input
                     type="tel"
@@ -283,14 +262,14 @@ export const ContactView: React.FC = () => {
                     placeholder="e.g. +234 803 000 0000"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl focus:bg-white focus:outline-none focus:border-[#2563EB]"
+                    className="portal-input w-full"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-[#111827] uppercase tracking-wider mb-1.5">
+                  <label className="block text-[15px] font-semibold text-[#172033] dark:text-[#D9E3F1] mb-1.5">
                     Email Address
                   </label>
                   <input
@@ -298,12 +277,12 @@ export const ContactView: React.FC = () => {
                     placeholder="e.g. user@domain.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl focus:bg-white focus:outline-none focus:border-[#2563EB]"
+                    className="portal-input w-full"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#111827] uppercase tracking-wider mb-1.5">
+                  <label className="block text-[15px] font-semibold text-[#172033] dark:text-[#D9E3F1] mb-1.5">
                     Subject
                   </label>
                   <input
@@ -311,14 +290,14 @@ export const ContactView: React.FC = () => {
                     placeholder="e.g. School Portal Partnership"
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl focus:bg-white focus:outline-none focus:border-[#2563EB]"
+                    className="portal-input w-full"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#111827] uppercase tracking-wider mb-1.5">
-                  Your Message <span className="text-[#2563EB]">*</span>
+                <label className="block text-[15px] font-semibold text-[#172033] dark:text-[#D9E3F1] mb-1.5">
+                  Your Message <span className="text-[#4161ED]">*</span>
                 </label>
                 <textarea
                   required
@@ -326,15 +305,15 @@ export const ContactView: React.FC = () => {
                   placeholder="Type your message here..."
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl focus:bg-white focus:outline-none focus:border-[#2563EB] resize-y"
+                  className="portal-input w-full resize-y"
                 />
               </div>
 
-              <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-950 text-xs flex items-start gap-2.5">
+              <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-950 text-sm flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
-                  <span className="font-bold block">Direct Delivery</span>
-                  <p className="text-emerald-800 text-[11px] leading-relaxed">
+                  <span className="font-semibold block">Direct Delivery</span>
+                  <p className="text-emerald-800 text-xs leading-relaxed">
                     Submitted enquiries are recorded in our support queue and forwarded to our team via email and WhatsApp notification.
                   </p>
                 </div>
@@ -344,9 +323,9 @@ export const ContactView: React.FC = () => {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full py-3 px-6 bg-gradient-to-r from-[#38BDF8] to-[#2563EB] hover:opacity-95 text-white font-bold text-xs sm:text-sm rounded-xl transition-opacity flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="portal-btn-primary w-full min-h-[46px] py-2.5 px-6 text-[15px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
-                  <Send className="w-4 h-4" />
+                  <Send className="w-4 h-4" strokeWidth={1.75} />
                   <span>{submitting ? 'Sending Message...' : 'Send Message'}</span>
                 </button>
               </div>

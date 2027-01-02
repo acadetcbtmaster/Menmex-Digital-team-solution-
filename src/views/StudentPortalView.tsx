@@ -50,7 +50,11 @@ import {
   KeyRound,
   MessageSquare,
   Send,
-  Upload
+  Upload,
+  Menu,
+  ChevronDown,
+  PanelLeftClose,
+  PanelLeftOpen
 } from 'lucide-react';
 
 declare global {
@@ -169,6 +173,9 @@ export const StudentPortalView: React.FC = () => {
   const [portalDocCategoryId, setPortalDocCategoryId] = useState<string>('cat-affidavits-attestations');
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [selectedDetailApp, setSelectedDetailApp] = useState<AttestationApplicationRecord | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [servicesMenuExpanded, setServicesMenuExpanded] = useState(false);
 
   // Service & Gateway
   const [serviceConfig, setServiceConfig] = useState<AttestationServiceConfig | null>(null);
@@ -943,17 +950,17 @@ export const StudentPortalView: React.FC = () => {
   // ==================== UNAUTHENTICATED SCREEN ====================
   if (!studentUser) {
     return (
-      <div className="bg-gradient-to-b from-[#EFF6FF] to-white py-10 sm:py-16 px-4 sm:px-6">
-        <div className="max-w-md mx-auto bg-white rounded-3xl border border-[#E5E7EB] p-6 sm:p-8 space-y-6">
+      <div className="bg-[#F4F6FA] dark:bg-[#080B1C] py-10 sm:py-16 px-4 sm:px-6 min-h-[78vh]">
+        <div className="max-w-md mx-auto bg-white dark:bg-[#101B2B] rounded-xl border border-[#E2E7EF] dark:border-[#1E2E46] p-6 sm:p-8 space-y-6 shadow-xs">
           <div className="text-center space-y-2">
-            <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] border border-[#E5E7EB] flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-xl bg-[#EEF2FF] dark:bg-[#192943] border border-[#DDE2E9] dark:border-[#263A59] flex items-center justify-center mx-auto">
               {data?.settings?.logoUrl ? (
                 <img src={data.settings.logoUrl} alt="MENMEX DIGITAL SOLUTION TEAM" className="w-8 h-8 object-contain" />
               ) : (
-                <span className="font-bold text-[#2563EB]">M</span>
+                <span className="font-semibold text-[#4161ED] text-lg">M</span>
               )}
             </div>
-            <h1 className="text-2xl font-bold text-[#111827] tracking-tight">
+            <h1 className="text-2xl font-semibold text-[#172033] dark:text-[#D9E3F1] tracking-tight">
               {authMode === 'login'
                 ? 'Sign In to Your Account'
                 : authMode === 'register'
@@ -964,7 +971,7 @@ export const StudentPortalView: React.FC = () => {
                 ? 'Reset Your Password'
                 : 'Set a New Password'}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-600">
+            <p className="text-sm text-[#5B677D] dark:text-[#8FA3BF]">
               {authMode === 'login'
                 ? 'Sign in to access your MENMEX DIGITAL SOLUTION TEAM applications and documents.'
                 : authMode === 'register'
@@ -978,7 +985,7 @@ export const StudentPortalView: React.FC = () => {
           </div>
 
           {(authMode === 'login' || authMode === 'register' || authMode === 'admin') && (
-            <div className="grid grid-cols-3 p-1 bg-[#EFF6FF] rounded-xl text-[11px] sm:text-xs font-semibold border border-[#E5E7EB]">
+            <div className="grid grid-cols-3 p-1 bg-[#F4F6FA] dark:bg-[#0D1626] rounded-lg text-xs sm:text-sm font-medium border border-[#DDE2E9] dark:border-[#1E2E46]">
               <button
                 type="button"
                 onClick={() => {
@@ -986,8 +993,10 @@ export const StudentPortalView: React.FC = () => {
                   setAuthError('');
                   setAuthSuccessMsg('');
                 }}
-                className={`min-h-[40px] rounded-lg transition-all cursor-pointer ${
-                  authMode === 'login' ? 'bg-white text-[#2563EB] shadow-xs' : 'text-slate-600'
+                className={`min-h-[40px] rounded-md transition-colors cursor-pointer ${
+                  authMode === 'login'
+                    ? 'bg-[#4161ED] text-white shadow-xs'
+                    : 'text-[#5B677D] dark:text-[#8FA3BF] hover:text-[#172033] dark:hover:text-[#D9E3F1]'
                 }`}
               >
                 Sign In
@@ -999,8 +1008,10 @@ export const StudentPortalView: React.FC = () => {
                   setAuthError('');
                   setAuthSuccessMsg('');
                 }}
-                className={`min-h-[40px] rounded-lg transition-all cursor-pointer ${
-                  authMode === 'register' ? 'bg-white text-[#2563EB] shadow-xs' : 'text-slate-600'
+                className={`min-h-[40px] rounded-md transition-colors cursor-pointer ${
+                  authMode === 'register'
+                    ? 'bg-[#4161ED] text-white shadow-xs'
+                    : 'text-[#5B677D] dark:text-[#8FA3BF] hover:text-[#172033] dark:hover:text-[#D9E3F1]'
                 }`}
               >
                 Sign Up
@@ -1012,8 +1023,10 @@ export const StudentPortalView: React.FC = () => {
                   setAuthError('');
                   setAuthSuccessMsg('');
                 }}
-                className={`min-h-[40px] rounded-lg transition-all cursor-pointer ${
-                  authMode === 'admin' ? 'bg-white text-[#2563EB] shadow-xs' : 'text-slate-600'
+                className={`min-h-[40px] rounded-md transition-colors cursor-pointer ${
+                  authMode === 'admin'
+                    ? 'bg-[#4161ED] text-white shadow-xs'
+                    : 'text-[#5B677D] dark:text-[#8FA3BF] hover:text-[#172033] dark:hover:text-[#D9E3F1]'
                 }`}
               >
                 Administrator
@@ -1376,7 +1389,7 @@ export const StudentPortalView: React.FC = () => {
     }
   };
 
-  const sidebarNavItems: { id: PortalSection; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  const sidebarNavItems: { id: PortalSection; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }> }[] = [
     { id: 'home', label: 'Dashboard', icon: Home },
     { id: 'services', label: 'Services', icon: Layers },
     { id: 'applications', label: 'My Applications', icon: FileText },
@@ -1388,10 +1401,35 @@ export const StudentPortalView: React.FC = () => {
   const firstName = studentUser.fullName.split(' ')[0] || studentUser.fullName;
 
   return (
-    <div className="app-shell-root min-h-screen bg-[#F8FAFC] text-[#111827] flex flex-col">
-      {/* APP HEADER */}
-      <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-[#E5E7EB] px-4 sm:px-6 flex items-center justify-between gap-3">
+    <div className="app-shell-root min-h-screen bg-[#F4F6FA] dark:bg-[#080B1C] text-[#172033] dark:text-[#D9E3F1] flex flex-col transition-colors duration-200">
+      {/* INSTITUTIONAL PORTAL HEADER */}
+      <header className="portal-header sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
+          {/* Mobile Drawer Trigger */}
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(true)}
+            className="lg:hidden min-w-[40px] min-h-[40px] rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
+            aria-label="Open portal navigation"
+          >
+            <Menu className="w-5 h-5" strokeWidth={1.75} />
+          </button>
+
+          {/* Desktop Sidebar Collapse Toggle */}
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((prev) => !prev)}
+            className="hidden lg:inline-flex min-w-[38px] min-h-[38px] rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-white items-center justify-center cursor-pointer shrink-0 transition-colors"
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="w-[18px] h-[18px]" strokeWidth={1.75} />
+            ) : (
+              <PanelLeftClose className="w-[18px] h-[18px]" strokeWidth={1.75} />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => switchSection('home')}
@@ -1401,47 +1439,47 @@ export const StudentPortalView: React.FC = () => {
               <img
                 src={data.settings.logoUrl}
                 alt="MENMEX DIGITAL SOLUTION TEAM Logo"
-                className="w-9 h-9 rounded-xl object-contain border border-[#E5E7EB] bg-[#EFF6FF] p-1 shrink-0"
+                className="w-9 h-9 rounded-lg object-contain bg-white p-1 shrink-0"
               />
             ) : (
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white font-bold flex items-center justify-center text-sm shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-white/15 border border-white/25 text-white font-semibold flex items-center justify-center text-sm shrink-0">
                 M
               </div>
             )}
             <div className="leading-tight min-w-0">
-              <div className="text-xs sm:text-sm font-bold text-[#111827] truncate">
-                MENMEX DIGITAL
+              <div className="text-[15px] font-semibold text-white truncate">
+                MenMex Portal
               </div>
-              <div className="text-[11px] font-bold text-[#2563EB] truncate">
-                SOLUTION
+              <div className="text-[11px] text-white/75 truncate hidden sm:block">
+                Student &amp; Client Services
               </div>
             </div>
           </button>
         </div>
 
-        {/* Right: Notification Bell & Student Avatar */}
+        {/* Right: Public Site + Theme Toggle + Notifications + Avatar */}
         <div className="flex items-center gap-2 relative">
           <button
             type="button"
             onClick={() => setActiveTab('home')}
-            className="hidden sm:inline-flex min-h-[38px] px-3 py-1.5 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-slate-600 hover:text-[#2563EB] hover:bg-[#EFF6FF] items-center gap-1.5 cursor-pointer"
+            className="hidden sm:inline-flex min-h-[38px] px-3 py-1.5 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-sm font-medium text-white items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>Public Site</span>
+            <ExternalLink className="w-4 h-4" strokeWidth={1.75} />
+            <span className="hidden md:inline">Public Site</span>
           </button>
 
-          <ThemeSwitcher compact />
+          <ThemeSwitcher compact onHeader />
 
           {/* Notification Icon */}
           <button
             type="button"
             onClick={() => setNotificationsOpen((prev) => !prev)}
-            className="relative min-w-[44px] min-h-[44px] rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] flex items-center justify-center text-[#111827] cursor-pointer"
+            className="relative min-w-[38px] min-h-[38px] rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer transition-colors"
             aria-label="Notifications"
           >
-            <Bell className="w-5 h-5" />
+            <Bell className="w-[18px] h-[18px]" strokeWidth={1.75} />
             {notifications.length > 0 && (
-              <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-[#2563EB] ring-2 ring-white" />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-300 ring-2 ring-[#2448B8]" />
             )}
           </button>
 
@@ -1449,7 +1487,7 @@ export const StudentPortalView: React.FC = () => {
           <button
             type="button"
             onClick={() => switchSection('profile')}
-            className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center cursor-pointer"
+            className="min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center cursor-pointer"
             aria-label="Open Student Profile"
           >
             {studentUser.profilePhotoUrl ? (
@@ -1457,10 +1495,10 @@ export const StudentPortalView: React.FC = () => {
                 src={studentUser.profilePhotoUrl}
                 alt={studentUser.fullName}
                 referrerPolicy="no-referrer"
-                className="w-10 h-10 rounded-full object-cover border-2 border-[#38BDF8]"
+                className="w-9 h-9 rounded-full object-cover border-2 border-white/50"
               />
             ) : (
-              <div className="w-10 h-10 rounded-full bg-[#EFF6FF] border border-[#38BDF8] text-[#2563EB] font-bold text-sm flex items-center justify-center">
+              <div className="w-9 h-9 rounded-full bg-white text-[#4161ED] font-semibold text-sm flex items-center justify-center">
                 {studentUser.fullName.charAt(0).toUpperCase()}
               </div>
             )}
@@ -1468,23 +1506,23 @@ export const StudentPortalView: React.FC = () => {
 
           {/* Notifications Dropdown */}
           {notificationsOpen && (
-            <div className="absolute right-0 top-14 w-80 sm:w-96 bg-white rounded-2xl border border-[#E5E7EB] shadow-xl z-40 overflow-hidden">
-              <div className="px-4 py-3 border-b border-[#E5E7EB] flex items-center justify-between bg-[#EFF6FF]/60">
-                <span className="text-xs font-bold text-[#111827]">
+            <div className="absolute right-0 top-13 w-80 sm:w-96 bg-white dark:bg-[#101B2B] rounded-xl border border-[#E2E7EF] dark:border-[#1E2E46] shadow-xl z-40 overflow-hidden">
+              <div className="px-4 py-3 border-b border-[#E2E7EF] dark:border-[#1E2E46] flex items-center justify-between bg-[#F4F6FA] dark:bg-[#0D1626]">
+                <span className="text-sm font-semibold text-[#172033] dark:text-[#D9E3F1]">
                   Notifications ({notifications.length})
                 </span>
                 <button
                   type="button"
                   onClick={() => setNotificationsOpen(false)}
-                  className="p-1 text-slate-500 hover:text-[#111827] cursor-pointer"
+                  className="p-1 text-[#5B677D] dark:text-[#8FA3BF] hover:text-[#172033] dark:hover:text-[#D9E3F1] cursor-pointer"
                   aria-label="Close notifications"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="max-h-72 overflow-y-auto divide-y divide-[#E5E7EB]">
+              <div className="max-h-72 overflow-y-auto divide-y divide-[#E2E7EF] dark:divide-[#1E2E46]">
                 {notifications.length === 0 ? (
-                  <div className="p-5 text-center text-xs text-slate-500">
+                  <div className="p-5 text-center text-sm text-[#5B677D] dark:text-[#8FA3BF]">
                     You are all caught up. Application and document alerts appear here.
                   </div>
                 ) : (
@@ -1496,10 +1534,10 @@ export const StudentPortalView: React.FC = () => {
                         setNotificationsOpen(false);
                         n.action();
                       }}
-                      className="w-full text-left px-4 py-3 hover:bg-[#EFF6FF]/50 transition-colors cursor-pointer space-y-0.5"
+                      className="w-full text-left px-4 py-3 hover:bg-[#F4F6FA] dark:hover:bg-[#192943] transition-colors cursor-pointer space-y-0.5"
                     >
-                      <div className="text-xs font-bold text-[#111827]">{n.title}</div>
-                      <div className="text-[11px] text-slate-600 leading-snug">{n.detail}</div>
+                      <div className="text-sm font-semibold text-[#172033] dark:text-[#D9E3F1]">{n.title}</div>
+                      <div className="text-xs text-[#5B677D] dark:text-[#8FA3BF] leading-snug">{n.detail}</div>
                     </button>
                   ))
                 )}
@@ -1509,58 +1547,260 @@ export const StudentPortalView: React.FC = () => {
         </div>
       </header>
 
-      {/* BODY: DESKTOP SIDEBAR + MAIN WORKSPACE */}
-      <div className="flex-1 flex max-w-7xl w-full mx-auto">
-        {/* Desktop Sidebar */}
-        <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-white border-r border-[#E5E7EB] p-4 justify-between">
-          <nav className="space-y-1.5">
+      {/* MOBILE SLIDE-IN SIDEBAR DRAWER */}
+      <div
+        className={`lg:hidden fixed inset-0 z-50 transition-opacity duration-200 ${
+          mobileDrawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+        aria-hidden={!mobileDrawerOpen}
+      >
+        <div
+          className="absolute inset-0 bg-[#080B1C]/60 backdrop-blur-[2px]"
+          onClick={() => setMobileDrawerOpen(false)}
+        />
+        <aside
+          role="dialog"
+          aria-modal="true"
+          aria-label="Student portal navigation"
+          className={`portal-sidebar-keep absolute top-0 left-0 bottom-0 w-72 max-w-[85vw] bg-white dark:bg-[#0C1424] border-r border-[#E2E7EF] dark:border-[#1E2E46] shadow-xl flex flex-col transition-transform duration-200 ease-out ${
+            mobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          <div className="h-16 px-4 portal-header flex items-center justify-between shrink-0">
+            <span className="text-[15px] font-semibold text-white truncate">
+              {studentUser.fullName}
+            </span>
+            <button
+              type="button"
+              onClick={() => setMobileDrawerOpen(false)}
+              className="min-w-[38px] min-h-[38px] rounded-lg hover:bg-white/15 text-white flex items-center justify-center cursor-pointer"
+              aria-label="Close navigation menu"
+            >
+              <X className="w-5 h-5" strokeWidth={1.75} />
+            </button>
+          </div>
+          <nav className="flex-1 overflow-y-auto p-3 space-y-1">
             {sidebarNavItems.map((item) => {
               const Icon = item.icon;
               const isActive =
                 portalTab === item.id || (portalTab === 'apply' && item.id === 'applications');
+              const isServices = item.id === 'services';
               return (
-                <button
-                  type="button"
-                  key={item.id}
-                  onClick={() => switchSection(item.id)}
-                  className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-[#EFF6FF] text-[#2563EB]'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-[#111827]'
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
-                </button>
+                <div key={item.id} className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isServices) {
+                        setServicesMenuExpanded((prev) => !prev);
+                      } else {
+                        switchSection(item.id);
+                        setMobileDrawerOpen(false);
+                      }
+                    }}
+                    className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-lg text-[15px] font-medium flex items-center gap-3 transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-[#4161ED] text-white'
+                        : 'text-[#172033] dark:text-[#D9E3F1] hover:bg-[#F4F6FA] dark:hover:bg-[#192943]'
+                    }`}
+                  >
+                    <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
+                    <span className="flex-1 text-left truncate">{item.label}</span>
+                    {isServices && (
+                      <ChevronDown
+                        className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
+                          servicesMenuExpanded ? 'rotate-180' : ''
+                        }`}
+                      />
+                    )}
+                  </button>
+                  {isServices && servicesMenuExpanded && (
+                    <div className="pl-9 space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPortalTab('services');
+                          setServicesDrillMode('document-categories');
+                          setMobileDrawerOpen(false);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="w-full min-h-[40px] px-3 py-2 rounded-lg text-sm font-medium text-left text-[#5B677D] dark:text-[#8FA3BF] hover:bg-[#F4F6FA] dark:hover:bg-[#192943] hover:text-[#172033] dark:hover:text-[#D9E3F1] cursor-pointer"
+                      >
+                        Document Categories
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPortalTab('affidavit-services');
+                          setMobileDrawerOpen(false);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="w-full min-h-[40px] px-3 py-2 rounded-lg text-sm font-medium text-left text-[#5B677D] dark:text-[#8FA3BF] hover:bg-[#F4F6FA] dark:hover:bg-[#192943] hover:text-[#172033] dark:hover:text-[#D9E3F1] cursor-pointer"
+                      >
+                        Affidavit Services
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          startOrContinueAttestation();
+                          setMobileDrawerOpen(false);
+                        }}
+                        className="w-full min-h-[40px] px-3 py-2 rounded-lg text-sm font-medium text-left text-[#5B677D] dark:text-[#8FA3BF] hover:bg-[#F4F6FA] dark:hover:bg-[#192943] hover:text-[#172033] dark:hover:text-[#D9E3F1] cursor-pointer"
+                      >
+                        Attestation Letter
+                      </button>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </nav>
-
-          <div className="pt-4 border-t border-[#E5E7EB] space-y-2">
+          <div className="p-3 border-t border-[#E2E7EF] dark:border-[#1E2E46] space-y-2 shrink-0">
             <button
               type="button"
-              onClick={openAllServiceCategories}
-              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+              onClick={() => {
+                openAllServiceCategories();
+                setMobileDrawerOpen(false);
+              }}
+              className="w-full min-h-[44px] px-4 rounded-lg bg-[#4161ED] hover:bg-[#3451D1] text-white text-sm font-medium flex items-center justify-center gap-2 cursor-pointer"
             >
-              <FilePlus2 className="w-4 h-4" />
+              <FilePlus2 className="w-[18px] h-[18px]" strokeWidth={1.75} />
               <span>New Application</span>
             </button>
             <button
               type="button"
-              onClick={studentLogout}
-              className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E5E7EB] text-slate-600 hover:text-rose-600 hover:border-rose-200 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              onClick={() => {
+                setMobileDrawerOpen(false);
+                studentLogout();
+              }}
+              className="w-full min-h-[42px] px-4 rounded-lg border border-[#DDE2E9] dark:border-[#1E2E46] text-[#5B677D] dark:text-[#8FA3BF] hover:text-rose-600 text-sm font-medium flex items-center justify-center gap-2 cursor-pointer"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-[18px] h-[18px]" strokeWidth={1.75} />
               <span>Sign Out</span>
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      {/* BODY: COLLAPSIBLE DESKTOP SIDEBAR + MAIN WORKSPACE */}
+      <div className="flex-1 flex w-full">
+        <aside
+          className={`portal-sidebar-keep hidden lg:flex shrink-0 flex-col bg-white dark:bg-[#0C1424] border-r border-[#E2E7EF] dark:border-[#1E2E46] py-4 justify-between transition-[width] duration-200 ease-out sticky top-16 h-[calc(100vh-4rem)] ${
+            sidebarCollapsed ? 'w-[76px] px-2.5' : 'w-64 px-3.5'
+          }`}
+        >
+          <nav className="space-y-1 overflow-y-auto">
+            {sidebarNavItems.map((item) => {
+              const Icon = item.icon;
+              const isActive =
+                portalTab === item.id || (portalTab === 'apply' && item.id === 'applications');
+              const isServices = item.id === 'services';
+              return (
+                <div key={item.id} className="space-y-1">
+                  <button
+                    type="button"
+                    title={sidebarCollapsed ? item.label : undefined}
+                    onClick={() => {
+                      if (isServices && !sidebarCollapsed) {
+                        setServicesMenuExpanded((prev) => !prev);
+                      } else {
+                        switchSection(item.id);
+                      }
+                    }}
+                    className={`w-full min-h-[44px] rounded-lg text-[15px] font-medium flex items-center transition-colors cursor-pointer ${
+                      sidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
+                    } ${
+                      isActive
+                        ? 'bg-[#4161ED] text-white'
+                        : 'text-[#5B677D] dark:text-[#8FA3BF] hover:bg-[#F4F6FA] dark:hover:bg-[#192943] hover:text-[#172033] dark:hover:text-[#D9E3F1]'
+                    }`}
+                  >
+                    <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
+                    {!sidebarCollapsed && (
+                      <>
+                        <span className="flex-1 text-left truncate">{item.label}</span>
+                        {isServices && (
+                          <ChevronDown
+                            className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
+                              servicesMenuExpanded ? 'rotate-180' : ''
+                            }`}
+                          />
+                        )}
+                      </>
+                    )}
+                  </button>
+
+                  {!sidebarCollapsed && isServices && servicesMenuExpanded && (
+                    <div className="pl-9 space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPortalTab('services');
+                          setServicesDrillMode('document-categories');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="w-full min-h-[38px] px-3 py-1.5 rounded-lg text-sm font-medium text-left text-[#5B677D] dark:text-[#8FA3BF] hover:bg-[#F4F6FA] dark:hover:bg-[#192943] hover:text-[#172033] dark:hover:text-[#D9E3F1] cursor-pointer"
+                      >
+                        Document Categories
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPortalTab('affidavit-services');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className={`w-full min-h-[38px] px-3 py-1.5 rounded-lg text-sm font-medium text-left cursor-pointer ${
+                          portalTab === 'affidavit-services'
+                            ? 'text-[#4161ED] bg-[#EEF2FF] dark:bg-[#192943]'
+                            : 'text-[#5B677D] dark:text-[#8FA3BF] hover:bg-[#F4F6FA] dark:hover:bg-[#192943] hover:text-[#172033] dark:hover:text-[#D9E3F1]'
+                        }`}
+                      >
+                        Affidavit Services
+                      </button>
+                      <button
+                        type="button"
+                        onClick={startOrContinueAttestation}
+                        className="w-full min-h-[38px] px-3 py-1.5 rounded-lg text-sm font-medium text-left text-[#5B677D] dark:text-[#8FA3BF] hover:bg-[#F4F6FA] dark:hover:bg-[#192943] hover:text-[#172033] dark:hover:text-[#D9E3F1] cursor-pointer"
+                      >
+                        Attestation Letter
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </nav>
+
+          <div className="pt-4 border-t border-[#E2E7EF] dark:border-[#1E2E46] space-y-2">
+            <button
+              type="button"
+              title={sidebarCollapsed ? 'New Application' : undefined}
+              onClick={openAllServiceCategories}
+              className={`w-full min-h-[44px] rounded-lg bg-[#4161ED] hover:bg-[#3451D1] text-white text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                sidebarCollapsed ? 'px-2' : 'px-3.5'
+              }`}
+            >
+              <FilePlus2 className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
+              {!sidebarCollapsed && <span className="truncate">New Application</span>}
+            </button>
+            <button
+              type="button"
+              title={sidebarCollapsed ? 'Sign Out' : undefined}
+              onClick={studentLogout}
+              className={`w-full min-h-[42px] rounded-lg border border-[#DDE2E9] dark:border-[#1E2E46] text-[#5B677D] dark:text-[#8FA3BF] hover:text-rose-600 hover:border-rose-300 text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                sidebarCollapsed ? 'px-2' : 'px-3.5'
+              }`}
+            >
+              <LogOut className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
+              {!sidebarCollapsed && <span>Sign Out</span>}
             </button>
           </div>
         </aside>
 
         {/* Main Content Canvas (padded bottom for fixed mobile bottom nav) */}
-        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-10 space-y-6">
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-10 space-y-6 max-w-6xl mx-auto w-full">
           {/* Email verification notice bar */}
           {!studentUser.emailVerified && (
-            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-amber-900">
               <div className="flex items-start gap-2.5">
                 <Mail className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <span>
@@ -1571,7 +1811,7 @@ export const StudentPortalView: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleResendVerificationEmail}
-                  className="min-h-[38px] px-3.5 py-1.5 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold rounded-xl cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] px-3.5 py-1.5 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-medium rounded-lg cursor-pointer whitespace-nowrap"
                 >
                   Resend Email
                 </button>
@@ -1579,7 +1819,7 @@ export const StudentPortalView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleVerifyEmailNow(verificationNoticeToken)}
-                    className="min-h-[38px] px-4 py-1.5 bg-amber-700 hover:bg-amber-800 text-white font-bold rounded-xl cursor-pointer whitespace-nowrap"
+                    className="min-h-[38px] px-4 py-1.5 bg-amber-700 hover:bg-amber-800 text-white font-medium rounded-lg cursor-pointer whitespace-nowrap"
                   >
                     Verify Now
                   </button>
@@ -1591,26 +1831,26 @@ export const StudentPortalView: React.FC = () => {
           {/* Contextual Toast / Banner */}
           {portalBanner && (
             <div
-              className={`p-4 rounded-2xl border text-xs sm:text-sm flex items-start justify-between gap-3 ${
+              className={`p-4 rounded-xl border text-sm flex items-start justify-between gap-3 ${
                 portalBanner.type === 'success'
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                   : portalBanner.type === 'error'
                     ? 'bg-rose-50 border-rose-200 text-rose-800'
-                    : 'bg-[#EFF6FF] border-[#38BDF8]/40 text-[#111827]'
+                    : 'bg-[#EEF2FF] dark:bg-[#192943] border-[#DDE2E9] dark:border-[#263A59] text-[#172033] dark:text-[#D9E3F1]'
               }`}
             >
               <div className="flex items-start gap-2.5">
                 {portalBanner.type === 'success' ? (
                   <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
                 ) : (
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#2563EB]" />
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#4161ED]" />
                 )}
                 <span>{portalBanner.message}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setPortalBanner(null)}
-                className="text-slate-400 hover:text-[#111827] cursor-pointer"
+                className="text-[#5B677D] dark:text-[#8FA3BF] hover:text-[#172033] dark:hover:text-[#D9E3F1] cursor-pointer"
                 aria-label="Dismiss notice"
               >
                 <X className="w-4 h-4" />
@@ -1622,56 +1862,71 @@ export const StudentPortalView: React.FC = () => {
           {portalTab === 'home' && (
             <div className="space-y-6">
               {/* Welcome Card + 3 Quick Action Cards */}
-              <section className="rounded-3xl bg-gradient-to-br from-[#EFF6FF] via-[#EFF6FF]/70 to-white border border-[#E5E7EB] p-5 sm:p-7 space-y-5">
+              <section className="rounded-xl bg-white dark:bg-[#101B2B] border border-[#E2E7EF] dark:border-[#1E2E46] p-5 sm:p-7 space-y-6">
                 <div>
-                  <p className="text-xs sm:text-sm font-medium text-slate-600">Welcome Back,</p>
-                  <h1 className="text-xl sm:text-2xl font-extrabold text-[#111827] tracking-tight mt-0.5">
+                  <p className="text-sm font-medium text-[#5B677D] dark:text-[#8FA3BF]">Welcome back</p>
+                  <h1 className="text-2xl sm:text-[28px] font-semibold text-[#172033] dark:text-[#D9E3F1] tracking-tight mt-0.5">
                     {studentUser.fullName}
                   </h1>
-                  <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                    Your student service dashboard
+                  <p className="text-[15px] text-[#5B677D] dark:text-[#8FA3BF] mt-1">
+                    Manage your applications, documents, payments, and account profile from one place.
                   </p>
                 </div>
 
                 {/* 3 Quick Action Cards */}
-                <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                   <button
                     type="button"
                     onClick={openAllServiceCategories}
-                    className="bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] rounded-2xl p-3.5 sm:p-4 text-center flex flex-col items-center justify-center gap-2 shadow-sm transition-all cursor-pointer min-h-[92px]"
+                    className="bg-[#F4F6FA] dark:bg-[#192943] hover:border-[#4161ED] border border-[#DDE2E9] dark:border-[#263A59] rounded-xl p-4 text-left flex items-center gap-3.5 transition-colors cursor-pointer"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shadow-xs">
-                      <FilePlus2 className="w-5 h-5" />
+                    <div className="w-10 h-10 rounded-lg bg-[#4161ED] text-white flex items-center justify-center shrink-0">
+                      <FilePlus2 className="w-5 h-5" strokeWidth={1.75} />
                     </div>
-                    <span className="text-[11px] sm:text-xs font-extrabold text-[#0F172A] leading-tight">
-                      New Application
-                    </span>
+                    <div className="min-w-0">
+                      <span className="text-[15px] font-semibold text-[#172033] dark:text-[#D9E3F1] block truncate">
+                        New Application
+                      </span>
+                      <span className="text-xs text-[#5B677D] dark:text-[#8FA3BF] block truncate">
+                        Start a request
+                      </span>
+                    </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => switchSection('applications')}
-                    className="bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] rounded-2xl p-3.5 sm:p-4 text-center flex flex-col items-center justify-center gap-2 shadow-sm transition-all cursor-pointer min-h-[92px]"
+                    className="bg-[#F4F6FA] dark:bg-[#192943] hover:border-[#4161ED] border border-[#DDE2E9] dark:border-[#263A59] rounded-xl p-4 text-left flex items-center gap-3.5 transition-colors cursor-pointer"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shadow-xs">
-                      <Layers className="w-5 h-5" />
+                    <div className="w-10 h-10 rounded-lg bg-[#EEF2FF] dark:bg-[#4161ED]/20 text-[#4161ED] dark:text-[#7C96FA] flex items-center justify-center shrink-0">
+                      <Layers className="w-5 h-5" strokeWidth={1.75} />
                     </div>
-                    <span className="text-[11px] sm:text-xs font-extrabold text-[#0F172A] leading-tight">
-                      My Applications
-                    </span>
+                    <div className="min-w-0">
+                      <span className="text-[15px] font-semibold text-[#172033] dark:text-[#D9E3F1] block truncate">
+                        My Applications
+                      </span>
+                      <span className="text-xs text-[#5B677D] dark:text-[#8FA3BF] block truncate font-mono-nums">
+                        {applications.length + affidavitApps.length} submitted
+                      </span>
+                    </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => switchSection('documents')}
-                    className="bg-gradient-to-br from-[#BAE6FD]/90 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] border-2 border-[#38BDF8] hover:border-[#2563EB] rounded-2xl p-3.5 sm:p-4 text-center flex flex-col items-center justify-center gap-2 shadow-sm transition-all cursor-pointer min-h-[92px]"
+                    className="bg-[#F4F6FA] dark:bg-[#192943] hover:border-[#4161ED] border border-[#DDE2E9] dark:border-[#263A59] rounded-xl p-4 text-left flex items-center gap-3.5 transition-colors cursor-pointer"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shadow-xs">
-                      <Download className="w-5 h-5" />
+                    <div className="w-10 h-10 rounded-lg bg-[#EEF2FF] dark:bg-[#4161ED]/20 text-[#4161ED] dark:text-[#7C96FA] flex items-center justify-center shrink-0">
+                      <Download className="w-5 h-5" strokeWidth={1.75} />
                     </div>
-                    <span className="text-[11px] sm:text-xs font-extrabold text-[#0F172A] leading-tight">
-                      My Documents
-                    </span>
+                    <div className="min-w-0">
+                      <span className="text-[15px] font-semibold text-[#172033] dark:text-[#D9E3F1] block truncate">
+                        My Documents
+                      </span>
+                      <span className="text-xs text-[#5B677D] dark:text-[#8FA3BF] block truncate font-mono-nums">
+                        {approvedDocuments.length} ready
+                      </span>
+                    </div>
                   </button>
                 </div>
               </section>
@@ -1679,19 +1934,19 @@ export const StudentPortalView: React.FC = () => {
               {/* Our Services List */}
               <section className="space-y-3.5">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-base sm:text-lg font-extrabold text-[#111827]">
+                  <h2 className="text-[18px] sm:text-[20px] font-semibold text-[#172033] dark:text-[#D9E3F1]">
                     Our Services
                   </h2>
                   <button
                     type="button"
                     onClick={() => switchSection('services')}
-                    className="text-xs font-bold text-[#2563EB] hover:underline cursor-pointer"
+                    className="text-sm font-medium text-[#4161ED] hover:underline cursor-pointer"
                   >
                     View All
                   </button>
                 </div>
 
-                <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3">
                   {/* First Service: Document Services */}
                   <button
                     type="button"
@@ -1700,24 +1955,22 @@ export const StudentPortalView: React.FC = () => {
                       setServicesDrillMode('document-categories');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="w-full text-left bg-gradient-to-br from-[#BAE6FD]/85 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] rounded-2xl border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 flex items-center justify-between gap-4 shadow-sm transition-all cursor-pointer group"
+                    className="w-full text-left bg-white dark:bg-[#101B2B] hover:border-[#4161ED] rounded-xl border border-[#E2E7EF] dark:border-[#1E2E46] p-4 sm:p-5 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-xs">
-                        <FileText className="w-6 h-6" />
+                      <div className="w-11 h-11 rounded-lg bg-[#EEF2FF] dark:bg-[#192943] text-[#4161ED] dark:text-[#7C96FA] flex items-center justify-center shrink-0">
+                        <FileText className="w-5 h-5" strokeWidth={1.75} />
                       </div>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8]">
-                            Document Services
-                          </h3>
-                        </div>
-                        <p className="text-xs font-semibold text-[#1E293B] mt-0.5 line-clamp-1">
-                          Explore affidavits, attestation letters & verified student documents.
+                        <h3 className="text-base font-semibold text-[#172033] dark:text-[#D9E3F1] group-hover:text-[#4161ED] transition-colors">
+                          Document Services
+                        </h3>
+                        <p className="text-sm text-[#5B677D] dark:text-[#8FA3BF] mt-0.5 line-clamp-1">
+                          Explore affidavits, attestation letters &amp; verified student documents.
                         </p>
                       </div>
                     </div>
-                    <ChevronRight className="w-5 h-5 text-[#1D4ED8] shrink-0" />
+                    <ChevronRight className="w-5 h-5 text-[#5B677D] dark:text-[#8FA3BF] group-hover:text-[#4161ED] shrink-0" />
                   </button>
 
                   {/* Admission Support */}
@@ -1727,44 +1980,44 @@ export const StudentPortalView: React.FC = () => {
                       setSelectedServiceForEnquiry('Online Consultancy');
                       setActiveTab('consultancy');
                     }}
-                    className="w-full text-left bg-gradient-to-br from-[#BAE6FD]/85 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] rounded-2xl border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 flex items-center justify-between gap-4 shadow-sm transition-all cursor-pointer group"
+                    className="w-full text-left bg-white dark:bg-[#101B2B] hover:border-[#4161ED] rounded-xl border border-[#E2E7EF] dark:border-[#1E2E46] p-4 sm:p-5 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-xs">
-                        <GraduationCap className="w-6 h-6" />
+                      <div className="w-11 h-11 rounded-lg bg-[#EEF2FF] dark:bg-[#192943] text-[#4161ED] dark:text-[#7C96FA] flex items-center justify-center shrink-0">
+                        <GraduationCap className="w-5 h-5" strokeWidth={1.75} />
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8]">
+                        <h3 className="text-base font-semibold text-[#172033] dark:text-[#D9E3F1] group-hover:text-[#4161ED] transition-colors">
                           Admission Support
                         </h3>
-                        <p className="text-xs font-semibold text-[#1E293B] mt-0.5 line-clamp-1">
+                        <p className="text-sm text-[#5B677D] dark:text-[#8FA3BF] mt-0.5 line-clamp-1">
                           Guidance, JAMB/screening support and consultancy tickets.
                         </p>
                       </div>
                     </div>
-                    <ChevronRight className="w-5 h-5 text-[#1D4ED8] shrink-0" />
+                    <ChevronRight className="w-5 h-5 text-[#5B677D] dark:text-[#8FA3BF] group-hover:text-[#4161ED] shrink-0" />
                   </button>
 
                   {/* Educational Information & Resources */}
                   <button
                     type="button"
                     onClick={() => setActiveTab('education')}
-                    className="w-full text-left bg-gradient-to-br from-[#BAE6FD]/85 via-[#E0F2FE] to-[#EFF6FF] hover:from-[#BAE6FD] hover:to-[#DBEAFE] rounded-2xl border-2 border-[#38BDF8] hover:border-[#2563EB] p-4 flex items-center justify-between gap-4 shadow-sm transition-all cursor-pointer group"
+                    className="w-full text-left bg-white dark:bg-[#101B2B] hover:border-[#4161ED] rounded-xl border border-[#E2E7EF] dark:border-[#1E2E46] p-4 sm:p-5 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-xs">
-                        <BookOpen className="w-6 h-6" />
+                      <div className="w-11 h-11 rounded-lg bg-[#EEF2FF] dark:bg-[#192943] text-[#4161ED] dark:text-[#7C96FA] flex items-center justify-center shrink-0">
+                        <BookOpen className="w-5 h-5" strokeWidth={1.75} />
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A] group-hover:text-[#1D4ED8]">
-                          Educational Information & Updates
+                        <h3 className="text-base font-semibold text-[#172033] dark:text-[#D9E3F1] group-hover:text-[#4161ED] transition-colors">
+                          Educational Information &amp; Updates
                         </h3>
-                        <p className="text-xs font-semibold text-[#1E293B] mt-0.5 line-clamp-1">
+                        <p className="text-sm text-[#5B677D] dark:text-[#8FA3BF] mt-0.5 line-clamp-1">
                           Read verified JAMB, scholarship and academic bulletins.
                         </p>
                       </div>
                     </div>
-                    <ChevronRight className="w-5 h-5 text-[#1D4ED8] shrink-0" />
+                    <ChevronRight className="w-5 h-5 text-[#5B677D] dark:text-[#8FA3BF] group-hover:text-[#4161ED] shrink-0" />
                   </button>
                 </div>
               </section>
@@ -1773,40 +2026,40 @@ export const StudentPortalView: React.FC = () => {
               {applications.length > 0 && (
                 <section className="space-y-3.5">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-base sm:text-lg font-extrabold text-[#111827]">
+                    <h2 className="text-[18px] sm:text-[20px] font-semibold text-[#172033] dark:text-[#D9E3F1]">
                       Recent Applications
                     </h2>
                     <button
                       type="button"
                       onClick={() => switchSection('applications')}
-                      className="text-xs font-bold text-[#2563EB] hover:underline cursor-pointer"
+                      className="text-sm font-medium text-[#4161ED] hover:underline cursor-pointer"
                     >
                       View All ({applications.length})
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     {applications.slice(0, 2).map((app) => {
                       const meta = getStatusMeta(app.status);
                       return (
                         <div
                           key={app.id}
-                          className="bg-white rounded-2xl border border-[#E5E7EB] p-4 flex items-center justify-between gap-3"
+                          className="bg-white dark:bg-[#101B2B] rounded-xl border border-[#E2E7EF] dark:border-[#1E2E46] p-4 sm:p-5 flex items-center justify-between gap-3"
                         >
                           <div className="min-w-0 space-y-1">
-                            <div className="text-xs font-mono-nums font-bold text-[#2563EB]">
+                            <div className="text-xs font-mono-nums font-medium text-[#4161ED] dark:text-[#7C96FA]">
                               {app.referenceNumber}
                             </div>
-                            <div className="text-sm font-bold text-[#111827] truncate">
+                            <div className="text-[15px] font-semibold text-[#172033] dark:text-[#D9E3F1] truncate">
                               {app.institutionName || 'Parent/Guardian Attestation'}
                             </div>
-                            <div className="text-[11px] text-slate-500 font-mono-nums">
+                            <div className="text-xs text-[#5B677D] dark:text-[#8FA3BF] font-mono-nums">
                               {new Date(app.submittedAt || app.createdAt).toLocaleDateString()}
                             </div>
                           </div>
                           <div className="flex flex-col items-end gap-2 shrink-0">
                             <span
-                              className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${meta.badgeClass}`}
+                              className={`px-2.5 py-1 rounded-md border text-xs font-medium ${meta.badgeClass}`}
                             >
                               {meta.label}
                             </span>
@@ -1816,7 +2069,7 @@ export const StudentPortalView: React.FC = () => {
                                 setSelectedDetailApp(app);
                                 setPortalTab('applications');
                               }}
-                              className="text-xs font-bold text-[#2563EB] hover:underline cursor-pointer"
+                              className="text-xs font-medium text-[#4161ED] dark:text-[#7C96FA] hover:underline cursor-pointer"
                             >
                               View Details
                             </button>
@@ -4507,7 +4760,7 @@ export const StudentPortalView: React.FC = () => {
       {/* MOBILE FIXED BOTTOM NAVIGATION BAR (4 Core Items) */}
       <nav
         aria-label="Student mobile navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-white/95 backdrop-blur-md border-t border-[#E5E7EB] px-2 grid grid-cols-4 items-center"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-white dark:bg-[#0C1424] border-t border-[#E2E7EF] dark:border-[#1E2E46] px-2 grid grid-cols-4 items-center"
       >
         {(
           [
@@ -4526,12 +4779,14 @@ export const StudentPortalView: React.FC = () => {
               type="button"
               key={tab.id}
               onClick={() => switchSection(tab.id)}
-              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer ${
-                isActive ? 'text-[#2563EB]' : 'text-slate-500 hover:text-[#111827]'
+              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-lg transition-colors cursor-pointer ${
+                isActive
+                  ? 'text-[#4161ED] dark:text-[#7C96FA]'
+                  : 'text-[#5B677D] dark:text-[#8FA3BF] hover:text-[#172033] dark:hover:text-[#D9E3F1]'
               }`}
             >
-              <Icon className="w-5 h-5" />
-              <span className="text-[11px] font-semibold">{tab.label}</span>
+              <Icon className="w-5 h-5" strokeWidth={1.75} />
+              <span className="text-[11px] font-medium">{tab.label}</span>
             </button>
           );
         })}

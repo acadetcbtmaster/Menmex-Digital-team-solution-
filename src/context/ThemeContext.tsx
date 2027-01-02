@@ -1,211 +1,101 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 
-export type AppThemeId = 'default' | 'navy' | 'black' | 'green' | 'pink' | 'peach';
+export type AppThemeId = 'light' | 'dark';
 
-export interface AppThemeOption {
-  id: AppThemeId;
-  label: string;
-  swatch: string;
-  isDark: boolean;
-}
-
-export const APP_THEME_OPTIONS: AppThemeOption[] = [
-  { id: 'default', label: 'Default', swatch: 'linear-gradient(135deg, #FFFFFF 0%, #EFF6FF 100%)', isDark: false },
-  { id: 'navy', label: 'Navy Blue', swatch: 'linear-gradient(135deg, #07152B 0%, #102A54 100%)', isDark: true },
-  { id: 'black', label: 'Black', swatch: 'linear-gradient(135deg, #09090B 0%, #18181B 100%)', isDark: true },
-  { id: 'green', label: 'Green', swatch: 'linear-gradient(135deg, #07271C 0%, #0F4C36 100%)', isDark: true },
-  { id: 'pink', label: 'Pink', swatch: 'linear-gradient(135deg, #FDF2F8 0%, #FBCFE8 100%)', isDark: false },
-  { id: 'peach', label: 'Peach', swatch: 'linear-gradient(135deg, #FFF3E8 0%, #FFC9A3 100%)', isDark: false }
-];
-
-const STORAGE_KEY = 'menmex_app_theme_v1';
-
-interface StoredThemeState {
-  theme: AppThemeId;
-  customPhotoDataUrl: string | null;
-  photoDim: number;
-}
+const STORAGE_KEY = 'menmex_portal_theme_v2';
+const LEGACY_STORAGE_KEY = 'menmex_app_theme_v1';
 
 interface ThemeContextValue {
   theme: AppThemeId;
   isDarkTheme: boolean;
-  customPhotoDataUrl: string | null;
-  photoDim: number;
   setTheme: (theme: AppThemeId) => void;
-  setPhotoDim: (dim: number) => void;
-  setCustomPhotoFromFile: (file: File) => Promise<{ ok: boolean; error?: string }>;
-  removeCustomPhoto: () => void;
+  toggleTheme: () => void;
   resetTheme: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
-function isValidThemeId(val: unknown): val is AppThemeId {
-  return APP_THEME_OPTIONS.some((t) => t.id === val);
-}
-
-function isSafeImageDataUrl(val: unknown): val is string {
-  return typeof val === 'string' && /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(val);
-}
-
-function loadStoredTheme(): StoredThemeState {
+function loadStoredTheme(): AppThemeId {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { theme: 'default', customPhotoDataUrl: null, photoDim: 35 };
-    const parsed = JSON.parse(raw);
-    return {
-      theme: isValidThemeId(parsed?.theme) ? parsed.theme : 'default',
-      customPhotoDataUrl: isSafeImageDataUrl(parsed?.customPhotoDataUrl) ? parsed.customPhotoDataUrl : null,
-      photoDim: typeof parsed?.photoDim === 'number' ? Math.max(0, Math.min(80, parsed.photoDim)) : 35
-    };
+    if (raw === 'dark' || raw === 'light') return raw;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.theme === 'dark' || parsed?.theme === 'light') return parsed.theme;
+    }
+
+    // Respect prior theme selection when upgrading from the previous theme switcher
+    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw);
+      if (legacy?.theme === 'navy' || legacy?.theme === 'black' || legacy?.theme === 'green') {
+        return 'dark';
+      }
+      return 'light';
+    }
+
+    // Fall back to system preference if no saved theme exists
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
+      return 'dark';
+    }
+    return 'light';
   } catch {
-    return { theme: 'default', customPhotoDataUrl: null, photoDim: 35 };
+    return 'light';
   }
 }
 
-function compressImageToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read the selected image.'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Unsupported or corrupted image file.'));
-      img.onload = () => {
-        const maxDim = 1440;
-        let width = img.naturalWidth || img.width;
-        let height = img.naturalHeight || img.height;
-        if (!width || !height) {
-          reject(new Error('Invalid image dimensions.'));
-          return;
-        }
-        if (width > maxDim || height > maxDim) {
-          const ratio = Math.min(maxDim / width, maxDim / height);
-          width = Math.round(width * ratio);
-          height = Math.round(height * ratio);
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Unable to process the selected image.'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        const compressed = canvas.toDataURL('image/jpeg', 0.78);
-        if (!isSafeImageDataUrl(compressed)) {
-          reject(new Error('Processed image could not be validated.'));
-          return;
-        }
-        resolve(compressed);
-      };
-      img.src = String(reader.result || '');
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<StoredThemeState>(() => loadStoredTheme());
+  const [theme, setThemeState] = useState<AppThemeId>(() => loadStoredTheme());
 
-  const persist = useCallback((next: StoredThemeState) => {
-    setState(next);
+  const persistTheme = useCallback((nextTheme: AppThemeId) => {
+    setThemeState(nextTheme);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ theme: nextTheme }));
     } catch {
-      // If custom photo exceeds localStorage quota, keep state in memory without crashing
+      // Ignore storage errors
     }
   }, []);
 
-  const currentMeta = APP_THEME_OPTIONS.find((t) => t.id === state.theme) || APP_THEME_OPTIONS[0];
-  const isDarkTheme = Boolean(currentMeta.isDark);
+  const isDarkTheme = theme === 'dark';
 
   useEffect(() => {
     const root = document.documentElement;
-    root.setAttribute('data-app-theme', state.theme);
-    root.setAttribute('data-has-bg-photo', state.customPhotoDataUrl ? 'true' : 'false');
-  }, [state.theme, state.customPhotoDataUrl]);
+    root.setAttribute('data-app-theme', theme);
+    root.removeAttribute('data-has-bg-photo');
+    if (isDarkTheme) {
+      root.classList.add('dark');
+      root.style.colorScheme = 'dark';
+    } else {
+      root.classList.remove('dark');
+      root.style.colorScheme = 'light';
+    }
+  }, [theme, isDarkTheme]);
 
   const setTheme = useCallback(
-    (theme: AppThemeId) => {
-      persist({ ...state, theme });
+    (nextTheme: AppThemeId) => {
+      persistTheme(nextTheme);
     },
-    [state, persist]
+    [persistTheme]
   );
 
-  const setPhotoDim = useCallback(
-    (dim: number) => {
-      persist({ ...state, photoDim: Math.max(0, Math.min(80, dim)) });
-    },
-    [state, persist]
-  );
-
-  const setCustomPhotoFromFile = useCallback(
-    async (file: File): Promise<{ ok: boolean; error?: string }> => {
-      if (!file || !file.type.startsWith('image/')) {
-        return { ok: false, error: 'Please select a valid image file from your gallery.' };
-      }
-      if (file.size > 15 * 1024 * 1024) {
-        return { ok: false, error: 'Please choose an image smaller than 15 MB.' };
-      }
-      try {
-        const dataUrl = await compressImageToDataUrl(file);
-        persist({ ...state, customPhotoDataUrl: dataUrl });
-        return { ok: true };
-      } catch (err: any) {
-        return { ok: false, error: err?.message || 'Unable to load this photo.' };
-      }
-    },
-    [state, persist]
-  );
-
-  const removeCustomPhoto = useCallback(() => {
-    persist({ ...state, customPhotoDataUrl: null });
-  }, [state, persist]);
+  const toggleTheme = useCallback(() => {
+    persistTheme(theme === 'dark' ? 'light' : 'dark');
+  }, [theme, persistTheme]);
 
   const resetTheme = useCallback(() => {
-    persist({ theme: 'default', customPhotoDataUrl: null, photoDim: 35 });
-  }, [persist]);
+    persistTheme('light');
+  }, [persistTheme]);
 
   return (
     <ThemeContext.Provider
       value={{
-        theme: state.theme,
+        theme,
         isDarkTheme,
-        customPhotoDataUrl: state.customPhotoDataUrl,
-        photoDim: state.photoDim,
         setTheme,
-        setPhotoDim,
-        setCustomPhotoFromFile,
-        removeCustomPhoto,
+        toggleTheme,
         resetTheme
       }}
     >
-      {/* Persistent full-viewport themed background layer */}
-      <div
-        aria-hidden="true"
-        className="app-theme-backdrop fixed inset-0 pointer-events-none"
-        style={{ zIndex: -1 }}
-      />
-      {state.customPhotoDataUrl && (
-        <div
-          aria-hidden="true"
-          className="fixed inset-0 pointer-events-none bg-cover bg-center bg-no-repeat"
-          style={{
-            zIndex: -1,
-            backgroundImage: `url("${state.customPhotoDataUrl}")`
-          }}
-        >
-          <div
-            className="absolute inset-0"
-            style={{
-              backgroundColor: isDarkTheme
-                ? `rgba(6, 12, 24, ${state.photoDim / 100})`
-                : `rgba(255, 255, 255, ${state.photoDim / 100})`
-            }}
-          />
-        </div>
-      )}
       {children}
     </ThemeContext.Provider>
   );

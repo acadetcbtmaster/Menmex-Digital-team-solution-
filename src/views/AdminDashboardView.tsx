@@ -55,7 +55,10 @@ import {
   FileCheck2,
   Home,
   ArrowRight,
-  Megaphone
+  Megaphone,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen
 } from 'lucide-react';
 
 export const AdminDashboardView: React.FC = () => {
@@ -101,6 +104,8 @@ export const AdminDashboardView: React.FC = () => {
   // Organized Admin Navigation (RBAC-filtered per admin account)
   type AdminSection = 'overview' | 'applications' | 'status-messages' | 'users' | 'services' | 'payments' | 'documents' | 'welcome-notice' | 'settings' | 'admins';
   const [adminSection, setAdminSection] = useState<AdminSection>('overview');
+  const [adminSidebarCollapsed, setAdminSidebarCollapsed] = useState(false);
+  const [adminMobileDrawerOpen, setAdminMobileDrawerOpen] = useState(false);
 
   // Active Admin Sub-Section
   const [activeAdminTab, setActiveAdminTab] = useState<
@@ -316,14 +321,14 @@ export const AdminDashboardView: React.FC = () => {
   // 1. If not authenticated, render Clean Administrator Gate
   if (!adminUser) {
     return (
-      <div className="min-h-[75vh] bg-gradient-to-b from-[#EFF6FF] to-white flex items-center justify-center px-4 py-14">
-        <div className="bg-white rounded-3xl border border-[#E5E7EB] max-w-sm w-full p-6 sm:p-8 space-y-6">
+      <div className="min-h-[78vh] bg-[#F4F6FA] dark:bg-[#080B1C] flex items-center justify-center px-4 py-14">
+        <div className="bg-white dark:bg-[#101B2B] rounded-xl border border-[#E2E7EF] dark:border-[#1E2E46] max-w-sm w-full p-6 sm:p-8 space-y-6 shadow-xs">
           <div className="text-center space-y-2">
-            <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] border border-[#E5E7EB] text-[#2563EB] mx-auto flex items-center justify-center">
-              <Lock className="w-6 h-6" />
+            <div className="w-12 h-12 rounded-xl bg-[#EEF2FF] dark:bg-[#192943] border border-[#DDE2E9] dark:border-[#263A59] text-[#4161ED] dark:text-[#7C96FA] mx-auto flex items-center justify-center">
+              <Lock className="w-5 h-5" strokeWidth={1.75} />
             </div>
-            <h1 className="text-xl font-extrabold text-[#111827] tracking-tight">Administrator Access</h1>
-            <p className="text-xs text-slate-600">
+            <h1 className="text-2xl font-semibold text-[#172033] dark:text-[#D9E3F1] tracking-tight">Administrator Access</h1>
+            <p className="text-sm text-[#5B677D] dark:text-[#8FA3BF]">
               Sign in with your administrator credentials to unlock the MenMex workspace.
             </p>
           </div>
@@ -617,7 +622,7 @@ export const AdminDashboardView: React.FC = () => {
   const allAdminSections: {
     id: AdminSection;
     label: string;
-    icon: React.ComponentType<{ className?: string }>;
+    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
     visible: boolean;
   }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard, visible: true },
@@ -634,7 +639,7 @@ export const AdminDashboardView: React.FC = () => {
   const adminSections = allAdminSections.filter((s) => s.visible);
 
   return (
-    <div className="app-shell-root min-h-screen bg-[#F8FAFC] text-[#111827] flex flex-col">
+    <div className="app-shell-root min-h-screen bg-[#F4F6FA] dark:bg-[#080B1C] text-[#172033] dark:text-[#D9E3F1] flex flex-col transition-colors duration-200">
       {/* Live In-App Siren & Banner Watcher for New Applications */}
       <AdminLiveAlarmWatcher
         onOpenTab={(tab) => {
@@ -653,19 +658,19 @@ export const AdminDashboardView: React.FC = () => {
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-5 right-5 z-50 flex items-center gap-3 bg-white text-[#111827] px-5 py-3.5 rounded-2xl shadow-xl border border-emerald-300 max-w-md"
+          className="fixed top-5 right-5 z-50 flex items-center gap-3 bg-white dark:bg-[#101B2B] text-[#172033] dark:text-[#D9E3F1] px-5 py-3.5 rounded-xl shadow-xl border border-emerald-300 dark:border-emerald-700 max-w-md"
         >
           <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div className="flex-1 min-w-0 pr-1">
-            <div className="text-xs font-bold text-[#111827]">Saved to Database</div>
-            <p className="text-[11px] text-slate-600 truncate">{globalSuccessMessage}</p>
+            <div className="text-xs font-semibold text-[#172033] dark:text-[#D9E3F1]">Saved to Database</div>
+            <p className="text-xs text-[#5B677D] dark:text-[#8FA3BF] truncate">{globalSuccessMessage}</p>
           </div>
           <button
             type="button"
             onClick={() => setGlobalSuccessMessage('')}
-            className="text-slate-400 hover:text-[#111827] p-1 cursor-pointer"
+            className="text-[#5B677D] dark:text-[#8FA3BF] hover:text-[#172033] dark:hover:text-[#D9E3F1] p-1 cursor-pointer"
             aria-label="Dismiss notification"
           >
             <X className="w-4 h-4" />
@@ -673,41 +678,66 @@ export const AdminDashboardView: React.FC = () => {
         </div>
       )}
 
-      {/* Clean White Admin Header */}
-      <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-[#E5E7EB] px-4 sm:px-6 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      {/* Institutional Blue Admin Header */}
+      <header className="portal-header sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          {/* Mobile Drawer Trigger */}
+          <button
+            type="button"
+            onClick={() => setAdminMobileDrawerOpen(true)}
+            className="lg:hidden min-w-[40px] min-h-[40px] rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
+            aria-label="Open admin navigation"
+          >
+            <Menu className="w-5 h-5" strokeWidth={1.75} />
+          </button>
+
+          {/* Desktop Sidebar Collapse Toggle */}
+          <button
+            type="button"
+            onClick={() => setAdminSidebarCollapsed((prev) => !prev)}
+            className="hidden lg:inline-flex min-w-[38px] min-h-[38px] rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-white items-center justify-center cursor-pointer shrink-0 transition-colors"
+            aria-label={adminSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={adminSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {adminSidebarCollapsed ? (
+              <PanelLeftOpen className="w-[18px] h-[18px]" strokeWidth={1.75} />
+            ) : (
+              <PanelLeftClose className="w-[18px] h-[18px]" strokeWidth={1.75} />
+            )}
+          </button>
+
           {data?.settings?.logoUrl ? (
             <img
               src={data.settings.logoUrl}
               alt="MenMex Logo"
-              className="w-9 h-9 rounded-xl object-contain border border-[#E5E7EB] bg-[#EFF6FF] p-1 shrink-0"
+              className="w-9 h-9 rounded-lg object-contain bg-white p-1 shrink-0"
             />
           ) : (
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#2563EB] text-white font-extrabold flex items-center justify-center text-sm shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-white/15 border border-white/25 text-white font-semibold flex items-center justify-center text-sm shrink-0">
               M
             </div>
           )}
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="font-extrabold text-sm sm:text-base text-[#111827] truncate">
+          <div className="min-w-0 leading-tight">
+            <div className="flex items-center gap-1.5">
+              <span className="font-semibold text-[15px] text-white truncate">
                 MenMex Admin Console
               </span>
               <VerifiedBadge size="xs" />
             </div>
-            <p className="text-[11px] text-slate-500 truncate">
+            <p className="text-[11px] text-white/75 truncate">
               Signed in as {adminUser.name}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <ThemeSwitcher compact />
+          <ThemeSwitcher compact onHeader />
           <button
             type="button"
             onClick={() => setActiveTab('home')}
-            className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] text-xs font-semibold text-[#111827] flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[38px] px-3 py-1.5 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-sm font-medium text-white flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <Home className="w-3.5 h-3.5 text-[#2563EB]" />
+            <Home className="w-4 h-4" strokeWidth={1.75} />
             <span className="hidden sm:inline">Public Site</span>
           </button>
 
@@ -719,10 +749,10 @@ export const AdminDashboardView: React.FC = () => {
                 setGlobalSuccessMessage('Initial MenMex database seed restored.');
                 setTimeout(() => setGlobalSuccessMessage(''), 4000);
               }}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#EFF6FF] text-xs font-semibold text-slate-600 hidden md:flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[38px] px-3 py-1.5 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-sm font-medium text-white hidden md:flex items-center gap-1.5 cursor-pointer transition-colors"
               title="Restore Initial Seed"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-[#2563EB]" />
+              <RotateCcw className="w-4 h-4" strokeWidth={1.75} />
               <span>Reset Seed</span>
             </button>
           )}
@@ -730,49 +760,102 @@ export const AdminDashboardView: React.FC = () => {
           <button
             type="button"
             onClick={adminLogout}
-            className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-600 text-white border border-white/15 text-sm font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sign Out</span>
+            <LogOut className="w-4 h-4" strokeWidth={1.75} />
+            <span className="hidden sm:inline">Sign Out</span>
           </button>
         </div>
       </header>
 
-      {/* Mobile Horizontal Admin Navigation Strip */}
-      <nav className="lg:hidden bg-white border-b border-[#E5E7EB] px-3 py-2 flex overflow-x-auto gap-1.5">
-        {adminSections.map((sec) => {
-          const Icon = sec.icon;
-          const active = adminSection === sec.id;
-          return (
+      {/* Mobile Slide-In Admin Navigation Drawer */}
+      <div
+        className={`lg:hidden fixed inset-0 z-50 transition-opacity duration-200 ${
+          adminMobileDrawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+        aria-hidden={!adminMobileDrawerOpen}
+      >
+        <div
+          className="absolute inset-0 bg-[#080B1C]/60 backdrop-blur-[2px]"
+          onClick={() => setAdminMobileDrawerOpen(false)}
+        />
+        <aside
+          role="dialog"
+          aria-modal="true"
+          aria-label="Admin navigation menu"
+          className={`portal-sidebar-keep absolute top-0 left-0 bottom-0 w-72 max-w-[85vw] bg-white dark:bg-[#0C1424] border-r border-[#E2E7EF] dark:border-[#1E2E46] shadow-xl flex flex-col transition-transform duration-200 ease-out ${
+            adminMobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          <div className="h-16 px-4 portal-header flex items-center justify-between shrink-0">
+            <span className="text-[15px] font-semibold text-white truncate">
+              Admin Menu
+            </span>
             <button
               type="button"
-              key={sec.id}
-              onClick={() => selectAdminSection(sec.id)}
-              className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
-                active
-                  ? 'bg-gradient-to-r from-[#38BDF8] to-[#2563EB] text-white'
-                  : 'bg-[#EFF6FF]/60 text-slate-700'
-              }`}
+              onClick={() => setAdminMobileDrawerOpen(false)}
+              className="min-w-[38px] min-h-[38px] rounded-lg hover:bg-white/15 text-white flex items-center justify-center cursor-pointer"
+              aria-label="Close admin menu"
             >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{sec.label}</span>
-              {sec.id === 'users' && registeredUsersCount !== null && (
-                <span
-                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold font-mono-nums ${
-                    active ? 'bg-white/25 text-white' : 'bg-[#EFF6FF] text-[#2563EB]'
+              <X className="w-5 h-5" strokeWidth={1.75} />
+            </button>
+          </div>
+          <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+            {adminSections.map((sec) => {
+              const Icon = sec.icon;
+              const active = adminSection === sec.id;
+              return (
+                <button
+                  type="button"
+                  key={sec.id}
+                  onClick={() => {
+                    selectAdminSection(sec.id);
+                    setAdminMobileDrawerOpen(false);
+                  }}
+                  className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-lg text-[15px] font-medium flex items-center gap-3 transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#4161ED] text-white'
+                      : 'text-[#172033] dark:text-[#D9E3F1] hover:bg-[#F4F6FA] dark:hover:bg-[#192943]'
                   }`}
                 >
-                  {registeredUsersCount.toLocaleString()}
-                </span>
-              )}
+                  <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
+                  <span className="flex-1 text-left truncate">{sec.label}</span>
+                  {sec.id === 'users' && registeredUsersCount !== null && (
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-xs font-semibold font-mono-nums ${
+                        active ? 'bg-white/20 text-white' : 'bg-[#EEF2FF] dark:bg-[#192943] text-[#4161ED] dark:text-[#7C96FA]'
+                      }`}
+                    >
+                      {registeredUsersCount.toLocaleString()}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+          <div className="p-3 border-t border-[#E2E7EF] dark:border-[#1E2E46] shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setAdminMobileDrawerOpen(false);
+                adminLogout();
+              }}
+              className="w-full min-h-[42px] px-4 rounded-lg border border-[#DDE2E9] dark:border-[#1E2E46] text-rose-600 text-sm font-medium flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" strokeWidth={1.75} />
+              <span>Sign Out</span>
             </button>
-          );
-        })}
-      </nav>
+          </div>
+        </aside>
+      </div>
 
-      {/* Desktop Sidebar + Main Workspace */}
-      <div className="flex-1 flex max-w-7xl w-full mx-auto">
-        <aside className="hidden lg:flex w-60 shrink-0 flex-col bg-white border-r border-[#E5E7EB] p-4 space-y-1.5">
+      {/* Collapsible Desktop Sidebar + Main Workspace */}
+      <div className="flex-1 flex w-full">
+        <aside
+          className={`portal-sidebar-keep hidden lg:flex shrink-0 flex-col bg-white dark:bg-[#0C1424] border-r border-[#E2E7EF] dark:border-[#1E2E46] py-4 space-y-1 transition-[width] duration-200 ease-out sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto ${
+            adminSidebarCollapsed ? 'w-[76px] px-2.5' : 'w-64 px-3.5'
+          }`}
+        >
           {adminSections.map((sec) => {
             const Icon = sec.icon;
             const active = adminSection === sec.id;
@@ -780,23 +863,30 @@ export const AdminDashboardView: React.FC = () => {
               <button
                 type="button"
                 key={sec.id}
+                title={adminSidebarCollapsed ? sec.label : undefined}
                 onClick={() => selectAdminSection(sec.id)}
-                className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors cursor-pointer ${
+                className={`w-full min-h-[44px] rounded-lg text-[15px] font-medium flex items-center transition-colors cursor-pointer ${
+                  adminSidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
+                } ${
                   active
-                    ? 'bg-[#EFF6FF] text-[#2563EB]'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-[#111827]'
+                    ? 'bg-[#4161ED] text-white'
+                    : 'text-[#5B677D] dark:text-[#8FA3BF] hover:bg-[#F4F6FA] dark:hover:bg-[#192943] hover:text-[#172033] dark:hover:text-[#D9E3F1]'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span className="flex-1 text-left">{sec.label}</span>
-                {sec.id === 'users' && registeredUsersCount !== null && (
-                  <span
-                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold font-mono-nums ${
-                      active ? 'bg-white text-[#2563EB]' : 'bg-[#EFF6FF] text-[#2563EB]'
-                    }`}
-                  >
-                    {registeredUsersCount.toLocaleString()}
-                  </span>
+                <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
+                {!adminSidebarCollapsed && (
+                  <>
+                    <span className="flex-1 text-left truncate">{sec.label}</span>
+                    {sec.id === 'users' && registeredUsersCount !== null && (
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-xs font-semibold font-mono-nums ${
+                          active ? 'bg-white/20 text-white' : 'bg-[#EEF2FF] dark:bg-[#192943] text-[#4161ED] dark:text-[#7C96FA]'
+                        }`}
+                      >
+                        {registeredUsersCount.toLocaleString()}
+                      </span>
+                    )}
+                  </>
                 )}
               </button>
             );
@@ -804,7 +894,7 @@ export const AdminDashboardView: React.FC = () => {
         </aside>
 
         {/* Main Content Canvas */}
-        <div className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6">
+        <div className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto w-full">
           {/* Sub-section context pills for multi-tool sections */}
           {adminSection === 'applications' && (
             <div className="flex flex-wrap gap-2">

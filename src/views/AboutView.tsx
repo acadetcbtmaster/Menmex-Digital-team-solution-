@@ -43,22 +43,21 @@ export const AboutView: React.FC = () => {
   ];
 
   return (
-    <div className="bg-white py-10 sm:py-14 space-y-12">
-
+    <div className="bg-[#F4F6FA] dark:bg-[#080B1C] py-10 sm:py-12 space-y-8 transition-colors duration-200">
       {/* 1. Header */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-[#EFF6FF] rounded-3xl p-7 sm:p-10 border border-sky-200/70">
-          <div className="max-w-3xl space-y-3">
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-white border border-sky-200 text-xs font-bold text-[#2563EB]">
+        <div className="bg-white dark:bg-[#101B2B] rounded-xl p-6 sm:p-8 border border-[#E2E7EF] dark:border-[#1E2E46]">
+          <div className="max-w-3xl space-y-2.5">
+            <p className="text-sm font-medium text-[#4161ED] dark:text-[#7C96FA]">
               About the Organisation
-            </span>
-            <h1 className="text-2xl sm:text-4xl font-bold text-[#111827] tracking-tight">
+            </p>
+            <h1 className="text-[24px] sm:text-[28px] font-semibold text-[#172033] dark:text-[#D9E3F1] tracking-tight">
               About MENMEX DIGITAL SOLUTION TEAM
             </h1>
-            <p className="text-[#2563EB] text-sm sm:text-base font-bold">
+            <p className="text-[#4161ED] dark:text-[#7C96FA] text-[15px] font-medium">
               {data.settings.brandSlogan}
             </p>
-            <p className="text-slate-600 text-sm leading-relaxed">
+            <p className="text-[#5B677D] dark:text-[#8FA3BF] text-[15px] leading-relaxed">
               MENMEX DIGITAL SOLUTION TEAM is a digital services, document processing, and advisory organisation serving students, individuals, educational institutions, and businesses. We combine online application workflows with direct advisory support to handle documentation, registration assistance, educational information, and web development.
             </p>
           </div>
@@ -68,28 +67,28 @@ export const AboutView: React.FC = () => {
       {/* 2. Vision & Mission Cards */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-white rounded-3xl border border-[#E5E7EB] p-7 space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] border border-sky-200 flex items-center justify-center text-[#2563EB]">
-              <Compass className="w-6 h-6" />
+          <div className="bg-white dark:bg-[#101B2B] rounded-xl border border-[#E2E7EF] dark:border-[#1E2E46] p-6 sm:p-7 space-y-4">
+            <div className="w-11 h-11 rounded-lg bg-[#EEF2FF] dark:bg-[#192943] flex items-center justify-center text-[#4161ED] dark:text-[#7C96FA]">
+              <Compass className="w-5 h-5" strokeWidth={1.75} />
             </div>
             <div>
-              <span className="text-[11px] font-bold text-[#2563EB] uppercase tracking-wider">Direction</span>
-              <h2 className="text-xl font-bold text-[#111827] mt-0.5">Our Vision</h2>
+              <span className="text-xs font-medium text-[#4161ED] dark:text-[#7C96FA]">Direction</span>
+              <h2 className="text-[20px] font-semibold text-[#172033] dark:text-[#D9E3F1] mt-0.5">Our Vision</h2>
             </div>
-            <p className="text-slate-600 text-sm leading-relaxed">
+            <p className="text-[#5B677D] dark:text-[#8FA3BF] text-[15px] leading-relaxed">
               To be a dependable digital services and educational information organisation known for accurate documentation, clear communication, and practical technology support.
             </p>
           </div>
 
-          <div className="bg-white rounded-3xl border border-[#E5E7EB] p-7 space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] border border-sky-200 flex items-center justify-center text-[#2563EB]">
-              <Target className="w-6 h-6" />
+          <div className="bg-white dark:bg-[#101B2B] rounded-xl border border-[#E2E7EF] dark:border-[#1E2E46] p-6 sm:p-7 space-y-4">
+            <div className="w-11 h-11 rounded-lg bg-[#EEF2FF] dark:bg-[#192943] flex items-center justify-center text-[#4161ED] dark:text-[#7C96FA]">
+              <Target className="w-5 h-5" strokeWidth={1.75} />
             </div>
             <div>
-              <span className="text-[11px] font-bold text-[#2563EB] uppercase tracking-wider">Purpose</span>
-              <h2 className="text-xl font-bold text-[#111827] mt-0.5">Our Mission</h2>
+              <span className="text-xs font-medium text-[#4161ED] dark:text-[#7C96FA]">Purpose</span>
+              <h2 className="text-[20px] font-semibold text-[#172033] dark:text-[#D9E3F1] mt-0.5">Our Mission</h2>
             </div>
-            <p className="text-slate-600 text-sm leading-relaxed">
+            <p className="text-[#5B677D] dark:text-[#8FA3BF] text-[15px] leading-relaxed">
               To provide structured online document services, timely educational information, and practical digital solutions that help students, individuals, and organisations complete essential processes accurately.
             </p>
           </div>
@@ -98,7 +97,7 @@ export const AboutView: React.FC = () => {
 
       {/* 3. Core Objectives */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-white rounded-3xl border border-[#E5E7EB] p-7 sm:p-9 space-y-6">
+        <div className="bg-white dark:bg-[#101B2B] rounded-xl border border-[#E2E7EF] dark:border-[#1E2E46] p-6 sm:p-8 space-y-6">
           <div>
             <span className="text-xs font-bold text-[#2563EB] uppercase tracking-wider">
               What We Do
@@ -430,15 +429,15 @@ export const AboutView: React.FC = () => {
 
       {/* 6. Commitment to Service Delivery */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-[#EFF6FF] rounded-3xl p-7 sm:p-10 border border-sky-200/70">
-          <div className="max-w-2xl mb-8 space-y-1">
-            <span className="text-xs font-bold text-[#2563EB] uppercase tracking-wider block">
+        <div className="bg-white dark:bg-[#101B2B] rounded-xl p-6 sm:p-8 border border-[#E2E7EF] dark:border-[#1E2E46]">
+          <div className="max-w-2xl mb-6 space-y-1">
+            <span className="text-xs font-medium text-[#4161ED] dark:text-[#7C96FA] block">
               Standards of Practice
             </span>
-            <h2 className="text-2xl font-bold text-[#111827] tracking-tight">
+            <h2 className="text-[20px] font-semibold text-[#172033] dark:text-[#D9E3F1] tracking-tight">
               Commitment to Service Delivery
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600">
+            <p className="text-sm text-[#5B677D] dark:text-[#8FA3BF]">
               The principles applied to every application, enquiry, and project managed by MENMEX DIGITAL SOLUTION TEAM.
             </p>
           </div>
